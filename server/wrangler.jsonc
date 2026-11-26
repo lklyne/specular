@@ -34,6 +34,7 @@
   // Share links live on share.specular.sh. workers.dev stays on so links
   // made by apps that still default to it keep working.
   "routes": [{ "pattern": "share.specular.sh", "custom_domain": true }],
+  "workers_dev": true,
   "vars": {
     "BETTER_AUTH_URL": "https://share.specular.sh",
     "OTHER_ORIGINS": "https://specular-server.lyle-klyne.workers.dev"
