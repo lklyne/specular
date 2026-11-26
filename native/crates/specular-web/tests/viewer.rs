@@ -380,3 +380,48 @@ fn the_canvas_takes_the_browsers_theme_and_the_zoom_menu_zooms() {
     viewer.zoom_step(false);
     assert!(viewer.app().session().camera.zoom < 1.0);
 }
+
+#[test]
+fn a_published_site_is_framed_over_its_page_and_takes_the_pointer_once_clicked() {
+    let site = note(
+        "h1",
+        Rect::new(100.0, 100.0, 400.0, 300.0),
+        "demo/index.html",
+    );
+    let mut viewer = open(&published(&document([site])), Access::View, 7);
+    viewer.resize(Vec2::new(1200.0, 800.0), 1.0);
+    assert!(
+        viewer.site_frames().is_empty(),
+        "not framed until published"
+    );
+    viewer.set_sites(["demo/index.html".to_owned(), "demo/style.css".to_owned()]);
+
+    let frame = |viewer: &Viewer| viewer.site_frames()[0].clone();
+    let zoom = viewer.app().session().camera.zoom;
+    let placed = frame(&viewer);
+    assert_eq!(placed.file, "demo/index.html");
+    assert_eq!(placed.origin, screen(&viewer, (100.0, 100.0)));
+    assert_eq!((placed.viewport.width, placed.viewport.height), (400, 300));
+    assert!((placed.scale - zoom).abs() < 1e-5);
+    assert!(placed.visible && !placed.active);
+
+    // A drag over it pans, and the frame moves with the canvas.
+    let middle = screen(&viewer, (300.0, 250.0));
+    drag(&mut viewer, middle, middle + Vec2::new(-90.0, 30.0));
+    assert_eq!(
+        frame(&viewer).origin,
+        placed.origin + Vec2::new(-90.0, 30.0)
+    );
+
+    let middle = screen(&viewer, (300.0, 250.0));
+    click(&mut viewer, middle);
+    assert!(frame(&viewer).active, "a click hands it the pointer");
+    click(&mut viewer, middle + Vec2::new(500.0, 0.0));
+    assert!(!frame(&viewer).active, "a click beside it takes it back");
+    click(&mut viewer, middle);
+    key(&mut viewer, "Escape", "Escape", NONE);
+    assert!(!frame(&viewer).active, "and so does Escape");
+
+    drag(&mut viewer, middle, middle + Vec2::new(3000.0, 0.0));
+    assert!(!frame(&viewer).visible, "panned out of view");
+}

@@ -9,6 +9,7 @@
 mod account;
 mod link;
 pub(crate) mod publish;
+mod site;
 mod socket;
 #[cfg(test)]
 mod through_a_room;

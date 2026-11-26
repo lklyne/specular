@@ -35,12 +35,37 @@ desktop ◀─share.ts pull─────  GET /docs/:id/comments (merged into 
 
 Connection tokens go in `Authorization: Bearer <token>`.
 
+## Live HTML pages
+
+An HTML file on a canvas is published with the files in its folder
+(`sites` in the manifest), and the viewer frames it live where the page
+is. Those pages run scripts, so they are served from a host of their own,
+`SITES_ORIGIN` (`https://sites.specular.sh`), which answers one route and
+404s everything else, including `/api/auth`:
+
+| Route | Who | What |
+| --- | --- | --- |
+| `GET <SITES_ORIGIN>/<versionId>/<path>` | anyone with the version id | the file the version's `sites` names at `path`; a path ending in `/` is its `index.html` |
+
+The version id is a random token only a link's holder learns, from
+`GET /docs/:id/manifest`, which also answers `sitesUrl`. A site file is
+served with its real type and
+`Content-Security-Policy: frame-ancestors <the viewer's origins>; sandbox allow-scripts allow-same-origin allow-forms`,
+`Referrer-Policy: no-referrer` and `nosniff`. A request a browser marks
+`Sec-Fetch-Dest: document`, a site opened as a page of its own, is
+refused. The viewer's CSP allows `frame-src` the sites origin only. The
+session cookie is host-only on the share host, so it never reaches the
+sites host.
+
+All sites share the one origin, so their `localStorage` is shared too.
+Per-version origins would need a wildcard route (`*.sites.specular.sh`).
+
 ## Run it locally
 
 ```sh
 pnpm install                         # its own pnpm workspace, apart from the app's
 ../web/build.sh                      # the viewer's WebAssembly, into web/pkg
-printf 'BETTER_AUTH_SECRET=dev\nBETTER_AUTH_URL=http://localhost:8787\n' > .dev.vars
+printf 'BETTER_AUTH_SECRET=dev\nBETTER_AUTH_URL=http://localhost:8787\nSITES_ORIGIN=http://127.0.0.1:8787/sites\n' > .dev.vars
 npx wrangler d1 migrations apply specular-auth --local
 npx wrangler dev --port 8787
 ```
@@ -53,6 +78,11 @@ node scripts/share.ts publish ~/Specular/board.canvas --server http://localhost:
 node scripts/share.ts pull ~/Specular/board.canvas     # comments into the .canvas
 node scripts/share.ts links ~/Specular/board.canvas    # print the links again
 ```
+
+Open links on `localhost`. `wrangler dev` hands the worker every request as
+if it were for one host, so locally a `SITES_ORIGIN` with a path picks
+sites by that path. The browser still keeps them apart from the viewer,
+because `127.0.0.1` is another origin than `localhost`.
 
 `build.sh` needs `rustup target add wasm32-unknown-unknown` and
 `cargo install wasm-bindgen-cli --version 0.2.129 --locked` (the version
@@ -68,6 +98,7 @@ pnpm typecheck
 ## Deploy
 
 ```sh
+# sites.specular.sh is a custom domain in wrangler.jsonc's routes; SITES_ORIGIN is a var there
 npx wrangler secret put BETTER_AUTH_SECRET
 npx wrangler d1 migrations apply specular-auth --remote
 ../web/build.sh && npx wrangler deploy

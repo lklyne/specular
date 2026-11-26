@@ -32,11 +32,16 @@
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["LiveRoom"] }],
   // Share links live on share.specular.sh. workers.dev stays on so links
-  // made by apps that still default to it keep working.
-  "routes": [{ "pattern": "share.specular.sh", "custom_domain": true }],
+  // made by apps that still default to it keep working. sites.specular.sh
+  // serves the live HTML pages a viewer frames, and nothing else.
+  "routes": [
+    { "pattern": "share.specular.sh", "custom_domain": true },
+    { "pattern": "sites.specular.sh", "custom_domain": true }
+  ],
   "workers_dev": true,
   "vars": {
     "BETTER_AUTH_URL": "https://share.specular.sh",
-    "OTHER_ORIGINS": "https://specular-server.lyle-klyne.workers.dev"
+    "OTHER_ORIGINS": "https://specular-server.lyle-klyne.workers.dev",
+    "SITES_ORIGIN": "https://sites.specular.sh"
   }
 }

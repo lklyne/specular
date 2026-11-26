@@ -12,6 +12,7 @@ use sha2::{Digest as _, Sha256};
 use specular_interact::ShareLinks;
 
 use super::account::{Account, Published};
+use super::site;
 
 /// The server a share goes to when `SPECULAR_SHARE_SERVER` names none.
 const DEFAULT_SERVER: &str = "https://share.specular.sh";
@@ -102,16 +103,26 @@ fn run(publish: &Publish) -> anyhow::Result<ShareLinks> {
     let text = std::fs::read(file).with_context(|| format!("read {}", file.display()))?;
     let canvas: serde_json::Value = serde_json::from_slice(&text).context("read the canvas")?;
     let folder = file.parent().unwrap_or(Path::new("."));
-    let mut files = serde_json::Map::new();
-    for name in files_of(&canvas) {
-        let path = folder.join(&name);
-        match std::fs::read(&path) {
+    let share = |name: String, into: &mut serde_json::Map<_, _>| -> anyhow::Result<()> {
+        match std::fs::read(folder.join(&name)) {
             Ok(bytes) => {
                 let asset = upload(server, &doc, &token, &bytes, content_type(&name))?;
-                files.insert(name, asset.into());
+                into.insert(name, asset.into());
             }
             Err(error) => tracing::warn!("{name} is not shared: {error}"),
         }
+        Ok(())
+    };
+    let (pages, names): (Vec<String>, Vec<String>) = files_of(&canvas)
+        .into_iter()
+        .partition(|name| site::is_page(name));
+    let mut files = serde_json::Map::new();
+    for name in names {
+        share(name, &mut files)?;
+    }
+    let mut sites = serde_json::Map::new();
+    for name in site::files_of_pages(folder, &pages) {
+        share(name, &mut sites)?;
     }
     let mut pages = serde_json::Map::new();
     for snapshot in snapshots {
@@ -134,6 +145,7 @@ fn run(publish: &Publish) -> anyhow::Result<ShareLinks> {
         "canvas": upload(server, &doc, &token, &text, "application/json")?,
         "pages": pages,
         "files": files,
+        "sites": sites,
     });
     let versions = ureq::post(format!("{server}/docs/{doc}/versions"))
         .header("authorization", format!("Bearer {token}"))

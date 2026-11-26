@@ -356,6 +356,30 @@ button.icon:hover,
   touch-action: none;
 }
 
+/* Live HTML pages, framed over the canvas where their pages are. A frame
+   takes the pointer only once it is clicked, so a drag over it pans. */
+#sites {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+#sites iframe {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border: 0;
+  transform-origin: 0 0;
+  background: #fff;
+  pointer-events: none;
+}
+
+#sites iframe.active {
+  pointer-events: auto;
+  outline: 2px solid var(--focus-ring);
+}
+
 .ribbon-row {
   position: absolute;
   top: 8px;

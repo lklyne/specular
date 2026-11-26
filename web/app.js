@@ -41,6 +41,10 @@ const state = {
   zoom: null,
   /** Whether the frame drawn still has to be looked at; see `checkDrawn`. */
   checkFirstFrame: false,
+  /** Where the version's live HTML pages are served; a site path is added. */
+  sitesUrl: null,
+  /** Each live HTML page's <iframe>, by its page's id. */
+  siteFrames: new Map(),
 };
 
 /** `?webgl` in the address draws on WebGL2 where WebGPU would be used. */
@@ -203,10 +207,11 @@ async function main() {
   const connection = await redeemed.json();
   state.token = connection.token;
 
-  const { manifest, scope } = await api(`/docs/${state.docId}/manifest`).catch((error) => {
+  const { manifest, scope, sitesUrl } = await api(`/docs/${state.docId}/manifest`).catch((error) => {
     throw new Error(error.status === 404 ? "Nothing has been published here yet." : error.message);
   });
   state.scope = scope;
+  state.sitesUrl = sitesUrl ?? null;
   state.canComment = scope === "comment" || scope === "edit";
   $("title").textContent = manifest.title || "Untitled canvas";
   document.title = `${manifest.title || "Canvas"} · Specular`;
@@ -236,6 +241,7 @@ async function main() {
   resize();
   show("");
 
+  if (state.sitesUrl) state.viewer.set_sites(Object.keys(manifest.sites || {}));
   loadFiles(manifest);
   wireInput();
   wireChrome();
@@ -315,6 +321,7 @@ function frame() {
       state.checkFirstFrame = false;
       if (!frameArrived()) return reopenOnWebgl("drew nothing");
     }
+    if (drew) placeSites();
     showZoom();
     for (const job of viewer.take_svg_jobs()) drawSvg(job);
     canvas.style.cursor = viewer.cursor();
@@ -329,6 +336,42 @@ function frame() {
     console.error(error);
   }
   requestAnimationFrame(frame);
+}
+
+/**
+ * Frames each live HTML page over the canvas where its page is, laid out at
+ * the page's CSS size and scaled with the zoom. The frames are on the sites
+ * host, apart from this page's origin, so their scripts and storage are
+ * their own. A frame is never moved in the document, which would load it
+ * again; its stacking follows the canvas's.
+ */
+function placeSites() {
+  const placed = state.viewer.site_frames();
+  const shown = new Set();
+  placed.forEach((site, index) => {
+    shown.add(site.page);
+    let frame = state.siteFrames.get(site.page);
+    if (!frame) {
+      frame = document.createElement("iframe");
+      frame.sandbox = "allow-scripts allow-same-origin allow-forms";
+      frame.referrerPolicy = "no-referrer";
+      frame.title = site.file;
+      frame.src = state.sitesUrl + site.file.split("/").map(encodeURIComponent).join("/");
+      $("sites").append(frame);
+      state.siteFrames.set(site.page, frame);
+    }
+    frame.style.width = `${site.width}px`;
+    frame.style.height = `${site.height}px`;
+    frame.style.transform = `translate(${site.x}px, ${site.y}px) scale(${site.scale})`;
+    frame.style.visibility = site.visible ? "visible" : "hidden";
+    frame.style.zIndex = String(index);
+    frame.classList.toggle("active", site.active);
+  });
+  for (const [page, frame] of state.siteFrames) {
+    if (shown.has(page)) continue;
+    frame.remove();
+    state.siteFrames.delete(page);
+  }
 }
 
 // ---- Input -----------------------------------------------------------------

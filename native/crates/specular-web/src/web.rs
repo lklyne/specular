@@ -180,6 +180,38 @@ impl WebViewer {
         self.viewer.add_snapshot(page, png.to_vec());
     }
 
+    /// The paths of the files published as live sites: the manifest's
+    /// `sites`.
+    pub fn set_sites(&mut self, paths: Vec<String>) {
+        self.viewer.set_sites(paths);
+    }
+
+    /// Where to frame each live HTML page, back to front, as `{ page, file,
+    /// x, y, width, height, scale, visible, active }`: an element `width`
+    /// by `height` CSS pixels, scaled by `scale` about its top-left corner,
+    /// which sits at (`x`, `y`) in the canvas element. See
+    /// [`SiteFrame`](crate::SiteFrame).
+    pub fn site_frames(&self) -> js_sys::Array {
+        (self.viewer.site_frames().into_iter())
+            .map(|frame| {
+                let object = js_sys::Object::new();
+                let set = |key: &str, value: JsValue| {
+                    let _ = js_sys::Reflect::set(&object, &key.into(), &value);
+                };
+                set("page", frame.page.as_str().into());
+                set("file", frame.file.into());
+                set("x", frame.origin.x.into());
+                set("y", frame.origin.y.into());
+                set("width", frame.viewport.width.into());
+                set("height", frame.viewport.height.into());
+                set("scale", frame.scale.into());
+                set("visible", frame.visible.into());
+                set("active", frame.active.into());
+                object
+            })
+            .collect()
+    }
+
     /// The svgs to draw since the last call, as `{ image, file, width,
     /// height }`: `image` is answered to [`WebViewer::svg_drawn`], and the
     /// width and height in device pixels are absent for the svg's own size.
