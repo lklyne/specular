@@ -29,6 +29,12 @@ pub struct Manifest {
     /// writes them with, to their asset hashes.
     #[serde(default)]
     pub files: BTreeMap<String, String>,
+    /// The live HTML pages: each HTML file the canvas names and the files
+    /// beside it that it may load, by their paths beside the `.canvas`, to
+    /// their asset hashes. The server serves them as a website on a host of
+    /// its own; a manifest published before there were sites has none.
+    #[serde(default)]
+    pub sites: BTreeMap<String, String>,
 }
 
 /// One page as it looked when the canvas was published.
@@ -53,13 +59,22 @@ mod tests {
             "format": 1, "title": "Checkout", "publishedAt": "2026-10-27T00:00:00.000Z",
             "canvas": "c0ffee",
             "pages": {"p1": {"asset": "beef", "width": 2560, "height": 1600}},
-            "files": {"assets/shot.png": "f00d"}
+            "files": {"assets/shot.png": "f00d"},
+            "sites": {"demo/index.html": "cafe", "demo/style.css": "d00d"}
         }"#;
         let manifest: Manifest = serde_json::from_str(text).unwrap();
         assert_eq!(manifest.pages["p1"].width, 2560);
         assert_eq!(manifest.files["assets/shot.png"], "f00d");
+        assert_eq!(manifest.sites["demo/style.css"], "d00d");
         let again: Manifest =
             serde_json::from_str(&serde_json::to_string(&manifest).unwrap()).unwrap();
         assert_eq!(again, manifest);
+    }
+
+    #[test]
+    fn a_manifest_from_before_sites_reads_with_none() {
+        let text = r#"{"format": 1, "title": "Old", "publishedAt": "", "canvas": "c0ffee"}"#;
+        let manifest: Manifest = serde_json::from_str(text).unwrap();
+        assert!(manifest.sites.is_empty() && manifest.files.is_empty());
     }
 }
