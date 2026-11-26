@@ -16,15 +16,20 @@
 //! or a comment that was edited or removed. A comment that is new is kept,
 //! when the link allows comments, and goes out through
 //! [`Viewer::take_new_comments`].
+//!
+//! An HTML file published with its site is not a snapshot: the page frames
+//! the live site over the canvas where the page is, placed by
+//! [`Viewer::site_frames`]. A site takes no input until it is clicked, so a
+//! drag over it still pans; a click elsewhere or Escape lets it go.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use glam::Vec2;
 use specular_core::{
-    Camera, CpuFrame, CssSize, Modifiers, PageId, PixelSize, PointerButton, PointerEventKind,
+    Camera, CpuFrame, CssSize, Modifiers, PageId, PixelSize, PointerButton, PointerEventKind, Rect,
 };
-use specular_doc::{Annotation, AnnotationId, CanvasError, Command, Document, EntityId};
+use specular_doc::{Annotation, AnnotationId, CanvasError, Command, Document, EntityId, Kind};
 use specular_interact::{
     Action, App, Appearance, Effect, Event, ImageKey, ImageNotice, KeyInput, NoteNotice,
     PageNotice, PointerInput, ShareEvent, TextMeasure, Tool, WheelInput, update,
@@ -92,6 +97,27 @@ pub struct SvgJob {
     pub want: Option<PixelSize>,
 }
 
+/// Where the page frames a live HTML page over the canvas: an element laid
+/// out at `viewport` CSS pixels, scaled by `scale` about its top-left
+/// corner, which sits at `origin`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SiteFrame {
+    /// The page entity.
+    pub page: EntityId,
+    /// Its HTML file, by the path the site serves it at.
+    pub file: String,
+    /// The top-left corner, in logical pixels from the canvas element's.
+    pub origin: Vec2,
+    /// The CSS size the page is laid out at.
+    pub viewport: CssSize,
+    /// Logical pixels on screen to one of the page's CSS pixels.
+    pub scale: f32,
+    /// Whether any of it is in view.
+    pub visible: bool,
+    /// Whether it takes the pointer: it was clicked, and nothing else since.
+    pub active: bool,
+}
+
 /// Why a viewer could not be made.
 #[derive(Debug, thiserror::Error)]
 pub enum ViewerError {
@@ -134,6 +160,10 @@ pub struct Viewer {
     files_complete: bool,
     /// Each page's snapshot PNG.
     snapshots: HashMap<EntityId, Arc<[u8]>>,
+    /// The paths of the files published as live sites.
+    sites: HashSet<String>,
+    /// The site that takes the pointer.
+    active_site: Option<EntityId>,
     hosts: HashMap<EntityId, Host>,
     next_page: u64,
     /// Images to answer once their files arrive, with the device pixels an
@@ -178,6 +208,8 @@ impl Viewer {
             files: HashMap::new(),
             files_complete: false,
             snapshots: HashMap::new(),
+            sites: HashSet::new(),
+            active_site: None,
             hosts: HashMap::new(),
             next_page: 1,
             images_waiting: Vec::new(),
@@ -260,6 +292,7 @@ impl Viewer {
         }
         self.mode = mode;
         self.press = None;
+        self.set_active_site(None);
         let tool = match mode {
             Mode::Pan => Tool::Select,
             Mode::Comment => Tool::Comment,
@@ -288,6 +321,85 @@ impl Viewer {
         if let Some(host) = self.hosts.get(&page).copied() {
             self.show_snapshot(&page, host);
         }
+    }
+
+    /// The files published as live sites, by their paths. An HTML file
+    /// among them is framed live rather than drawn.
+    pub fn set_sites(&mut self, paths: impl IntoIterator<Item = String>) {
+        self.sites = paths.into_iter().collect();
+        let live: Vec<EntityId> = (self.hosts.keys())
+            .filter(|page| self.site_file(page).is_some())
+            .cloned()
+            .collect();
+        for page in live {
+            self.site_loaded(page);
+        }
+    }
+
+    /// Where each live HTML page is framed, back to front.
+    pub fn site_frames(&self) -> Vec<SiteFrame> {
+        let camera = self.app.session().camera;
+        (self.app.document().entities())
+            .filter_map(|entity| {
+                let file = self.site_file(&entity.id)?;
+                let placement = self.app.page_placement(&entity.id)?;
+                let rect = Rect::new(
+                    placement.rect.x as f32,
+                    placement.rect.y as f32,
+                    placement.rect.width as f32,
+                    placement.rect.height as f32,
+                );
+                let viewport = placement.viewport;
+                Some(SiteFrame {
+                    page: entity.id.clone(),
+                    file: file.to_owned(),
+                    origin: camera.world_to_screen(Vec2::new(rect.x, rect.y)),
+                    viewport,
+                    scale: rect.width * camera.zoom / viewport.width.max(1) as f32,
+                    visible: self
+                        .viewport
+                        .is_some_and(|view| camera.is_visible(rect, view)),
+                    active: self.active_site.as_ref() == Some(&entity.id),
+                })
+            })
+            .collect()
+    }
+
+    /// The site file the page entity `page` frames, when it is one.
+    fn site_file(&self, page: &EntityId) -> Option<&str> {
+        match &self.app.document().entity(page)?.kind {
+            Kind::File(file) if file.is_html() && self.sites.contains(&file.file) => {
+                Some(file.file.as_str())
+            }
+            _ => None,
+        }
+    }
+
+    /// The live site under `screen`, frontmost first.
+    fn site_at(&self, screen: Vec2) -> Option<EntityId> {
+        (self.site_frames().into_iter().rev())
+            .find(|frame| {
+                let size = Vec2::new(frame.viewport.width as f32, frame.viewport.height as f32);
+                let inside = (screen - frame.origin) / frame.scale;
+                inside.cmpge(Vec2::ZERO).all() && inside.cmplt(size).all()
+            })
+            .map(|frame| frame.page)
+    }
+
+    fn set_active_site(&mut self, site: Option<EntityId>) {
+        if self.active_site != site {
+            self.active_site = site;
+            self.dirty = true;
+        }
+    }
+
+    /// A live site needs no snapshot: the app is told it has loaded, so it
+    /// draws the page as one with nothing to wait for.
+    fn site_loaded(&mut self, page: EntityId) {
+        self.send(Event::Page {
+            page,
+            notice: PageNotice::Loaded { http_status: 200 },
+        });
     }
 
     /// What the renderer has to be given since the last call.
@@ -359,6 +471,8 @@ impl Viewer {
                     && self.mode == Mode::Pan
                 {
                     let comment = self.app.comment_mark_at(screen);
+                    let site = comment.is_none().then(|| self.site_at(screen)).flatten();
+                    self.set_active_site(site);
                     self.act(Action::FocusComment(comment));
                 }
                 self.dirty = true;
@@ -453,6 +567,9 @@ impl Viewer {
         }
         if !input.pressed {
             return false;
+        }
+        if input.key == Key::Escape {
+            self.set_active_site(None);
         }
         let action = match input.key {
             Key::Escape => Action::Cancel,
@@ -803,7 +920,11 @@ impl Viewer {
         if self.snapshots.contains_key(&page) {
             self.show_snapshot(&page, host);
         }
-        self.hosts.insert(page, host);
+        let live = self.site_file(&page).is_some();
+        self.hosts.insert(page.clone(), host);
+        if live {
+            self.site_loaded(page);
+        }
     }
 
     fn resize_host(&mut self, page: &EntityId, viewport: CssSize) {
