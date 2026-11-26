@@ -13,4 +13,10 @@ export interface Env {
    * owner requests may carry: the host it moved from.
    */
   OTHER_ORIGINS?: string;
+  /**
+   * The origin live HTML pages are served from (`sites.ts`): a host of its
+   * own, so their scripts never share the viewer's origin or cookies. No
+   * sites are served without it.
+   */
+  SITES_ORIGIN?: string;
 }

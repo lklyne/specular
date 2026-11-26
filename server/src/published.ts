@@ -4,6 +4,7 @@ import { connectionFor, json } from "./connection-auth";
 import { getDb, randomToken } from "./db";
 import type { Env } from "./env";
 import { versions } from "./schema";
+import { sitesUrl } from "./sites";
 
 /** The manifest format this server takes (`specular-web`'s `FORMAT`). */
 const FORMAT = 1;
@@ -11,9 +12,11 @@ const FORMAT = 1;
 const MAX_MANIFEST_BYTES = 256 * 1024;
 
 /**
- * What a published canvas is: the `.canvas` text, each page's snapshot and
- * each file the canvas names, all as content-addressed asset hashes
- * (`specular-web/src/bundle.rs` is the other side of this).
+ * What a published canvas is: the `.canvas` text, each page's snapshot,
+ * each file the canvas names, and each live HTML page's files (`sites`,
+ * served by `sites.ts`), all as content-addressed asset hashes
+ * (`specular-web/src/bundle.rs` is the other side of this). A manifest
+ * published before `sites` existed has none.
  */
 interface Manifest {
   format: number;
@@ -22,6 +25,7 @@ interface Manifest {
   canvas: string;
   pages: Record<string, { asset: string; width: number; height: number }>;
   files: Record<string, string>;
+  sites?: Record<string, string>;
 }
 
 const HASH = /^[0-9a-f]{64}$/;
@@ -59,13 +63,28 @@ function manifestProblem(value: unknown): string | null {
       return `file ${path} must be an asset hash`;
     }
   }
+  if (value.sites !== undefined) {
+    if (!isRecord(value.sites)) return "sites must be an object";
+    for (const [path, hash] of Object.entries(value.sites)) {
+      if (typeof hash !== "string" || !HASH.test(hash)) {
+        return `site file ${path} must be an asset hash`;
+      }
+    }
+  }
   return null;
 }
 
 /** Every asset hash a manifest names, once each. */
 function assetsOf(manifest: Manifest): string[] {
   const pages = Object.values(manifest.pages).map((page) => page.asset);
-  return [...new Set([manifest.canvas, ...pages, ...Object.values(manifest.files)])];
+  return [
+    ...new Set([
+      manifest.canvas,
+      ...pages,
+      ...Object.values(manifest.files),
+      ...Object.values(manifest.sites ?? {}),
+    ]),
+  ];
 }
 
 /**
@@ -116,7 +135,9 @@ export async function publish(
 
 /**
  * GET /docs/:docId/manifest — the newest version, with the scope the
- * caller's connection has so the viewer knows whether to offer comments.
+ * caller's connection has so the viewer knows whether to offer comments,
+ * and where its live HTML pages are served (`sitesUrl`, to which a site
+ * path is appended), or `null` when this server serves none.
  */
 export async function getManifest(
   request: Request,
@@ -137,6 +158,7 @@ export async function getManifest(
   return json({
     versionId: row.versionId,
     scope: resolved.scope,
+    sitesUrl: sitesUrl(env, row.versionId),
     manifest: JSON.parse(row.manifest) as Manifest,
   });
 }
