@@ -24,11 +24,12 @@ use std::sync::mpsc::{self, Receiver};
 use glam::DVec2;
 use serde_json::{Value, json};
 use specular_api::cdp::Target;
-use specular_api::{LaterReply, PageScript};
+use specular_api::{LaterReply, PageScript, Response};
 use specular_core::{DevtoolsSink, PageId, PageSource};
 use specular_doc::EntityId;
 use specular_interact::AgentAct;
 
+pub(crate) use self::hub::{CallAnswer, Unanswered};
 use self::hub::{Hub, PendingAct, ToLoop, ToPage};
 use self::socket::WsServer;
 
@@ -82,9 +83,36 @@ impl CdpHost {
         reply: LaterReply,
     ) {
         let message_of = script.clone();
-        let id = self.hub.expect_script(entity, script, reply);
-        if let Err(error) = source.devtools_send(page, &message_of.devtools_message(id)) {
-            self.hub.script_failed(id, &error.to_string());
+        let closed = format!("Page {entity} closed");
+        let answer: CallAnswer = Box::new(move |answer| {
+            reply(match answer {
+                Ok(message) => script.answer(&message),
+                Err(Unanswered::Refused(reason)) => {
+                    Response::error(500, format!("snapshot failed: {reason}"))
+                }
+                Err(Unanswered::Closed) => Response::error(503, closed),
+            });
+        });
+        self.call(
+            source,
+            (entity, page),
+            |id| message_of.devtools_message(id),
+            answer,
+        );
+    }
+
+    /// Sends the devtools message `message(id)` to `entity`'s page, hosted
+    /// as `page`, and calls `answer` with the page's reply.
+    pub(crate) fn call(
+        &self,
+        source: &mut dyn PageSource,
+        (entity, page): (&EntityId, PageId),
+        message: impl FnOnce(i32) -> String,
+        answer: CallAnswer,
+    ) {
+        let id = self.hub.expect_call(entity, answer);
+        if let Err(error) = source.devtools_send(page, &message(id)) {
+            self.hub.call_failed(id, &error.to_string());
         }
     }
 

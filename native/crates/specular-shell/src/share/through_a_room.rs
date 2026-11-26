@@ -102,6 +102,7 @@ fn a_published_canvas_goes_live_and_a_peer_joins_it() {
         file,
         title: "Shared".to_owned(),
         server,
+        pages: Vec::new(),
     })
     .recv_timeout(Duration::from_secs(30))
     .expect("an answer")

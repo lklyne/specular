@@ -8,33 +8,39 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 use specular_interact::{CanvasId, Event, ShareEvent, ShareLinks};
 
 use super::runtime::{Runtime, ShellWindow};
+use super::share_snapshots::Capturing;
 use crate::share::publish::{self, Publish};
 use crate::share::{Incoming, LiveLink, ShareLink};
 
 /// The live room connection of each shared canvas, and the publishes in
-/// flight.
+/// flight: those picturing their pages, then those sending.
 #[derive(Debug, Default)]
 pub(crate) struct Shares {
     live: HashMap<CanvasId, LiveLink>,
-    publishing: Vec<(CanvasId, Receiver<Result<ShareLinks, String>>)>,
+    pub(super) capturing: Vec<Capturing>,
+    pub(super) publishing: Vec<(CanvasId, Receiver<Result<ShareLinks, String>>)>,
 }
 
 impl<W: ShellWindow> Runtime<W> {
     pub(super) fn share_publish(&mut self, canvas: CanvasId, title: String) {
         self.write_canvas(&canvas);
         let file = (self.files.as_ref()).and_then(|files| files.path_of(&self.app, &canvas));
-        let answer = if let Some(file) = file {
-            publish::start(Publish {
+        if let Some(file) = file {
+            let publish = Publish {
                 file,
                 title,
                 server: publish::server(),
-            })
+                pages: Vec::new(),
+            };
+            let capturing = self.capture_pages(canvas, publish);
+            self.shares.capturing.push(capturing);
+            // Pages pictured from held frames, or none to picture, start at once.
+            self.take_captures();
         } else {
             let (answer, answered) = mpsc::channel();
             let _ = answer.send(Err("the canvas has no file to publish".to_owned()));
-            answered
-        };
-        self.shares.publishing.push((canvas, answer));
+            self.shares.publishing.push((canvas, answered));
+        }
     }
 
     pub(super) fn share_connect(&mut self, canvas: CanvasId, link: &str) {
@@ -63,12 +69,15 @@ impl<W: ShellWindow> Runtime<W> {
     /// Whether a room or a publish may answer with no event to wake the
     /// loop.
     pub(super) fn sharing(&self) -> bool {
-        !self.shares.live.is_empty() || !self.shares.publishing.is_empty()
+        !self.shares.live.is_empty()
+            || !self.shares.capturing.is_empty()
+            || !self.shares.publishing.is_empty()
     }
 
     /// Tells the app what every publish and room answered since the last
     /// turn.
     pub(super) fn take_share_notices(&mut self) {
+        self.take_captures();
         let mut events = Vec::new();
         self.shares.publishing.retain(|(canvas, answer)| {
             let canvas = canvas.clone();

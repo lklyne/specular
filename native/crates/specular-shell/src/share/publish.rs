@@ -35,6 +35,20 @@ pub(crate) struct Publish {
     pub(crate) title: String,
     /// The server, `https://host` with no trailing slash.
     pub(crate) server: String,
+    /// A picture of each link page, which the web viewer draws in its place.
+    pub(crate) pages: Vec<PageSnapshot>,
+}
+
+/// One page as it looked when Share was pressed.
+#[derive(Debug, Clone)]
+pub(crate) struct PageSnapshot {
+    /// The page entity's id.
+    pub(crate) page: String,
+    /// The PNG.
+    pub(crate) png: Vec<u8>,
+    /// Its size in pixels.
+    pub(crate) width: u32,
+    pub(crate) height: u32,
 }
 
 /// Publishes on a thread of its own; the answer comes on the receiver.
@@ -60,6 +74,7 @@ fn run(publish: &Publish) -> anyhow::Result<ShareLinks> {
         file,
         title,
         server,
+        pages: snapshots,
     } = publish;
     let key = file.to_string_lossy().into_owned();
     let mut account = Account::load();
@@ -98,14 +113,26 @@ fn run(publish: &Publish) -> anyhow::Result<ShareLinks> {
             Err(error) => tracing::warn!("{name} is not shared: {error}"),
         }
     }
+    let mut pages = serde_json::Map::new();
+    for snapshot in snapshots {
+        match upload(server, &doc, &token, &snapshot.png, "image/png") {
+            Ok(asset) => {
+                let (width, height) = (snapshot.width, snapshot.height);
+                let entry = serde_json::json!({ "asset": asset, "width": width, "height": height });
+                pages.insert(snapshot.page.clone(), entry);
+            }
+            Err(error) => tracing::warn!(
+                "page {} is shared with no picture: {error:#}",
+                snapshot.page
+            ),
+        }
+    }
     let manifest = serde_json::json!({
         "format": 1,
         "title": title,
         "publishedAt": now_iso(),
         "canvas": upload(server, &doc, &token, &text, "application/json")?,
-        // Page snapshots come from the page hosts, which the publish thread
-        // cannot reach; the web viewer shows a page with none as its card.
-        "pages": {},
+        "pages": pages,
         "files": files,
     });
     let versions = ureq::post(format!("{server}/docs/{doc}/versions"))

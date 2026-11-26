@@ -13,7 +13,6 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use serde_json::{Value, json};
 use specular_api::cdp::{APP_ID_BASE, Out, PageProxy, Target, WillAct};
-use specular_api::{LaterReply, PageScript, Response};
 use specular_core::PageId;
 use specular_doc::EntityId;
 
@@ -74,16 +73,28 @@ struct State {
     /// The client and the answer each waiting act is owed, by ticket.
     acts: HashMap<u64, (u64, String)>,
     next_act: u64,
-    /// Each script sent to a page by the app, by its message id.
-    scripts: HashMap<i32, Waiting>,
-    next_script: i32,
+    /// Each call the app made to a page, by its message id.
+    calls: HashMap<i32, Waiting>,
+    next_call: i32,
 }
 
-/// A script waiting for its page's answer.
+/// Why a call the app made to a page got no answer.
+#[derive(Debug)]
+pub(crate) enum Unanswered {
+    /// The page would not take it.
+    Refused(String),
+    /// The page closed first.
+    Closed,
+}
+
+/// Where the answer to a call the app made to a page goes: the page's
+/// devtools reply, carrying the call's id.
+pub(crate) type CallAnswer = Box<dyn FnOnce(Result<Value, Unanswered>) + Send>;
+
+/// A call waiting for its page's answer.
 struct Waiting {
     entity: EntityId,
-    script: PageScript,
-    reply: LaterReply,
+    answer: CallAnswer,
 }
 
 impl State {
@@ -212,16 +223,16 @@ impl Hub {
     /// hung up on.
     pub(super) fn page_closed(&self, entity: &EntityId) {
         let mut state = self.state();
-        let gone: Vec<i32> = (state.scripts.iter())
+        let gone: Vec<i32> = (state.calls.iter())
             .filter(|(_, waiting)| waiting.entity == *entity)
             .map(|(id, _)| *id)
             .collect();
         let gone: Vec<Waiting> = gone
             .iter()
-            .filter_map(|id| state.scripts.remove(id))
+            .filter_map(|id| state.calls.remove(id))
             .collect();
         for waiting in gone {
-            (waiting.reply)(Response::error(503, format!("Page {entity} closed")));
+            (waiting.answer)(Err(Unanswered::Closed));
         }
         state.generations.remove(entity);
         let Some(token) = state.token_of(entity) else {
@@ -235,53 +246,41 @@ impl Hub {
         }
     }
 
-    /// Notes `script`, about to be sent to `entity`'s page, and returns the
-    /// id its message carries. `reply` is called with the answer.
-    pub(super) fn expect_script(
-        &self,
-        entity: &EntityId,
-        script: PageScript,
-        reply: LaterReply,
-    ) -> i32 {
+    /// Notes a call about to be sent to `entity`'s page, and returns the id
+    /// its message carries. `answer` is called with the page's reply.
+    pub(super) fn expect_call(&self, entity: &EntityId, answer: CallAnswer) -> i32 {
         let mut state = self.state();
-        let id = APP_ID_BASE.saturating_add(state.next_script);
-        state.next_script = (state.next_script + 1) % (i32::MAX - APP_ID_BASE);
+        let id = APP_ID_BASE.saturating_add(state.next_call);
+        state.next_call = (state.next_call + 1) % (i32::MAX - APP_ID_BASE);
         let entity = entity.clone();
-        state.scripts.insert(
-            id,
-            Waiting {
-                entity,
-                script,
-                reply,
-            },
-        );
+        state.calls.insert(id, Waiting { entity, answer });
         id
     }
 
-    /// The script `id` could not be sent: its caller hears why.
-    pub(super) fn script_failed(&self, id: i32, reason: &str) {
-        let waiting = self.state().scripts.remove(&id);
+    /// The call `id` could not be sent: its caller hears why.
+    pub(super) fn call_failed(&self, id: i32, reason: &str) {
+        let waiting = self.state().calls.remove(&id);
         if let Some(waiting) = waiting {
-            (waiting.reply)(Response::error(500, format!("snapshot failed: {reason}")));
+            (waiting.answer)(Err(Unanswered::Refused(reason.to_owned())));
         }
     }
 
-    /// The answer to one of the app's scripts, taken out of the waiting
+    /// The answer to one of the app's calls, taken out of the waiting
     /// list, or `None` for a message that is not one.
-    fn script_answer(&self, text: &str) -> Option<(Waiting, Value)> {
+    fn call_answer(&self, text: &str) -> Option<(Waiting, Value)> {
         let message: Value = serde_json::from_str(text).ok()?;
         let id = i32::try_from(message["id"].as_i64()?).ok()?;
         if id < APP_ID_BASE {
             return None;
         }
-        Some((self.state().scripts.remove(&id)?, message))
+        Some((self.state().calls.remove(&id)?, message))
     }
 
     /// A message from the page `page`'s devtools agent.
     pub(super) fn page_said(&self, page: PageId, text: &str) {
-        if let Some((waiting, message)) = self.script_answer(text) {
-            // Called outside the lock: the reply may take its time.
-            (waiting.reply)(waiting.script.answer(&message));
+        if let Some((waiting, message)) = self.call_answer(text) {
+            // Called outside the lock: the answer may take its time.
+            (waiting.answer)(Ok(message));
             return;
         }
         let mut state = self.state();

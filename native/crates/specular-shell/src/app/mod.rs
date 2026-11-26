@@ -25,6 +25,7 @@ mod runtime;
 mod scripted;
 mod settings;
 mod share_run;
+mod share_snapshots;
 mod shots;
 mod space_choice;
 mod space_run;

@@ -155,6 +155,11 @@ impl PageLod {
         }
     }
 
+    /// Whether the page is painting.
+    pub(crate) fn painting(&self) -> bool {
+        self.painting
+    }
+
     /// The texture tier currently applied.
     pub(crate) fn texture(&self) -> TextureTier {
         self.texture

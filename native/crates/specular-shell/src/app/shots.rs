@@ -81,7 +81,11 @@ impl<W: ShellWindow> Runtime<W> {
 
     /// Draws the canvas rect `rect`. With `only`, that page's pixels and
     /// nothing else: no border, title, selection or item lying over it.
-    fn shoot_canvas(&mut self, rect: Rect, only: Option<&EntityId>) -> Result<Png, String> {
+    pub(super) fn shoot_canvas(
+        &mut self,
+        rect: Rect,
+        only: Option<&EntityId>,
+    ) -> Result<Png, String> {
         if !(rect.width >= 1.0 && rect.height >= 1.0) {
             return Err("the area to draw is empty".to_owned());
         }
