@@ -106,6 +106,21 @@ fn open_overlay(host: &dyn ModHost, spec: &Value) -> Result<HostValue, HostError
     Ok(id.map_or(HostValue::Null, to_host))
 }
 
+/// The chrome's colours under the `look` key's value `look`.
+fn colors(look: &Value) -> HostValue {
+    let mut colors = chrome_colors(appearance_of(Some(look)));
+    if let (Value::Object(colors), Some(Value::Object(over))) = (&mut colors, look.get("colors")) {
+        colors.extend(over.clone());
+    }
+    to_host(&colors)
+}
+
+/// `points` scaled by the radius of the `look` key's value `look`.
+fn corner(look: &Value, points: f64) -> HostValue {
+    let radius = (look.get("radius").and_then(Value::as_f64)).unwrap_or(APP_RADIUS);
+    HostValue::Number(points * radius.max(0.0) / APP_RADIUS)
+}
+
 /// The `specular` module for the mod `id`.
 pub fn specular_module(id: &str, hosting: &Hosting) -> HostModule {
     let Hosting {
@@ -140,24 +155,11 @@ pub fn specular_module(id: &str, hosting: &Hosting) -> HostModule {
         .declarations(DECLARATIONS)
         .function("state", move |arguments| Ok(state(arguments.string(0)?)))
         .function("props", move |_| Ok(props(&props_key)))
-        .function("colors", move |_| {
-            let look = from_host(&theme("look"));
-            let mut colors = chrome_colors(appearance_of(Some(&look)));
-            if let (Value::Object(colors), Some(Value::Object(over))) =
-                (&mut colors, look.get("colors"))
-            {
-                colors.extend(over.clone());
-            }
-            Ok(to_host(&colors))
-        })
+        .function("colors", move |_| Ok(colors(&from_host(&theme("look")))))
         .function("look", move |_| Ok(look("look")))
         .function("corner", move |arguments| {
             let points = arguments.number(0)?;
-            let radius = from_host(&rounding("look"))
-                .get("radius")
-                .and_then(Value::as_f64)
-                .unwrap_or(APP_RADIUS);
-            Ok(HostValue::Number(points * radius.max(0.0) / APP_RADIUS))
+            Ok(corner(&from_host(&rounding("look")), points))
         })
         .function("shared", move |arguments| {
             Ok(shared(&format!("shared/{}", arguments.string(0)?)))
