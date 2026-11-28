@@ -1,5 +1,6 @@
 //! `mod clone <name> [new-name] [--use]`: a copy of a mod in the app's mods
-//! folder that the person owns. Its `mod.json` says `cloned_from`, so the
+//! folder that the person owns. A theme's own mod is named `<theme>/<mod>`
+//! and copied out of `themes/<theme>/mods/`. Its `mod.json` says `cloned_from`, so the
 //! app never writes over it on start. With `--use` the layout file names
 //! the copy wherever it named the original.
 //!
@@ -219,8 +220,14 @@ fn clone_mod(home: &Path, from: &str, to: &str, use_it: bool) -> Result<Cloned, 
         ));
     }
     let mods = home.join("mods");
-    let source = mods.join(from);
-    if !plain_name(from) || !source.join("mod.json").is_file() {
+    let (source, plain) = match from.split_once('/') {
+        Some((theme, name)) => (
+            home.join("themes").join(theme).join("mods").join(name),
+            plain_name(theme) && plain_name(name),
+        ),
+        None => (mods.join(from), plain_name(from)),
+    };
+    if !plain || !source.join("mod.json").is_file() {
         return Err(format!(
             "no mod `{from}` in {}; start Specular once to write the shipped mods",
             mods.display()
@@ -250,14 +257,15 @@ fn clone_mod(home: &Path, from: &str, to: &str, use_it: bool) -> Result<Cloned, 
 }
 
 /// The person's own layout, `layouts/mine.json`, started from the shipped
-/// one when there is none yet. The app rewrites `default.json` on every
+/// one when there is none yet. The app rewrites `themes/default/` on every
 /// start and never touches `mine.json`, so a layout pointed at a clone has
 /// to be this one.
 fn own_layout(home: &std::path::Path) -> Result<PathBuf, String> {
     let folder = home.join("layouts");
     let mine = folder.join(format!("{MINE}.json"));
     if !mine.exists() {
-        std::fs::copy(folder.join("default.json"), &mine).map_err(|error| {
+        let shipped = home.join("themes").join("default").join("layout.json");
+        std::fs::copy(shipped, &mine).map_err(|error| {
             format!(
                 "{} not started from the shipped layout: {error}",
                 mine.display()
@@ -288,9 +296,10 @@ pub(crate) fn clone(args: &Args) -> anyhow::Result<i32> {
     let Some(from) = args.nth(1) else {
         return usage(USAGE);
     };
+    let own = from.rsplit('/').next().unwrap_or(from);
     let to = args
         .nth(2)
-        .map_or_else(|| format!("my-{from}"), str::to_owned);
+        .map_or_else(|| format!("my-{own}"), str::to_owned);
     let Some((home, named)) = app_home() else {
         return refuse("no home folder to find the app's mods in; set SPECULAR_NATIVE_CONFIG_DIR");
     };

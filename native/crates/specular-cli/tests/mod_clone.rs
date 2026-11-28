@@ -16,6 +16,7 @@ fn home(name: &str) -> PathBuf {
     let tabs = home.join("mods/tabs");
     std::fs::create_dir_all(&tabs).expect("mods folder");
     std::fs::create_dir_all(home.join("layouts")).expect("layouts folder");
+    std::fs::create_dir_all(home.join("themes/default")).expect("themes folder");
     let manifest = json!({ "api": 1, "title": "Tab row", "place": "tabs" });
     std::fs::write(tabs.join("mod.json"), manifest.to_string()).expect("mod.json");
     std::fs::write(tabs.join("main.js"), "// the tab row\n").expect("main.js");
@@ -40,7 +41,7 @@ fn home(name: &str) -> PathBuf {
             ] },
         ],
     });
-    std::fs::write(home.join("layouts/default.json"), layout.to_string()).expect("layout");
+    std::fs::write(home.join("themes/default/layout.json"), layout.to_string()).expect("layout");
     home
 }
 
@@ -129,12 +130,22 @@ fn a_clone_of_a_mod_the_layout_does_not_name_goes_in_its_place() {
 #[test]
 fn a_clone_without_use_leaves_the_layout_and_refuses_what_it_cannot_do() {
     let home = home("plain");
-    let before = std::fs::read_to_string(home.join("layouts/default.json")).expect("layout");
+    let before = std::fs::read_to_string(home.join("themes/default/layout.json")).expect("layout");
     let out = clone(&home, &["tabs", "row"]);
     assert!(out.status.success(), "{out:?}");
     assert_eq!(read(&home.join("mods/row/mod.json"))["cloned_from"], "tabs");
+    let title = home.join("themes/retro/mods/title");
+    std::fs::create_dir_all(&title).expect("a theme's own mod");
+    std::fs::write(title.join("mod.json"), r#"{ "api": 1 }"#).expect("mod.json");
+    let out = clone(&home, &["retro/title"]);
+    assert!(out.status.success(), "{out:?}");
     assert_eq!(
-        std::fs::read_to_string(home.join("layouts/default.json")).expect("layout"),
+        read(&home.join("mods/my-title/mod.json"))["cloned_from"],
+        "retro/title",
+        "a theme's own mod is cloned out of its theme"
+    );
+    assert_eq!(
+        std::fs::read_to_string(home.join("themes/default/layout.json")).expect("layout"),
         before
     );
     for (args, why) in [
