@@ -4,7 +4,7 @@
 // list is open and which row is being typed in.
 import { div } from "gpui-kit";
 import { h_flex, v_flex, Button } from "gpui-base";
-import { run, Icon, Field, Swatch } from "specular";
+import { corner, run, Icon, Field, Swatch } from "specular";
 
 // The side of a control, and of a row of a list.
 export const CONTROL = 24;
@@ -99,7 +99,7 @@ function choice(dock, option, rows, k) {
     .justify_between()
     .gap(16)
     .h(height)
-    .rounded(6)
+    .rounded(corner(6))
     .text_size(12)
     .when(rows != null, (el) => el.w_full().px(8))
     .when(rows == null, (el) => el.w(CELL).justify_center())
@@ -127,7 +127,7 @@ function choice(dock, option, rows, k) {
   }
   if (!closes) row = row.child(fields(dock, option, k));
   if (option.chord != null) {
-    row = row.child(div().px(6).py(2).rounded(4).bg(k.on).text_color(k.keyText).child(option.chord));
+    row = row.child(div().px(6).py(2).rounded(corner(4)).bg(k.on).text_color(k.keyText).child(option.chord));
   }
   return row;
 }
@@ -161,7 +161,7 @@ function segmentedRow(title, options, k) {
       .px(8)
       .flex()
       .items_center()
-      .rounded(4)
+      .rounded(corner(4))
       .text_size(12)
       .text_color(option.selected ? k.text : k.textMuted)
       .when(option.selected, (el) => raised(el, k))
@@ -176,7 +176,7 @@ function segmentedRow(title, options, k) {
     .items_center()
     .justify_between()
     .child(div().text_color(k.textMuted).child(title))
-    .child(h_flex().h(20).px(2).gap(2).items_center().rounded(6).bg(k.on).children(segments));
+    .child(h_flex().h(20).px(2).gap(2).items_center().rounded(corner(6)).bg(k.on).children(segments));
 }
 
 function listSection(dock, section, rows, k) {

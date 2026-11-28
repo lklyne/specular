@@ -9,7 +9,7 @@
 // Escape closes it.
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex, Button } from "gpui-base";
-import { state, props, run, colors, openOverlay, closeOverlay } from "specular";
+import { state, props, run, colors, corner, openOverlay, closeOverlay } from "specular";
 
 const FOLDER = 44;
 
@@ -29,7 +29,7 @@ function button(id, text, k, onPress, on) {
     .px(8)
     .flex()
     .items_center()
-    .rounded(5)
+    .rounded(corner(5))
     .text_size(12)
     .text_color(on ? k.text : k.textMuted)
     .when(on, (el) => el.bg(k.interactive))

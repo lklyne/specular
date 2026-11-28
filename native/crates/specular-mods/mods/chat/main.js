@@ -6,7 +6,7 @@
 // `panels/chat`'s `actions`.
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex, Button } from "gpui-base";
-import { state, props, run, notify, colors, Composer } from "specular";
+import { state, props, run, notify, colors, corner, Composer } from "specular";
 
 function bar(id, text, k, onPress) {
   return Button.new(id)
@@ -14,7 +14,7 @@ function bar(id, text, k, onPress) {
     .px(8)
     .flex()
     .items_center()
-    .rounded(6)
+    .rounded(corner(6))
     .text_size(12)
     .text_color(k.textMuted)
     .hover((el) => el.bg(k.hover))
@@ -42,7 +42,7 @@ function threadRows(list, isShown, onPick, prefix, k) {
       .flex()
       .flex_col()
       .gap(2)
-      .rounded(6)
+      .rounded(corner(6))
       .when(isShown(thread), (el) => el.bg(k.interactive))
       .hover((el) => el.bg(k.interactiveHover))
       .on_click(() => onPick(thread.id))
@@ -56,7 +56,7 @@ function bubble(message, k) {
   return div()
     .px(10)
     .py(8)
-    .rounded(8)
+    .rounded(corner(8))
     .text_size(13)
     .when(mine, (el) => el.bg(k.raisedFill).ml(32))
     .when(!mine, (el) => el.mr(16))

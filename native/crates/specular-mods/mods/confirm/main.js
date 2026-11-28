@@ -6,7 +6,7 @@
 // Cancel and Escape close it.
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex, Button } from "gpui-base";
-import { props, run, colors, closeOverlay } from "specular";
+import { props, run, colors, corner, closeOverlay } from "specular";
 
 function button(id, text, primary, k, onPress) {
   return Button.new(id)
@@ -14,7 +14,7 @@ function button(id, text, primary, k, onPress) {
     .px(12)
     .flex()
     .items_center()
-    .rounded(6)
+    .rounded(corner(6))
     .text_size(13)
     .bg(primary ? k.primary : k.raisedFill)
     .text_color(primary ? k.primaryForeground : k.text)

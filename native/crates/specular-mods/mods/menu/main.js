@@ -8,7 +8,7 @@
 //   { "mod": "menu", "props": { "hidden": ["menu.delete"] } }
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex, Button } from "gpui-base";
-import { state, props, run, colors } from "specular";
+import { state, props, run, colors, corner } from "specular";
 
 const ROW = 24;
 
@@ -20,7 +20,7 @@ function item(option, k) {
     .flex()
     .items_center()
     .justify_between()
-    .rounded(4)
+    .rounded(corner(4))
     .text_size(12)
     .disabled(!option.enabled)
     .child(div().whitespace_nowrap().child(option.label))
@@ -62,7 +62,7 @@ export default class Menu extends View {
       .id("menu")
       .min_w(200)
       .p(4)
-      .rounded(8)
+      .rounded(corner(8))
       .bg(k.popup)
       .border_1()
       .border_color(k.popupBorder)

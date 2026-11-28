@@ -117,7 +117,8 @@ pub struct ToolbarModel {
     /// then holds it).
     pub sidebar: Option<SidebarButton>,
     /// Whether the tab row holds the traffic lights: the sidebar does while
-    /// it is shown up to the window's top.
+    /// it is shown up to the window's top, and a layout that hides them
+    /// leaves no room for them.
     pub lights: bool,
     /// The Share button, just before the right panel's.
     #[serde(skip)]

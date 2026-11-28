@@ -161,6 +161,9 @@ lists the ids of controls to leave out, and a shipped mod honours it:
 `#rrggbbaa` strings, with the layout's theme and `colors` over it. `look()`
 is the layout's look: `{appearance, theme, colors, font, fontSize,
 radius, background}`.
+`corner(points)` (1.14) is `points` scaled by the look's `radius`: write
+`.rounded(corner(6))` and the corner is 6 under the app's own look and
+square under `radius: 0`, as every shipped panel mod does.
 `cx.theme().colors` has GPUI Kit's generic tokens too.
 
 `shared(key)` / `setShared(key, value)` pass small values between mods.

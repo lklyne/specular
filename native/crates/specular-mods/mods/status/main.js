@@ -4,7 +4,7 @@
 //   { "id": "status", "mod": "status", "size": { "px": 24 } }
 import { View, div } from "gpui-kit";
 import { h_flex, Button } from "gpui-base";
-import { state, run, colors } from "specular";
+import { state, run, colors, corner } from "specular";
 
 function plural(n, word) {
   return `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -35,7 +35,7 @@ export default class Status extends View {
       .child(
         Button.new("status.layout")
           .px(6)
-          .rounded(4)
+          .rounded(corner(4))
           .hover((el) => el.bg(k.hover))
           .on_click(() => run("layout.switch"))
           .child(layout ? `Layout: ${layout.title}` : ""),

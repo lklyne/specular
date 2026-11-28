@@ -8,7 +8,7 @@
 //   { "mod": "welcome", "props": { "hidden": ["onboarding.electron"] } }
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex, Button } from "gpui-base";
-import { state, props, run, colors, Prism } from "specular";
+import { state, props, run, colors, corner, Prism } from "specular";
 
 const WIDTH = 480;
 const BUTTONS = 2;
@@ -21,7 +21,7 @@ function button(choice, k) {
     .px(16)
     .flex()
     .items_center()
-    .rounded(8)
+    .rounded(corner(8))
     .on_click(press(choice.id))
     .child(div().text_xs().child(choice.label));
   return choice.primary
@@ -35,7 +35,7 @@ function link(choice, k) {
     .px(8)
     .flex()
     .items_center()
-    .rounded(6)
+    .rounded(corner(6))
     .text_color(k.textMuted)
     .hover((el) => el.bg(k.hover))
     .on_click(press(choice.id))

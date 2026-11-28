@@ -8,7 +8,7 @@
 //   { "mod": "toast", "props": { "hidden": ["share.failed"] } }
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex, Button } from "gpui-base";
-import { state, props, run, colors, Icon } from "specular";
+import { state, props, run, colors, corner, Icon } from "specular";
 
 const WIDTH = 320;
 
@@ -18,7 +18,7 @@ function button(id, label, onClick, k) {
     .px(10)
     .flex()
     .items_center()
-    .rounded(6)
+    .rounded(corner(6))
     .border_1()
     .border_color(k.popupBorder)
     .hover((el) => el.bg(k.hover))
@@ -42,7 +42,7 @@ function card(notice, k) {
         .flex_shrink_0()
         .items_center()
         .justify_center()
-        .rounded(4)
+        .rounded(corner(4))
         .hover((el) => el.bg(k.hover))
         .on_click(() => run("notice.dismiss", { id: notice.id }))
         .child(Icon.new(`${notice.id}.dismiss.glyph`, { name: "close", size: 12, color: k.textMuted }))
@@ -53,13 +53,13 @@ function card(notice, k) {
     .p(10)
     .gap(10)
     .items_start()
-    .rounded(10)
+    .rounded(corner(10))
     .bg(k.popup)
     .border_1()
     .border_color(k.popupBorder)
     .shadow_md()
     .text_color(k.text)
-    .child(div().mt(4).size(8).flex_shrink_0().rounded(4).bg(tone))
+    .child(div().mt(4).size(8).flex_shrink_0().rounded(corner(4)).bg(tone))
     .child(
       v_flex()
         .flex_1()

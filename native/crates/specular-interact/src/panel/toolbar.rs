@@ -264,8 +264,9 @@ pub fn toolbar(app: &App) -> ToolbarModel {
             action: Action::Chat(ChatAction::Toggle),
         }
     });
-    let lights = !app.sidebar_holds_title();
-    let sidebar = (app.regions().sidebar && lights).then(|| crate::sidebar::sidebar_toggle(app));
+    let holds = app.sidebar_holds_title();
+    let lights = !holds && app.layout().look.traffic_lights.is_native();
+    let sidebar = (app.regions().sidebar && !holds).then(|| crate::sidebar::sidebar_toggle(app));
     ToolbarModel {
         theme: theme_button(app),
         chat,

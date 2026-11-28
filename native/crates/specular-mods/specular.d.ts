@@ -378,6 +378,13 @@ export function colors(): {
 };
 
 /** The active layout's look: its appearance, theme name, resolved colours, font, control radius, spacing unit (padding and gaps are multiples of it; null means 4), line width (null means 1) and background. Use them so a panel mod follows the theme as the app's own panels do. */
+/**
+ * `points` scaled by the look's corner radius: a mod's `.rounded(corner(6))`
+ * is 6 under the app's own look, square under `radius: 0`, and twice as
+ * round under `radius: 12`, as the app's own panels are (1.14).
+ */
+export function corner(points: number): number;
+
 export function look(): {
   appearance: "light" | "dark";
   theme: string | null;

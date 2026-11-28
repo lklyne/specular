@@ -10,7 +10,7 @@
 //   { "mod": "toolbar", "props": { "hidden": ["tool.inspect", "zoom"] } }
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex, Button } from "gpui-base";
-import { state, props, run, colors, Icon, Zoom, ToolOptions } from "specular";
+import { state, props, run, colors, corner, Icon, Zoom, ToolOptions } from "specular";
 
 const BUTTON = 28;
 const GLYPH = 20;
@@ -58,7 +58,7 @@ function label(text, place, k) {
     div()
       .px(8)
       .py(4)
-      .rounded(6)
+      .rounded(corner(6))
       .bg(k.popup)
       .border_1()
       .border_color(k.popupBorder)
@@ -77,7 +77,7 @@ function floating(el, k) {
     .p(PAD)
     .gap(4)
     .items_center()
-    .rounded(10)
+    .rounded(corner(10))
     .bg(k.toolbar)
     .border_1()
     .border_color(k.popupBorder)
@@ -92,7 +92,7 @@ function button(id, icon, opts, k) {
     .flex()
     .items_center()
     .justify_center()
-    .rounded(6)
+    .rounded(corner(6))
     .selected(active)
     .on_click(onPress);
   const shown = active ? raised(face, k) : face.hover((el) => el.bg(k.hover));

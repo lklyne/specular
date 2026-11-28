@@ -18,7 +18,7 @@
 // On a block with a `material` it leaves its fill off.
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex, Button } from "gpui-base";
-import { state, props, run, colors, openOverlay, Field, Icon, SidebarSections, Tip, WindowDrag } from "specular";
+import { state, props, run, colors, corner, openOverlay, Field, Icon, SidebarSections, Tip, WindowDrag } from "specular";
 
 // The sizes are the app's own sidebar's (`kit/view/sidebar.rs`).
 const ROW = 28;
@@ -90,7 +90,7 @@ function titleButton(id, icon, text, k, onPress, hoverColor = undefined) {
     .flex()
     .items_center()
     .justify_center()
-    .rounded(8)
+    .rounded(corner(8))
     .hover((el) => el.bg(k.interactive))
     .on_click((_event, cx) => {
       if (cx) cx.stop_propagation();
@@ -152,7 +152,7 @@ function headButton(id, icon, size, text, k, onPress) {
     .flex_shrink_0()
     .items_center()
     .justify_center()
-    .rounded(6)
+    .rounded(corner(6))
     .hover((el) => el.bg(k.interactive))
     .child(Icon.new(`${id}.glyph`, { name: icon, size, color: k.textMuted }))
     .child(tip(id, text));
@@ -239,7 +239,7 @@ function canvases(section, model, hidden, k) {
           .flex_shrink_0()
           .items_center()
           .justify_center()
-          .rounded(8)
+          .rounded(corner(8))
           .hover((el) => el.bg(k.interactive))
           .on_click(() => press(model.add))
           .child(Icon.new(`${model.add}.glyph`, { name: "plus", size: ICON, color: k.text }))

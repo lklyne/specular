@@ -7,7 +7,7 @@
 //   { "mod": "share", "props": { "hidden": ["share.access"] } }
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex, Button, Popover } from "gpui-base";
-import { state, props, run, colors, Icon } from "specular";
+import { state, props, run, colors, corner, Icon } from "specular";
 
 const RADIUS = 8;
 const WIDTH = 300;
@@ -37,7 +37,7 @@ export default class Share extends View {
       .flex()
       .items_center()
       .justify_between()
-      .rounded(RADIUS)
+      .rounded(corner(RADIUS))
       .border_1()
       .border_color(k.popupBorder)
       .hover((el) => el.bg(k.hover))
@@ -55,7 +55,7 @@ export default class Share extends View {
         .flex()
         .items_center()
         .justify_between()
-        .rounded(RADIUS - 2)
+        .rounded(corner(RADIUS - 2))
         .hover((el) => el.bg(k.hover))
         .on_click((_event, cx) => {
           this.choosing = false;
@@ -80,7 +80,7 @@ export default class Share extends View {
       .flex()
       .items_center()
       .justify_center()
-      .rounded(RADIUS)
+      .rounded(corner(RADIUS))
       .bg(k.primary)
       .text_color(k.primaryForeground)
       .disabled(!model.copy.enabled)
@@ -94,7 +94,7 @@ export default class Share extends View {
       .w(WIDTH)
       .p(12)
       .gap(8)
-      .rounded(RADIUS + 2)
+      .rounded(corner(RADIUS + 2))
       .bg(k.popup)
       .border_1()
       .border_color(k.popupBorder)
@@ -114,7 +114,7 @@ export default class Share extends View {
       .px(10)
       .flex()
       .items_center()
-      .rounded(RADIUS)
+      .rounded(corner(RADIUS))
       .border_1()
       .border_color(k.popupBorder)
       .text_color(k.text)

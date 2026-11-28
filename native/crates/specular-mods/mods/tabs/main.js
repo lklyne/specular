@@ -16,7 +16,7 @@
 //   { "mod": "tabs", "props": { "hidden": ["view.add", "chat.toggle", "sidebar.toggle", "agents"] } }
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex, Button, Popover } from "gpui-base";
-import { state, props, run, colors, Icon, Favicon, Tip, Zoom, Share, WindowDrag } from "specular";
+import { state, props, run, colors, corner, Icon, Favicon, Tip, Zoom, Share, WindowDrag } from "specular";
 
 const ROW = 38;
 const TRAFFIC_LIGHTS = 86;
@@ -67,7 +67,7 @@ function close(tab, k) {
     .flex()
     .items_center()
     .justify_center()
-    .rounded(4)
+    .rounded(corner(4))
     .bg(tab.active ? k.raisedFill : k.tabHover)
     .hover((el) => el.bg(tab.active ? k.tabHover : k.raisedFill))
     .on_click(press(id))
@@ -98,7 +98,7 @@ function tab(model, k) {
     .min_w(TAB_LEAST)
     .h(TAB)
     .flex_shrink_1()
-    .rounded(6)
+    .rounded(corner(6))
     .text_color(text)
     .on_click(press(model.id))
     .child(face);
@@ -113,7 +113,7 @@ function add(model, k) {
     .flex()
     .items_center()
     .justify_center()
-    .rounded(6)
+    .rounded(corner(6))
     .hover((el) => el.bg(k.tabHover))
     .on_click(press(model.id))
     .child(Icon.new(`${model.id}.glyph`, {
@@ -144,7 +144,7 @@ function panelToggle(model, k) {
     .flex()
     .items_center()
     .justify_center()
-    .rounded(8)
+    .rounded(corner(8))
     .hover((el) => el.bg(k.tabHover))
     .on_click(press(model.id))
     .child(sidebar ? glyph : div().when(!model.open, (el) => el.opacity(0.6)).child(glyph))
@@ -163,7 +163,7 @@ function badge(agent, k) {
     .flex()
     .items_center()
     .justify_center()
-    .rounded(BADGE / 2)
+    .rounded(corner(BADGE / 2))
     .border_1()
     .border_color(k.toolbar)
     .bg(agent.color)
@@ -181,13 +181,13 @@ function agentRow(agent, following, close, k) {
     .flex()
     .items_center()
     .gap(8)
-    .rounded(6)
+    .rounded(corner(6))
     .hover((el) => el.bg(k.hover))
     .on_click((_event, cx) => {
       close(cx);
       run("view.follow", followed ? {} : { agent: agent.id });
     })
-    .child(div().size(10).flex_shrink_0().rounded(5).bg(agent.color))
+    .child(div().size(10).flex_shrink_0().rounded(corner(5)).bg(agent.color))
     .child(div().flex_1().min_w(0).truncate().text_sm().child(agent.name))
     .child(div().flex_shrink_0().text_xs().text_color(k.textMuted).child(followed ? "following" : agent.label));
 }
@@ -213,7 +213,7 @@ export default class Tabs extends View {
       .flex()
       .items_center()
       .gap(4)
-      .rounded(BADGE / 2 + 2)
+      .rounded(corner(BADGE / 2 + 2))
       .hover((el) => el.bg(k.hover))
       .child(stack)
       .when(more > 0, (el) => el.child(div().pr(4).text_xs().text_color(k.toolbarText).child(`+${more}`)));
@@ -226,7 +226,7 @@ export default class Tabs extends View {
       .w(LIST_WIDTH)
       .p(6)
       .gap(2)
-      .rounded(10)
+      .rounded(corner(10))
       .bg(k.popup)
       .border_1()
       .border_color(k.popupBorder)

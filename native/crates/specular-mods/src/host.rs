@@ -1,7 +1,7 @@
 //! The `specular` host module: what a mod imports to reach the app.
 //!
 //! ```js
-//! import { state, run, commands, shared, setShared, props, notify, colors, look, openOverlay, closeOverlay } from "specular";
+//! import { state, run, commands, shared, setShared, props, notify, colors, look, corner, openOverlay, closeOverlay } from "specular";
 //! import { Icon, Zoom, ToolOptions } from "specular";
 //! ```
 //!
@@ -57,6 +57,10 @@ pub trait ModHost {
 pub const MODULE: &str = "specular";
 
 const DECLARATIONS: &str = include_str!("../specular.d.ts");
+
+/// The corner radius the app draws its own controls with, which `corner`
+/// scales from.
+const APP_RADIUS: f64 = 6.0;
 
 /// What every mod of one window shares: the app it reaches, the state it
 /// reads, who read what, and the host components it places.
@@ -124,6 +128,7 @@ pub fn specular_module(id: &str, hosting: &Hosting) -> HostModule {
     let shared = read.clone();
     let theme = read.clone();
     let look = read.clone();
+    let rounding = read.clone();
     let props = read;
     let runner = host.clone();
     let opener = host.clone();
@@ -146,6 +151,14 @@ pub fn specular_module(id: &str, hosting: &Hosting) -> HostModule {
             Ok(to_host(&colors))
         })
         .function("look", move |_| Ok(look("look")))
+        .function("corner", move |arguments| {
+            let points = arguments.number(0)?;
+            let radius = from_host(&rounding("look"))
+                .get("radius")
+                .and_then(Value::as_f64)
+                .unwrap_or(APP_RADIUS);
+            Ok(HostValue::Number(points * radius.max(0.0) / APP_RADIUS))
+        })
         .function("shared", move |arguments| {
             Ok(shared(&format!("shared/{}", arguments.string(0)?)))
         })

@@ -7,7 +7,7 @@
 //   "palette": { "mod": "palette", "props": { "hidden": ["app.quit"] } }
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex, Button } from "gpui-base";
-import { state, props, run, shared, colors, closeOverlay, Field } from "specular";
+import { state, props, run, shared, colors, corner, closeOverlay, Field } from "specular";
 
 const ROW = 30;
 const SHOWN = 12;
@@ -56,7 +56,7 @@ export default class Palette extends View {
         .flex()
         .items_center()
         .justify_between()
-        .rounded(6)
+        .rounded(corner(6))
         .text_size(13)
         .when(index === this.pick, (el) => el.bg(k.hover))
         .hover((el) => el.bg(k.hover))

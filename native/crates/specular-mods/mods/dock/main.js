@@ -8,7 +8,7 @@
 //   "dock": { "mod": "dock", "props": { "hidden": ["item.annotate"] } }
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex, Button, Popover } from "gpui-base";
-import { state, props, colors, Icon, Field, Swatch, Tip } from "specular";
+import { state, props, colors, corner, Icon, Field, Swatch, Tip } from "specular";
 import { CONTROL, face, press, raised, sections } from "./list.js";
 
 // A swatch's ring, and the dot inside it.
@@ -27,7 +27,7 @@ function surface(k) {
   return v_flex()
     .p(4)
     .gap(4)
-    .rounded(10)
+    .rounded(corner(10))
     .bg(k.popup)
     .border_1()
     .border_color(k.popupBorder)
@@ -63,7 +63,7 @@ export default class Dock extends View {
       .items_center()
       .justify_center()
       .gap(4)
-      .rounded(6)
+      .rounded(corner(6))
       .text_size(12)
       .when(fills, (el) => el.flex_1())
       .when(label != null, (el) => el.relative().child(Tip.new(`${id}.tip`, { text: label })));
@@ -120,7 +120,7 @@ export default class Dock extends View {
       .flex()
       .items_center()
       .justify_center()
-      .rounded(6)
+      .rounded(corner(6))
       .text_size(14)
       .text_color(k.textMuted)
       .when(enabled === false, (el) => el.disabled(true).opacity(0.5))
@@ -178,7 +178,7 @@ export default class Dock extends View {
       .flex()
       .items_center()
       .justify_between()
-      .rounded(6)
+      .rounded(corner(6))
       .text_size(12)
       .when(open, (el) => el.bg(k.on))
       .hover((el) => el.bg(k.hover))
