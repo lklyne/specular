@@ -88,7 +88,7 @@ fn marked(control: Option<ControlId>, glyph: AnyElement) -> AnyElement {
 }
 
 /// The host components, with the window's own `Zoom`, `ToolOptions`, `Field`, `Composer`,
-/// `WindowDrag`, `Share`, `Prism` and `Material`, a `Favicon` that shows the page's
+/// `WindowDrag`, `Share`, `Prism`, `Material` and `Tip` (the panels' own tooltip), a `Favicon` that shows the page's
 /// own icon, and an `Icon` that notes where the control it names is.
 pub(super) fn components(revisions: Rc<RefCell<Revisions>>) -> Components {
     let standard = Components::standard(revisions.clone());
@@ -113,6 +113,14 @@ pub(super) fn components(revisions: Rc<RefCell<Revisions>>) -> Components {
         .with("Pattern", |args, _, _| pattern(args.props()))
         .with("Material", |args, _, _| material(args.props()))
         .with("Share", |_, _, _| crate::view::share_slot())
+        .with("Tip", |args, _, _| {
+            match args.props().get("text").and_then(HostValue::as_str) {
+                Some(text) if !text.is_empty() => {
+                    crate::tip::over(args.id(), text.to_owned()).into_any_element()
+                }
+                _ => div().into_any_element(),
+            }
+        })
         .with("SidebarSections", |_, _, _| {
             gpui_kit::component::v_flex()
                 .children(crate::mods::sidebar_sections())

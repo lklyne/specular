@@ -12,6 +12,7 @@
 //! Prism.new("prism", {})
 //! SidebarSections.new("sections", {})
 //! Field.new("sidebar.canvas.2.name", { control: "sidebar.canvas.2.name" })
+//! Tip.new("sidebar.open.tip", { text: "Open a folder or a repo as a project" })
 //! ```
 //!
 //! `Icon` is drawn here from the panel glyphs, and `Favicon` is a tab's
@@ -23,7 +24,9 @@
 //! is the section mods (`"section": "sidebar"`); `Prism` is the
 //! first-run view's turning Prism, drawn on the GPU; `Popover` is a box
 //! over the rest of the window that keeps a press from what is under it,
-//! which a mod's own elements cannot. Only the window
+//! which a mod's own elements cannot; `Tip` is a tooltip over its parent,
+//! which gpui-shell's own `tooltip` cannot show in a window it does not
+//! root. Only the window
 //! has those, so here they are placeholders the window replaces
 //! ([`Components::with`]).
 
@@ -50,7 +53,7 @@ pub type Build = Rc<dyn for<'a> Fn(ComponentArgs<'a>, &mut Window, &mut App) -> 
 const PRISM: f32 = 160.0;
 
 /// The names of the host components every mod can import.
-pub const HOST_COMPONENTS: [&str; 14] = [
+pub const HOST_COMPONENTS: [&str; 15] = [
     "Composer",
     "Favicon",
     "Field",
@@ -62,6 +65,7 @@ pub const HOST_COMPONENTS: [&str; 14] = [
     "Share",
     "SidebarSections",
     "Swatch",
+    "Tip",
     "ToolOptions",
     "WindowDrag",
     "Zoom",
@@ -114,6 +118,18 @@ impl Components {
             Rc::new(|_, _, _| div().size_full().into_any_element()),
         );
         by_name.insert("Share", placeholder("Share"));
+        // No tooltip headless: the box it covers is all there is to see.
+        by_name.insert(
+            "Tip",
+            Rc::new(|_, _, _| {
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full()
+                    .into_any_element()
+            }),
+        );
         by_name.insert("SidebarSections", placeholder(""));
         by_name.insert(
             "Prism",

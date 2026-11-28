@@ -17,7 +17,7 @@
 //   { "mod": "sidebar", "props": { "hidden": ["sidebar.open"] } }
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex, Button } from "gpui-base";
-import { state, props, run, colors, openOverlay, Field, Icon, SidebarSections, WindowDrag } from "specular";
+import { state, props, run, colors, openOverlay, Field, Icon, SidebarSections, Tip, WindowDrag } from "specular";
 
 // The sizes are the app's own sidebar's (`kit/view/sidebar.rs`).
 const ROW = 28;
@@ -72,23 +72,29 @@ const headMove = (section) => (event) => {
   run("overlay.hover", { mod: "project", ...cardSpec(section, event) });
 };
 
+// A glyph button's name under the pointer, over the whole button. Its box
+// must be `relative()`. Not gpui-shell's `tooltip`, which shows nothing in
+// the app's window.
+const tip = (id, text) => Tip.new(`${id}.tip`, { text });
+
 // A glyph button in the title row. The bar to drag the window by is under
 // it: a second press must not reach it as a double click, which zooms the
 // window.
-function titleButton(id, icon, tip, k, onPress, color = k.textMuted) {
+function titleButton(id, icon, text, k, onPress, color = k.textMuted) {
   return Button.new(id)
+    .relative()
     .size(28)
     .flex()
     .items_center()
     .justify_center()
     .rounded(8)
     .hover((el) => el.bg(k.interactive))
-    .when(tip != null, (el) => el.tooltip(tip))
     .on_click((_event, cx) => {
       if (cx) cx.stop_propagation();
       onPress();
     })
-    .child(Icon.new(`${id}.glyph`, { control: id, name: icon, size: ICON, color }));
+    .child(Icon.new(`${id}.glyph`, { control: id, name: icon, size: ICON, color }))
+    .child(tip(id, text));
 }
 
 function rename(row) {
@@ -135,8 +141,9 @@ function canvasRow(row, k) {
 
 // A button on a project's head: a glyph in a box filled under the pointer.
 // With no `onPress` (the chevron) a press on it is the head's, which folds.
-function headButton(id, icon, size, k, onPress) {
+function headButton(id, icon, size, text, k, onPress) {
   const button = Button.new(id)
+    .relative()
     .size(HEAD_BUTTON)
     .flex()
     .flex_shrink_0()
@@ -144,7 +151,8 @@ function headButton(id, icon, size, k, onPress) {
     .justify_center()
     .rounded(6)
     .hover((el) => el.bg(k.interactive))
-    .child(Icon.new(`${id}.glyph`, { name: icon, size, color: k.textMuted }));
+    .child(Icon.new(`${id}.glyph`, { name: icon, size, color: k.textMuted }))
+    .child(tip(id, text));
   if (onPress == null) return button;
   return button.on_click((event, cx) => {
     // The project head under it has a press of its own.
@@ -175,8 +183,12 @@ function projectHead(section, k) {
         .gap(2)
         .invisible()
         .group_hover(HOVERED, (el) => el.visible())
-        .child(headButton(section.add, "plus", ICON, k, () => press(section.add)))
-        .child(headButton(`${section.id}.fold`, section.folded ? "chevron-right" : "chevron-down", FOLD, k)),
+        .child(headButton(section.add, "plus", ICON, "New canvas in this project", k, () => press(section.add)))
+        .child(
+          section.folded
+            ? headButton(`${section.id}.fold`, "chevron-right", FOLD, "Expand project", k)
+            : headButton(`${section.id}.fold`, "chevron-down", FOLD, "Collapse project", k),
+        ),
     );
 }
 
@@ -218,6 +230,7 @@ function canvases(section, model, hidden, k) {
     .when(!hidden.has(model.add), (el) =>
       el.child(
         Button.new(model.add)
+          .relative()
           .size(ADD)
           .flex()
           .flex_shrink_0()
@@ -226,7 +239,8 @@ function canvases(section, model, hidden, k) {
           .rounded(8)
           .hover((el) => el.bg(k.interactive))
           .on_click(() => press(model.add))
-          .child(Icon.new(`${model.add}.glyph`, { name: "plus", size: ICON, color: k.text })),
+          .child(Icon.new(`${model.add}.glyph`, { name: "plus", size: ICON, color: k.text }))
+          .child(tip(model.add, "New canvas")),
       ),
     );
   const rows = section.folded ? [] : section.rows.filter((row) => !hidden.has(row.id)).map((row) => canvasRow(row, k));
@@ -260,7 +274,7 @@ export default class Sidebar extends View {
       .child(SidebarSections.new("sidebar.sections", {}));
     const buttons = h_flex().gap(2).items_center();
     if (!hidden.has(PALETTE)) buttons.child(titleButton(PALETTE, "command", "Command palette", k, () => run("app.command-palette", {})));
-    if (!hidden.has(model.open)) buttons.child(titleButton(model.open, "circle-plus", "Open project", k, () => press(model.open)));
+    if (!hidden.has(model.open)) buttons.child(titleButton(model.open, "circle-plus", "Open a folder or a repo as a project", k, () => press(model.open)));
     // While the sidebar reaches the window's top it is the title bar there:
     // the traffic lights, then its own toggle, over bare bar to drag by, and
     // the palette and Open project at the right. Else those two head it.
@@ -279,7 +293,7 @@ export default class Sidebar extends View {
                 .left(TRAFFIC_LIGHTS)
                 .h(TITLE)
                 .items_center()
-                .child(titleButton(model.title.id, model.title.icon, null, k, () => press(model.title.id), k.toolbarText)),
+                .child(titleButton(model.title.id, model.title.icon, model.title.label, k, () => press(model.title.id), k.toolbarText)),
             )
             .child(h_flex().absolute().top(0).right(HEAD_PAD).h(TITLE).items_center().child(buttons));
     return v_flex()

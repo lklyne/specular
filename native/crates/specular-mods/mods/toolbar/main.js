@@ -86,7 +86,7 @@ function floating(el, k) {
 }
 
 function button(id, icon, opts, k) {
-  const { active = false, tint = null, onPress, onHover } = opts;
+  const { active = false, tint = null, onPress } = opts;
   const face = Button.new(id)
     .size(BUTTON)
     .flex()
@@ -94,8 +94,7 @@ function button(id, icon, opts, k) {
     .justify_center()
     .rounded(6)
     .selected(active)
-    .on_click(onPress)
-    .on_hover(onHover);
+    .on_click(onPress);
   const shown = active ? raised(face, k) : face.hover((el) => el.bg(k.hover));
   return shown.child(
     Icon.new(`${id}.glyph`, {
@@ -137,7 +136,8 @@ export default class Toolbar extends View {
   }
 
   // The pointer entering or leaving a button: only the hovered button's
-  // name is drawn, so a change of hover renders again.
+  // name is drawn, so a change of hover renders again. It is heard on the
+  // box round the button, since a `Button` hears no hover.
   hover(id) {
     let handler = this.hovers.get(id);
     if (!handler) {
@@ -173,13 +173,14 @@ export default class Toolbar extends View {
         const open = tool.active && options != null;
         items.push(
           div()
+            .id(`${tool.id}.hover`)
             .relative()
+            .on_hover(this.hover(tool.id))
             .child(
               button(tool.id, tool.icon, {
                 active: tool.active,
                 tint: tool.tint,
                 onPress: this.press(tool.id),
-                onHover: this.hover(tool.id),
               }, k),
             )
             .when(!open && this.hovered === tool.id, (el) =>
@@ -198,11 +199,12 @@ export default class Toolbar extends View {
     const theme = hidden.has(bar.theme.id)
       ? null
       : div()
+          .id(`${bar.theme.id}.hover`)
           .relative()
+          .on_hover(this.hover(bar.theme.id))
           .child(
             button(bar.theme.id, bar.theme.icon, {
               onPress: this.press(bar.theme.id),
-              onHover: this.hover(bar.theme.id),
             }, k),
           )
           .when(this.hovered === bar.theme.id, (el) => el.child(label(bar.theme.label, place, k)));

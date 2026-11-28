@@ -251,6 +251,45 @@ fn renders_on_change_only_and_inside_a_frame(mut app: TestApp, cx: &mut TestAppC
     }
 }
 
+/// The pointer on a tool shows its name beside it, and leaving the tools
+/// takes the name away. A `Button` hears no hover, so this is heard on the
+/// box round it.
+#[gpui::test]
+fn the_pointer_on_a_tool_shows_its_name(cx: &mut TestAppContext) {
+    let app = window_app();
+    let first = state(app.app())["panels/toolbar"]["sections"][0]["tools"][0]["label"]
+        .as_str()
+        .map(str::to_owned)
+        .expect("a first tool with a label");
+    let mut loaded = Loaded::new(&app, &[], cx);
+    assert!(!loaded.tree().contains(&first), "no name before a hover");
+    let middle = specular_interact::TOOLS_DOCK_WIDTH / 2.0;
+    let mut shown = false;
+    for y in (2..120).step_by(4) {
+        let at = gpui::point(px(middle), px(y as f32));
+        loaded
+            .vcx
+            .simulate_mouse_move(at, None, gpui::Modifiers::default());
+        loaded.vcx.run_until_parked();
+        loaded.vcx.update(|window, cx| window.draw(cx).clear(cx));
+        if loaded.tree().contains(&first) {
+            shown = true;
+            break;
+        }
+    }
+    assert!(shown, "resting on the first tool shows {first:?}");
+    let away = gpui::point(px(middle), px(590.0));
+    loaded
+        .vcx
+        .simulate_mouse_move(away, None, gpui::Modifiers::default());
+    loaded.vcx.run_until_parked();
+    loaded.vcx.update(|window, cx| window.draw(cx).clear(cx));
+    assert!(
+        !loaded.tree().contains(&first),
+        "the name goes with the pointer"
+    );
+}
+
 /// CPU time this thread has spent. Beside a wall-clock reading it tells a
 /// render that did a lot of work from one whose thread was preempted, as a
 /// shared CI runner does to it now and then.

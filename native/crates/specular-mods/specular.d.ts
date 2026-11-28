@@ -418,6 +418,8 @@ export const Pattern: HostComponent<{ paint: Paint; width?: number; height?: num
 export const Material: HostComponent<{ kind?: "glass" | "blur"; radius?: number; id?: string }>;
 /** `Favicon`: a tab's glyph: the page's own icon once the window has it, else the panel glyph `icon` (`tabs[].icon`) as `Icon` draws it. `tab` is the tab's id. */
 export const Favicon: HostComponent<{ tab: string; icon: any; size?: number; color?: string; control?: string }>;
+/** `Tip` (1.11): the app's tooltip, `text` under the pointer after a moment. It covers its parent: put it in the button's `relative()` box; a press passes through to the button. gpui-shell's own `.tooltip(text)` shows nothing in the app's window, so write this instead. Headless it is an empty box. */
+export const Tip: HostComponent<{ text: string }>;
 /** `Popover`: a box over the rest of the window around its children, placed out of the flow at `top`/`left`/`right`/`bottom` from the `relative()` box it is in. A press on it is its children's alone: the canvas under a dropdown that hangs below its bar never sees it. Put a mod's own dropdowns and menus in one. */
 export const Popover: HostComponent<{ top?: number; left?: number; right?: number; bottom?: number }>;
 /** `WindowDrag`: bare title bar. A press that moves drags the window, and a double click does what the system says a title bar's does. It fills the box it is put in. */

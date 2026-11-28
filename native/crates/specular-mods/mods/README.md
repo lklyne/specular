@@ -621,6 +621,11 @@ Elements a mod places but cannot draw itself, imported from `specular`:
 - `Pattern`, `Pattern.new(id, { paint, width, height })`: a box filling
   its parent, painted with a paint (see "Patterns"): pinstripes, hatching,
   checks. Put it first in a `relative()` box and the content after it.
+- `Tip`, `Tip.new(id, { text })` (1.11): the tooltip the app's own panels
+  show, `text` under the pointer after a moment. It covers its parent, so
+  put it in the button's `relative()` box; presses pass through it to the
+  button. gpui-shell's `.tooltip(text)` shows nothing in the app's window
+  (its layer belongs to a window root the app does not use): write `Tip`.
 - `Popover`, `Popover.new(id, { top, left, right, bottom }).child(...)`: a
   box over the rest of the window, out of the flow at those offsets from its
   `relative()` box. A press on it is its children's alone, so a dropdown

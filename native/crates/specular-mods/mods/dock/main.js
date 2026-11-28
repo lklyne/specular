@@ -8,7 +8,7 @@
 //   "dock": { "mod": "dock", "props": { "hidden": ["item.annotate"] } }
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex, Button, Popover } from "gpui-base";
-import { state, props, colors, Icon, Field, Swatch } from "specular";
+import { state, props, colors, Icon, Field, Swatch, Tip } from "specular";
 import { CONTROL, face, press, raised, sections } from "./list.js";
 
 // A swatch's ring, and the dot inside it.
@@ -66,7 +66,7 @@ export default class Dock extends View {
       .rounded(6)
       .text_size(12)
       .when(fills, (el) => el.flex_1())
-      .when(label != null, (el) => el.tooltip(label));
+      .when(label != null, (el) => el.relative().child(Tip.new(`${id}.tip`, { text: label })));
     if (!enabled) return button.disabled(true).opacity(0.5);
     const shown = on ? raised(button, k) : button.hover((el) => el.bg(k.hover));
     return onPress ? shown.on_click(onPress) : shown;
@@ -135,8 +135,9 @@ export default class Dock extends View {
       .flex()
       .items_center()
       .justify_center()
+      .relative()
       .rounded_full()
-      .tooltip(option.label)
+      .child(Tip.new(`${option.id}.tip`, { text: option.label }))
       .when(option.selected, (el) => el.border_2().border_color(k.textMuted))
       .when(!enabled, (el) => el.disabled(true).opacity(0.3))
       .when(enabled, (el) => el.on_click(() => press(option.id)))
