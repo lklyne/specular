@@ -115,9 +115,10 @@ export default class Share extends View {
       .flex()
       .items_center()
       .rounded(RADIUS)
-      .bg(k.primary)
-      .text_color(k.primaryForeground)
-      .hover((el) => el.bg(k.primaryHover))
+      .border_1()
+      .border_color(k.popupBorder)
+      .text_color(k.text)
+      .hover((el) => el.bg(k.hover))
       .child(div().text_xs().child("Share"));
     return Popover.new("share-surface")
       .anchor("top_right")
