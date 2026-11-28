@@ -16,7 +16,7 @@
 //   { "mod": "tabs", "props": { "hidden": ["view.add", "chat.toggle", "sidebar.toggle", "agents"] } }
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex, Button, Popover } from "gpui-base";
-import { state, props, run, colors, Icon, Favicon, Zoom, Share, WindowDrag } from "specular";
+import { state, props, run, colors, Icon, Favicon, Tip, Zoom, Share, WindowDrag } from "specular";
 
 const ROW = 38;
 const TRAFFIC_LIGHTS = 86;
@@ -124,8 +124,22 @@ function add(model, k) {
     }));
 }
 
+// A side panel's toggle, its name under the pointer. The sidebar's is
+// muted until the pointer is on it, as the sidebar's title row draws it;
+// the right panel's is dimmed while the panel is hidden.
 function panelToggle(model, k) {
+  const sidebar = model.id === "sidebar.toggle";
+  const glyph = Icon.new(`${model.id}.glyph`, {
+    control: model.id,
+    name: model.icon,
+    size: PANEL_GLYPH,
+    color: sidebar ? k.textMuted : k.toolbarText,
+    hoverColor: sidebar ? k.toolbarText : undefined,
+    group: model.id,
+  });
   return Button.new(model.id)
+    .group(model.id)
+    .relative()
     .size(TAB)
     .flex()
     .items_center()
@@ -133,16 +147,8 @@ function panelToggle(model, k) {
     .rounded(8)
     .hover((el) => el.bg(k.tabHover))
     .on_click(press(model.id))
-    .child(
-      div()
-        .when(!model.open, (el) => el.opacity(0.6))
-        .child(Icon.new(`${model.id}.glyph`, {
-          control: model.id,
-          name: model.icon,
-          size: PANEL_GLYPH,
-          color: k.toolbarText,
-        })),
-    );
+    .child(sidebar ? glyph : div().when(!model.open, (el) => el.opacity(0.6)).child(glyph))
+    .child(Tip.new(`${model.id}.tip`, { text: model.label }));
 }
 
 // What a badge shows: the number of an "Agent 2", else the first letter.

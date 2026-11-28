@@ -598,9 +598,14 @@ each project's head.
 
 Elements a mod places but cannot draw itself, imported from `specular`:
 
-- `Icon`, `Icon.new(id, { name, size, color, tint, active, control })`: a
-  panel glyph by its name in the state (`tools[].icon`). `control` names the
-  control it sits on, so the window's scripted runs find the button.
+- `Icon`, `Icon.new(id, { name, size, color, hoverColor, group, tint,
+  active, control })`: a panel glyph by its name in the state
+  (`tools[].icon`). `control` names the control it sits on, so the window's
+  scripted runs find the button. With `hoverColor` (1.11) the glyph is
+  drawn in that colour while the pointer is on the element given
+  `.group(group)`, its button (on the glyph itself with no `group`). A
+  host glyph does not take a `.hover()` colour from its button; this swap
+  is done by the window and renders no script.
 - `Zoom`, `Zoom.new(id, { compact })`: the zoom readout and its levels.
 - `ToolOptions`, `ToolOptions.new(id, { place })`: the options of the tool
   in hand, inside its button's `relative()` box.

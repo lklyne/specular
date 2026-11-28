@@ -255,6 +255,20 @@ impl Loaded {
     }
 }
 
+impl Loaded {
+    /// Script renders while the pointer crosses `points`, a frame drawn at
+    /// each: a hover the window resolves itself enters no script.
+    pub(crate) fn hover_renders(&mut self, points: impl IntoIterator<Item = Point<Pixels>>) -> u64 {
+        let before = self.panel.stats().renders;
+        for at in points {
+            self.vcx.simulate_mouse_move(at, None, Modifiers::default());
+            self.vcx.run_until_parked();
+            self.vcx.update(|window, cx| window.draw(cx).clear(cx));
+        }
+        self.panel.stats().renders - before
+    }
+}
+
 /// Points across a row `y` down, every `step` points from `from` to `to`.
 pub(crate) fn along(y: f32, (from, to): (u32, u32), step: usize) -> Vec<Point<Pixels>> {
     (from..to)

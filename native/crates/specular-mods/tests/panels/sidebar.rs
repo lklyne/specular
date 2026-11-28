@@ -358,6 +358,11 @@ fn the_sidebar_renders_on_change_only_and_inside_a_frame(cx: &mut TestAppContext
         ["look", "mods/sidebar/props", "panels/sidebar"]
     );
     assert_eq!(loaded.idle_renders(), 0, "no script render while idle");
+    assert_eq!(
+        loaded.hover_renders(crate::support::along(19.0, (2, 256), 2)),
+        0,
+        "the pointer along the title row recolours its toggle with no script render"
+    );
     loaded.assert_camera_moves_nothing(&mut app);
     crate::support::assert_renders_inside_a_frame(
         &mut loaded,

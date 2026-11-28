@@ -37,7 +37,7 @@ use std::sync::Arc;
 
 use gpui::{
     AnyElement, App, Image, ImageFormat, InteractiveElement as _, IntoElement as _,
-    ParentElement as _, Styled as _, Window, div, img, px,
+    ParentElement as _, SharedString, Styled, Window, div, img, px,
 };
 use gpui_shell::{ComponentArgs, HostValue};
 use specular_interact::{Appearance, Icon, PaintRole, Palette, Revisions};
@@ -242,10 +242,14 @@ const fn tint_style(icon: Icon) -> (Palette, PaintRole) {
     }
 }
 
-/// `Icon {name, size?, color?, tint?, active?, control?}`: a panel glyph by
-/// its name in the state (`select-tool`, `{"shape": "ellipse"}`), `size`
-/// pixels square, drawn in `color` and showing the stored colour `tint`.
-/// `control` is for a window, which notes where the control it names is.
+/// `Icon {name, size?, color?, hoverColor?, group?, tint?, active?,
+/// control?}`: a panel glyph by its name in the state (`select-tool`,
+/// `{"shape": "ellipse"}`), `size` pixels square, drawn in `color` and
+/// showing the stored colour `tint`. With `hoverColor` it is drawn in that
+/// while the pointer is over the element the mod gave `.group(group)`, or
+/// over the glyph with no `group`. GPUI resolves that hover itself, so a
+/// pointer crossing the button renders no script. `control` is for a
+/// window, which notes where the control it names is.
 fn icon(props: &HostValue, appearance: Appearance) -> AnyElement {
     let size = props
         .get("size")
@@ -270,18 +274,46 @@ fn icon(props: &HostValue, appearance: Appearance) -> AnyElement {
         .get("active")
         .and_then(HostValue::as_bool)
         .unwrap_or(false);
-    let image = IMAGES.with(|images| {
-        let mut images = images.borrow_mut();
-        let image = images
-            .entry((icon, current, tint, on, appearance))
-            .or_insert_with(|| {
-                let svg = icon_svg(icon, current, tint, on, appearance);
-                Arc::new(Image::from_bytes(ImageFormat::Svg, svg.into_bytes()))
-            });
-        Arc::clone(image)
-    });
-    img(image)
+    let glyph = |ink: Color| {
+        let image = IMAGES.with(|images| {
+            let mut images = images.borrow_mut();
+            let image = images
+                .entry((icon, ink, tint, on, appearance))
+                .or_insert_with(|| {
+                    let svg = icon_svg(icon, ink, tint, on, appearance);
+                    Arc::new(Image::from_bytes(ImageFormat::Svg, svg.into_bytes()))
+                });
+            Arc::clone(image)
+        });
+        img(image).size(px(size as f32)).flex_shrink_0()
+    };
+    let hover = (props.get("hoverColor").and_then(HostValue::as_str)).and_then(color);
+    let Some(hover) = hover.filter(|hover| *hover != current) else {
+        return glyph(current).into_any_element();
+    };
+    // Both inks are laid down and the hover swaps which one shows, so the
+    // swap is GPUI's alone.
+    let own = SharedString::from("icon-hover");
+    let group = (props.get("group").and_then(HostValue::as_str))
+        .map_or_else(|| own.clone(), |name| SharedString::from(name.to_owned()));
+    let at_rest = div()
+        .size_full()
+        .group_hover(group.clone(), Styled::invisible)
+        .child(glyph(current));
+    let over = div()
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+        .invisible()
+        .group_hover(group, Styled::visible)
+        .child(glyph(hover));
+    div()
+        .group(own)
+        .relative()
         .size(px(size as f32))
         .flex_shrink_0()
+        .child(at_rest)
+        .child(over)
         .into_any_element()
 }

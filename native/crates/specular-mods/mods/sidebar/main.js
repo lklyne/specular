@@ -77,11 +77,13 @@ const headMove = (section) => (event) => {
 // the app's window.
 const tip = (id, text) => Tip.new(`${id}.tip`, { text });
 
-// A glyph button in the title row. The bar to drag the window by is under
-// it: a second press must not reach it as a double click, which zooms the
-// window.
-function titleButton(id, icon, text, k, onPress, color = k.textMuted) {
+// A glyph button in the title row, muted. The bar to drag the window by is
+// under it: a second press must not reach it as a double click, which
+// zooms the window. With `hoverColor` the glyph turns that under the
+// pointer.
+function titleButton(id, icon, text, k, onPress, hoverColor = undefined) {
   return Button.new(id)
+    .group(id)
     .relative()
     .size(28)
     .flex()
@@ -93,7 +95,7 @@ function titleButton(id, icon, text, k, onPress, color = k.textMuted) {
       if (cx) cx.stop_propagation();
       onPress();
     })
-    .child(Icon.new(`${id}.glyph`, { control: id, name: icon, size: ICON, color }))
+    .child(Icon.new(`${id}.glyph`, { control: id, name: icon, size: ICON, color: k.textMuted, hoverColor, group: id }))
     .child(tip(id, text));
 }
 

@@ -394,8 +394,8 @@ export function look(): {
 interface HostComponent<Props> {
   new(id: string, props: Props): any;
 }
-/** `Icon`: a panel glyph by its name in the state (`tools[].icon`, `"select-tool"`, `{ shape: "ellipse" }`), `size` px square (20), drawn in `color` (`#rrggbb[aa]`), showing the stored colour `tint` (`tools[].tint`). `control` names the control the glyph sits on, so the window's scripted runs (`control NAME`) find it where the mod drew it. */
-export const Icon: HostComponent<{ name: any; size?: number; color?: string; tint?: string | null; active?: boolean; control?: string }>;
+/** `Icon`: a panel glyph by its name in the state (`tools[].icon`, `"select-tool"`, `{ shape: "ellipse" }`), `size` px square (20), drawn in `color` (`#rrggbb[aa]`), showing the stored colour `tint` (`tools[].tint`). `control` names the control the glyph sits on, so the window's scripted runs (`control NAME`) find it where the mod drew it. With `hoverColor` (1.11) it is drawn in that colour while the pointer is on the element given `.group(group)` (on the glyph itself with no `group`); the window swaps it without a script render. */
+export const Icon: HostComponent<{ name: any; size?: number; color?: string; hoverColor?: string; group?: string; tint?: string | null; active?: boolean; control?: string }>;
 /** `Zoom`: the zoom readout and its levels' list, which follow the camera with no script render. `compact` drops the caret, for a narrow column. */
 export const Zoom: HostComponent<{ compact?: boolean }>;
 /** `ToolOptions`: the options of the tool in hand, beside its button: place it inside the button's `relative()` box. `place` is `panels/toolbar`'s `tools`. */
