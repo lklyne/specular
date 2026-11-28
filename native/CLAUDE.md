@@ -278,11 +278,14 @@ logs the port it took and the `SPECULAR_DISCOVERY_FILE=` to pass the CLI.
   as JSON from `&App`. `GET /state` (`?key=` for one) and `specular state
   [key]` answer it; the Kit window publishes it into a `Revisions` whose
   per-key revision moves only when the value does. The camera is in no
-  key. Layouts are `<app home>/layouts/<name>.json` (ADR 0059): trees of
-  rows, columns, stacks and blocks with the look at the root, solved by
-  `specular_interact::chrome::solve`. The shipped ones (`default`,
-  `classic`, `studio`) are rewritten on every start; any other file is the
-  person's, and `layout.switch` moves between them. `<app home>/keys.json`
+  key. Layouts (ADR 0059) are trees of rows, columns, stacks and blocks
+  with the look at the root, solved by `specular_interact::chrome::solve`.
+  A theme (ADR 0063) is `<app home>/themes/<name>/`: `layout.json`,
+  `colors.json` and its own skin mods, named `<theme>/<mod>` inside the
+  app (`chrome/theme.rs`, `app/theme_files.rs`). The shipped ones
+  (`specular-interact/themes/`) are rewritten on every start;
+  `layouts/<name>.json` is still read as a theme of its own, and
+  `layout.switch` moves between them. `<app home>/keys.json`
   rebinds keys (`bindings/keymap.rs`, read in `app/keys_run.rs`, a mistake
   in `keys.error`). The files are watched by
   `specular-shell/src/app/layout_run.rs`.

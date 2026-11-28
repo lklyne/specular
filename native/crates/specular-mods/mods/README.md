@@ -103,7 +103,8 @@ export default class Hello extends View {
 ```
 
 Put it in a block of your own layout, `../layouts/mine.json` (copy
-`default.json` to start it, and change the toolbar block's content):
+`../themes/default/layout.json` to start it, and change the toolbar
+block's content):
 
 ```json
 { "id": "toolbar", "type": "block", "size": { "px": 36 },
@@ -121,15 +122,19 @@ Then check it with no window: `specular mod check ~/path/to/mods/hello`.
 - `mods/specular.d.ts`: the whole `specular` module, with every state key and
   command. `gpui-kit.d.ts`, written into a mod's folder when it loads, has the
   element and style surface (`div`, `h_flex`, `Button`, `.bg(..)`, ...).
-- `../layouts/<name>.json`: one whole window each (see "The whole
-  window"). `default` (every panel a mod), `classic` (every panel the
-  app's own) and `studio` are shipped and written again on every start;
-  any other file is yours and never written. A save applies at once; a bad
-  one keeps the last good layout and writes `<name>.error` beside it.
+- `../themes/<name>/`: a theme (see "Themes"): `layout.json`, one whole
+  window (see "The whole window"), `colors.json` when it has its own
+  colours, and `mods/<mod>/` for the panels only it draws with. `default`,
+  `classic` (Full bleed), `studio` and `retro` (System 7) are shipped and
+  written again on every start; copy one to a new folder to change it. A
+  save applies at once; a bad one keeps the last good layout and writes
+  `layout.error` beside it.
+- `../layouts/<name>.json`: a layout with nothing beside it, a theme of
+  its own. Any file here is yours and never written; a theme folder of the
+  same name wins.
 - `../layouts/.state/`: what was hidden and shown at run time
   (`ui.toggle`) for each layout, and `active`, the layout shown last.
-- `../themes/<name>.json`: a theme a layout names, the one place a look's
-  tokens are set (see "Themes").
+- `../themes/<name>.json`: a colour set any layout can name by its `theme`.
 - `../keys.json`: your own keys (see "Keys").
 
 ## What a mod reads
@@ -307,8 +312,24 @@ the chrome sits clear of the curve. The overlays
 `menu`, `share`, `toast`, `palette`, `welcome` and `dock` are keys of the
 root too: `{ "mod": name, "props": {} }`, or left out for the app's own.
 
-**Themes.** A theme file holds every token the app's own panels, menus,
-popups and dialogs and every mod draw with, so a look is one file:
+**Themes** (ADR 0063). A theme is a folder, `themes/<name>/`: its
+`layout.json`, its `colors.json`, and in `mods/` the panels only it draws
+with. Settings > Appearance shows every theme as a tile, named by its
+layout's `title`, and `layout.switch {name}` picks one by its folder's
+name. A block naming `{"mod": "tabs"}` draws the theme's own
+`mods/tabs` when there is one and the shared `tabs` otherwise; inside the
+app the theme's copy is named `<theme>/tabs` (in `mods/<id>/props`, `specular
+mod stats`, and `specular mod clone retro/title`). A theme's own mods only
+draw what the layout places them in: one with tools, items, commands,
+shapes or a section is refused, since those run in every theme from the
+mods folder and are turned on in Settings > Mods. Fork a shared mod into a
+theme only when its structure differs (System 7's title bar); a colour, a
+corner, a gap or a line belongs in the look, which every shipped mod
+follows.
+
+`colors.json` (or a colour file `themes/<name>.json` any layout can name)
+holds every token the app's own panels, menus, popups and dialogs and
+every mod draw with:
 
 ```json
 { "appearance": "light", "radius": 0, "font": "Geneva", "font_size": 12,

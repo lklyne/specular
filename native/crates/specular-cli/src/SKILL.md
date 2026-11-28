@@ -85,12 +85,16 @@ the app rewrites them on start. `<app home>` is
   params, path}`. The shipped `star` mod is the pattern: `specular mod
   clone star <name>`. A display-list item with hard-coded colours is the
   wrong tool for a shape: it gets none of the shape tool's style.
-- **A layout, theme, colours or fonts.** Copy a file from
-  `<app home>/layouts/` to a new name, edit the tree and its root's
-  `theme`, `colors`, `font`, `font_size`, `spacing` (the Kit's step,
+- **A theme, layout, colours or fonts.** A theme is a folder,
+  `<app home>/themes/<name>/`: `layout.json`, `colors.json` and `mods/`
+  for panels only it draws with. Copy a shipped one (`default`, `classic`,
+  `studio`, `retro`) to a new name, edit the tree and its root's
+  `colors`, `font`, `font_size`, `radius`, `spacing` (the Kit's step,
   4 by default) and `border_width`, then `specular run
-  layout.switch '{"name":"<name>"}'`. The shipped layouts are rewritten
-  on start; your copy is not. Glass or blur under a panel is the block's
+  layout.switch '{"name":"<name>"}'` or pick its tile in Settings >
+  Appearance. The shipped themes are rewritten on start; your copy is
+  not. Style through the look; fork a shared mod into the theme's `mods/`
+  only when its structure differs. Glass or blur under a panel is the block's
   `"material": "glass" | "blur"` (a translucent `background` tints it, an
   opaque one hides it); inside a mod it is the `Material` component.
 - **A key.** Add it to `<app home>/keys.json` under `global`, `canvas`,

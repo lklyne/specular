@@ -9,6 +9,7 @@ expect layout is name default
 expect settings has theme default yes
 expect settings has theme studio no "Studio"
 expect settings has theme classic no "Full bleed"
+expect settings has theme retro no "System 7"
 
 control settings.theme.studio
 expect layout is name studio
@@ -27,6 +28,11 @@ control settings.theme.classic
 sidebar on
 expect layout is insets 292 38 0 0
 sidebar off
+
+# System 7: its own title bar over the tab row, the sidebar on the right
+control settings.theme.retro
+expect layout is name retro
+expect layout is insets 0 60 0 0
 
 control settings.theme.default
 expect layout is name default
