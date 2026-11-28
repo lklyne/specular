@@ -15,10 +15,10 @@
       "id": "body",
       "type": "row",
       "children": [
-        { "id": "toolbar", "type": "block", "size": { "px": 36 }, "content": { "mod": "toolbar" } },
-        { "id": "canvas", "type": "block", "content": "canvas" },
         { "id": "sidebar", "type": "block", "size": { "px": 260 }, "content": { "mod": "sidebar" },
           "border": { "width": 1, "color": "sidebarRule" } },
+        { "id": "toolbar", "type": "block", "size": { "px": 36 }, "content": { "mod": "toolbar" } },
+        { "id": "canvas", "type": "block", "content": "canvas" },
         { "id": "chat", "type": "block", "size": { "px": 400 }, "content": { "mod": "chat" } }
       ]
     },
