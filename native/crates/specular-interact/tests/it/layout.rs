@@ -7,14 +7,19 @@ use std::collections::BTreeMap;
 
 use serde_json::json;
 use specular_interact::{
-    Appearance, Content, Frame, HiddenWord, Layout, LayoutFile, Material, Overlay, Region, SHIPPED,
-    Shown, ThemeFile, Toggles, TrafficLights, place,
+    Appearance, Content, Frame, HiddenWord, Layout, LayoutFile, Material, Overlay, Region,
+    SHIPPED_THEMES, Shown, ThemeFile, Toggles, TrafficLights, place,
 };
 
 #[test]
 fn every_shipped_layout_reads_back_as_written() {
-    for (name, text) in SHIPPED {
-        let layout = Layout::parse(text).unwrap_or_else(|error| panic!("{name}: {error}"));
+    for theme in SHIPPED_THEMES {
+        let name = theme.name;
+        let layout = Layout::parse(theme.layout).unwrap_or_else(|error| panic!("{name}: {error}"));
+        if let Some(colors) = theme.colors {
+            serde_json::from_str::<ThemeFile>(colors)
+                .unwrap_or_else(|error| panic!("{name}: {error}"));
+        }
         assert_eq!(
             Layout::parse(&layout.to_text()),
             Ok(layout.clone()),

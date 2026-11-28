@@ -295,6 +295,16 @@ impl Node {
         }
     }
 
+    /// Renames the mod of every block under it (or it) with `rename`.
+    pub(crate) fn rename_mods(&mut self, rename: &dyn Fn(&mut String)) {
+        if let Some(Content::Mod { name, .. }) = &mut self.content {
+            rename(name);
+        }
+        for child in &mut self.children {
+            child.rename_mods(rename);
+        }
+    }
+
     /// The node under it (or it) with the id `id`, to change.
     pub fn find_mut(&mut self, id: &str) -> Option<&mut Self> {
         if self.is(id) {

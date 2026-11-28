@@ -17,15 +17,19 @@ mod look;
 mod node;
 mod solve;
 mod state;
+mod theme;
 mod toggle;
 mod tools;
 
-pub use self::layout::{Layout, LayoutError, LayoutFile, RegionNode, SHIPPED, SHIPPED_THEMES};
+pub use self::layout::{Layout, LayoutError, LayoutFile, RegionNode};
 pub use self::look::{HiddenWord, Look, Resolved, ThemeChoice, ThemeFile, TrafficLights};
 pub use self::node::{Border, Content, Material, Node, NodeKind, Padding, Size};
 pub use self::solve::{Frame, Gate, Placed, solve};
 pub(crate) use self::state::ChromeState;
 pub use self::state::{LayoutsRead, Shown, gate, place};
+pub use self::theme::{
+    SHIPPED_THEMES, ShippedTheme, ShippedThemeMod, ThemeBundle, private_mod, split_private,
+};
 pub use self::toggle::{LayoutAction, RESET_KEYS, Toggles};
 pub(crate) use self::toggle::{is_reset, run as run_layout_action};
 pub use self::tools::{

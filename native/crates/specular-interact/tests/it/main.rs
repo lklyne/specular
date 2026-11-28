@@ -28,3 +28,4 @@ mod state;
 mod sync;
 mod text_fit;
 mod text_rules;
+mod themes;

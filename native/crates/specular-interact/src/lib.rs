@@ -139,12 +139,13 @@ pub use chat::{
     PillChip, PillKind, QueuedChip, RunBar, ThreadRow, Transcript, chat, fixable,
 };
 pub use chord::Chord;
+pub use chrome::{private_mod, split_private};
 pub use chrome::{
     Border, Content, Frame, Gate, HiddenWord, Insets, Layout, LayoutAction, LayoutError,
     LayoutFile, LayoutsRead, Look, Material, Node, NodeKind, Overlay, Padding, Placed, Region,
-    RegionNode, Regions, Resolved, SHIPPED, SHIPPED_THEMES, SIDEBAR_WIDTH, Shown, Size,
-    TOOLS_DOCK_WIDTH, ThemeChoice, ThemeFile, Toggles, ToolsPlace, TrafficLights, gate, place,
-    solve,
+    RegionNode, Regions, Resolved, SHIPPED_THEMES, SIDEBAR_WIDTH, ShippedTheme, ShippedThemeMod,
+    Shown, Size, TOOLS_DOCK_WIDTH, ThemeBundle, ThemeChoice, ThemeFile, Toggles, ToolsPlace,
+    TrafficLights, gate, place, solve,
 };
 pub use clipboard::{ClipboardContent, ClipboardImage, Paste};
 pub use commands::{CommandSpec, Run, RunError, command, commands, run_named};

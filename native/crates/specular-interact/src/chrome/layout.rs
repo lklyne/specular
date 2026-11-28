@@ -86,21 +86,10 @@ const LOOK_KEYS: [&str; 11] = [
     "window_border",
 ];
 
-/// The layouts the app ships, by name, as their files hold them.
-pub const SHIPPED: [(&str, &str); 3] = [
-    ("default", include_str!("../../layouts/default.json")),
-    ("classic", include_str!("../../layouts/classic.json")),
-    ("studio", include_str!("../../layouts/studio.json")),
-];
-
-/// The themes the app ships, by name, as their files hold them.
-pub const SHIPPED_THEMES: [(&str, &str); 1] =
-    [("studio", include_str!("../../themes/studio.json"))];
-
 impl Layout {
     /// The layout the app shows when the person picked none, `default`.
     pub fn shipped() -> Self {
-        Self::parse(SHIPPED[0].1).unwrap_or_else(|_| Self::classic())
+        Self::parse(super::theme::SHIPPED_THEMES[0].layout).unwrap_or_else(|_| Self::classic())
     }
 
     /// The app's own panels in today's places: the tab row across the top;

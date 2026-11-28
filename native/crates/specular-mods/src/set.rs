@@ -62,15 +62,21 @@ pub struct ModCopy {
 
 impl ModCopy {
     /// Every copy `layout` places, in its blocks and its overlays. A copy
-    /// in a block with a `material` has it in its props too, unless the
-    /// layout set one, so the mod knows to leave its fill off.
+    /// in a block with a `material` or a `background` has it in its props
+    /// too, unless the layout set one, so the mod knows to leave its fill
+    /// off: the material shows, or the block paints the fill (rounded where
+    /// the layout rounds it).
     pub fn of_layout(layout: &specular_interact::Layout) -> Vec<Self> {
         (layout.mods().into_iter())
             .map(|(id, name, props)| {
                 let mut props = props.clone();
-                let material = layout.node(&id).and_then(|node| node.material);
+                let node = layout.node(&id);
+                let material = node.and_then(|node| node.material);
                 if let Some(material) = material.and_then(|kind| serde_json::to_value(kind).ok()) {
                     props.entry("material").or_insert(material);
+                }
+                if let Some(background) = node.and_then(|node| node.background.clone()) {
+                    props.entry("background").or_insert(background);
                 }
                 Self {
                     id,
@@ -129,10 +135,46 @@ const SOURCE_DEPTH: usize = 4;
 /// took.
 pub const SOURCE_POLL: Duration = Duration::from_millis(200);
 
-/// When the source of any mod in `folder` (`<app home>/mods`) last
-/// changed, for a window to draw again when a mod needs loading again.
+/// When the source of any mod in `folder` (`<app home>/mods`), or of any
+/// theme's own mod beside it, last changed, for a window to draw again
+/// when a mod needs loading again.
 pub fn source_stamp(folder: &Path) -> Option<SystemTime> {
-    newest_source(folder, SOURCE_DEPTH + 1)
+    let themes = newest_source(&themes_folder(folder), SOURCE_DEPTH + 3);
+    newest_source(folder, SOURCE_DEPTH + 1).max(themes)
+}
+
+/// The themes folder beside the mods folder `folder`: `<app home>/themes`.
+fn themes_folder(folder: &Path) -> PathBuf {
+    folder.with_file_name("themes")
+}
+
+/// The folder of the mod `name` (ADR 0063): a theme's own mod,
+/// `<theme>/<mod>`, is `<app home>/themes/<theme>/mods/<mod>`; any other
+/// is `folder/<name>`, `folder` being `<app home>/mods`.
+pub fn mod_dir(folder: &Path, name: &str) -> PathBuf {
+    match specular_interact::split_private(name) {
+        Some((theme, name)) => themes_folder(folder).join(theme).join("mods").join(name),
+        None => folder.join(name),
+    }
+}
+
+/// A theme's own mod draws a region and nothing else: tools, items,
+/// commands, shapes and sections run in every theme, so they belong to a
+/// mod of the mods folder.
+fn only_skin(name: &str, dir: &Path) -> anyhow::Result<()> {
+    if specular_interact::split_private(name).is_none() {
+        return Ok(());
+    }
+    let Ok(manifest) = crate::read_manifest(dir) else {
+        return Ok(());
+    };
+    if manifest.runs_unplaced() {
+        anyhow::bail!(
+            "a theme's own mod only draws what its layout places it in; move its tools, \
+             items, commands, shapes or section to a mod in the mods folder"
+        );
+    }
+    Ok(())
 }
 
 /// When the source of the mod in `dir` last changed: its manifest and its
@@ -220,7 +262,7 @@ impl ModSet {
             self.looked = Some(Instant::now());
         }
         for copy in copies {
-            let dir = self.folder.join(&copy.name);
+            let dir = mod_dir(&self.folder, &copy.name);
             let known = self.slots.get(&copy.id).map(|(_, slot)| slot.stamp());
             if known.is_some() && !look {
                 continue;
@@ -264,7 +306,9 @@ impl ModSet {
         cx: &mut App,
     ) -> Result<Mod, String> {
         let data = self.folder.join(".data").join(name);
-        match Mod::load(id, dir, &data, &self.hosting, window, cx) {
+        let loaded = only_skin(name, dir)
+            .and_then(|()| Mod::load(id, dir, &data, &self.hosting, window, cx));
+        match loaded {
             Ok(loaded) => {
                 if let Err(error) = shipped::clear_error(dir) {
                     tracing::warn!("mod `{name}`: {error}");

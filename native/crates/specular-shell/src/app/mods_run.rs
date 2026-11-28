@@ -89,8 +89,9 @@ impl<W: ShellWindow> Runtime<W> {
         self.rescan_mods();
     }
 
-    /// Writes the shipped mods into the mods folder, and takes away the
-    /// ones no longer shipped, before anything lists or loads it. A folder
+    /// Writes the shipped mods into the mods folder and the shipped themes'
+    /// own mods into theirs, and takes away the ones no longer shipped,
+    /// before anything lists or loads them. A folder
     /// that cannot be written leaves the run without mods. Only the window
     /// runs mods, and it builds on macOS alone.
     #[cfg(target_os = "macos")]
@@ -98,7 +99,25 @@ impl<W: ShellWindow> Runtime<W> {
         let Some(folder) = self.mods_folder.as_deref() else {
             return;
         };
-        match specular_mods::shipped::install(folder) {
+        let installed = specular_mods::shipped::install(folder).and_then(|mut installed| {
+            let themes = folder.with_file_name("themes");
+            for theme in specular_interact::SHIPPED_THEMES {
+                let mods: Vec<_> = (theme.mods.iter())
+                    .map(|own| {
+                        let files = (own.files.iter())
+                            .map(|&(name, text)| specular_mods::shipped::File { name, text })
+                            .collect();
+                        (own.name, files)
+                    })
+                    .collect();
+                let dir = themes.join(theme.name).join("mods");
+                let theirs = specular_mods::shipped::install_theme_mods(&dir, &mods)?;
+                installed.kept.extend(theirs.kept);
+                installed.set_aside.extend(theirs.set_aside);
+            }
+            Ok(installed)
+        });
+        match installed {
             Ok(installed) => {
                 for name in installed.kept {
                     tracing::info!("mod `{name}` is a clone and was left as it is");

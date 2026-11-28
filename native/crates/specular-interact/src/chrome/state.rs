@@ -4,10 +4,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::layout::{Layout, SHIPPED};
+use super::layout::Layout;
 use super::look::ThemeFile;
 use super::node::{Content, Node};
 use super::solve::{Frame, Gate, solve};
+use super::theme::{SHIPPED_THEMES, ThemeBundle};
 use super::{Insets, Overlay, Region, Regions, Toggles};
 use crate::{App, ToolsPlace};
 
@@ -119,16 +120,20 @@ pub(crate) struct ChromeState {
 
 impl Default for ChromeState {
     fn default() -> Self {
-        let layouts: BTreeMap<String, Layout> = (SHIPPED.iter())
-            .filter_map(|(name, text)| Some(((*name).to_owned(), Layout::parse(text).ok()?)))
-            .collect();
+        let mut layouts = BTreeMap::new();
+        let mut themes = BTreeMap::new();
+        for theme in SHIPPED_THEMES {
+            if let Some(bundle) = ThemeBundle::shipped(theme) {
+                bundle.merge_into(theme.name, &mut layouts, &mut themes);
+            }
+        }
         Self {
             written: layouts.clone(),
             off: BTreeSet::new(),
             layouts,
             active: DEFAULT.to_owned(),
             toggles: BTreeMap::new(),
-            themes: BTreeMap::new(),
+            themes,
             fallback: Layout::classic(),
             none: Toggles::default(),
         }

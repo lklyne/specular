@@ -25,6 +25,7 @@ mod mods_run;
 mod note_run;
 mod page_events;
 mod repos_run;
+mod retired_layouts;
 mod runtime;
 mod scripted;
 mod settings;
@@ -32,6 +33,7 @@ mod share_run;
 mod shots;
 mod space_choice;
 mod space_run;
+mod theme_files;
 mod title;
 
 use glam::Vec2;

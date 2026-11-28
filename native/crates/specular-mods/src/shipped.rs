@@ -153,23 +153,56 @@ pub fn install(mods: &Path) -> io::Result<Installed> {
     }
     let mut installed = Installed::default();
     for shipped in MODS {
-        let dir = mods.join(shipped.name);
-        if is_clone(&dir) {
-            installed.kept.push(shipped.name);
-            continue;
-        }
-        if crate::retired::edited(&dir, shipped.files) {
-            let to = set_aside(mods, shipped.name)?;
-            installed.set_aside.push((shipped.name, to));
-        }
-        std::fs::create_dir_all(&dir)?;
-        for file in shipped.files {
-            write(&dir.join(file.name), file.text)?;
-        }
-        crate::retired::mark(&dir, shipped.files)?;
+        install_one(mods, shipped.name, shipped.files, &mut installed)?;
     }
-    crate::retired::sweep(mods)?;
+    let names: Vec<&str> = MODS.iter().map(|shipped| shipped.name).collect();
+    crate::retired::sweep(mods, &names)?;
     Ok(installed)
+}
+
+/// Writes a shipped theme's own mods into its `mods` folder (`themes/<theme>/mods`),
+/// as [`install`] writes the app's: a folder edited in place is moved to
+/// `<name>-edited` first, a clone is left alone, and a mod the theme no
+/// longer ships is removed while its folder is untouched.
+pub fn install_theme_mods(
+    mods: &Path,
+    shipped: &[(&'static str, Vec<File>)],
+) -> io::Result<Installed> {
+    let mut installed = Installed::default();
+    if shipped.is_empty() && !mods.is_dir() {
+        return Ok(installed);
+    }
+    std::fs::create_dir_all(mods)?;
+    for (name, files) in shipped {
+        install_one(mods, name, files, &mut installed)?;
+    }
+    let names: Vec<&str> = shipped.iter().map(|(name, _)| *name).collect();
+    crate::retired::sweep(mods, &names)?;
+    Ok(installed)
+}
+
+/// Writes the shipped mod `name` into `mods/<name>`, unless that folder is
+/// a clone, setting aside an edited one first.
+fn install_one(
+    mods: &Path,
+    name: &'static str,
+    files: &[File],
+    installed: &mut Installed,
+) -> io::Result<()> {
+    let dir = mods.join(name);
+    if is_clone(&dir) {
+        installed.kept.push(name);
+        return Ok(());
+    }
+    if crate::retired::edited(&dir, files) {
+        let to = set_aside(mods, name)?;
+        installed.set_aside.push((name, to));
+    }
+    std::fs::create_dir_all(&dir)?;
+    for file in files {
+        write(&dir.join(file.name), file.text)?;
+    }
+    crate::retired::mark(&dir, files)
 }
 
 /// Moves the edited folder of the shipped mod `name` to the first free

@@ -46,7 +46,7 @@ pub use host::{Hosting, MODULE, ModHost, RunError, specular_module};
 pub use manifest::read_manifest;
 pub use reads::Reads;
 pub use runner::{Mod, ModStats};
-pub use set::{ModCopy, ModSet, Placed, SOURCE_POLL, source_stamp};
+pub use set::{ModCopy, ModSet, Placed, SOURCE_POLL, mod_dir, source_stamp};
 pub use specular_interact::Revisions;
 pub use specular_interact::mods::{
     API, ApiVersion, FILE as MANIFEST_FILE, ItemSpec, ManifestError, ModManifest, PaletteEntry,

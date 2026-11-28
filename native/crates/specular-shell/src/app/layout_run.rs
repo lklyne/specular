@@ -2,12 +2,13 @@
 //! `<app home>/layouts/` and `<app home>/themes/`, and `keys.json` beside
 //! them (`keys_run.rs`), read and watched with them.
 //!
-//! - `layouts/<name>.json` is one whole window. The shipped ones
-//!   (`default`, `classic`, `studio`) are written again on every start, so a
-//!   release that changes one reaches everyone; every other file is the
-//!   person's and the app never writes it. An edit applies when it is saved.
-//! - `themes/<name>.json` is a theme a layout names. The shipped ones are
-//!   written again on every start too.
+//! - `themes/<name>/` is a theme: a layout, its colours and its own mods
+//!   (`theme_files.rs`, ADR 0063). The shipped ones are written again on
+//!   every start, so a release that changes one reaches everyone.
+//! - `layouts/<name>.json` is one whole window, a theme with nothing
+//!   beside it, and `themes/<name>.json` a colour set a layout names. The
+//!   app never writes either; they are the person's. An edit applies when
+//!   it is saved.
 //! - A save that is not a layout (or a theme) leaves the last good one in
 //!   force and writes the reason to `<name>.error` beside it, which the next
 //!   good save takes away.
@@ -15,20 +16,17 @@
 //!   for each layout, and the layout shown last is `.state/active`, apart
 //!   from the files they edit, so a click never rewrites one. Before a
 //!   choice is kept, the person's own `mine.json` is shown when it is there.
-//! - A layout no longer shipped is removed on start while its file still
-//!   holds a text the app wrote ([`RETIRED`]); an edited one is the
-//!   person's and stays. A kept choice of it falls back to `default`.
+//! - A layout or theme file no longer shipped is removed on start while it
+//!   still holds a text the app wrote (`retired_layouts.rs`); an edited one
+//!   is the person's and stays. A kept choice of one gone falls back to
+//!   `default`.
 
 use std::collections::BTreeMap;
-use std::fmt::Write as _;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime};
 
-use sha2::{Digest as _, Sha256};
-use specular_interact::{
-    Effect, Event, Layout, LayoutFile, LayoutsRead, SHIPPED, SHIPPED_THEMES, ThemeFile, Toggles,
-};
+use specular_interact::{Effect, Event, Layout, LayoutFile, LayoutsRead, ThemeFile, Toggles};
 
 use super::runtime::{Runtime, ShellWindow};
 use crate::persist::write_atomic;
@@ -36,17 +34,7 @@ use crate::watch;
 
 /// What a folder held when it was last read: each JSON file's name, size
 /// and time of change.
-type Listing = Vec<(String, u64, Option<SystemTime>)>;
-
-/// Layouts the app shipped and no longer does, by name, with the SHA-256
-/// of every text it wrote to the file.
-const RETIRED: &[(&str, &[&str])] = &[(
-    "mods",
-    &[
-        "643885dc799b6305421f7f4d816599a4b7a04cf8c64d1473a2672e5330731ba4",
-        "c50b376fbfaeae5e868facb295cf5a04ab9113fe367c0560d46ef9c964956384",
-    ],
-)];
+pub(super) type Listing = Vec<(String, u64, Option<SystemTime>)>;
 
 /// The layouts and themes folders and what was last read from them.
 #[derive(Debug)]
@@ -55,7 +43,7 @@ pub(crate) struct LayoutFiles {
     folder: PathBuf,
     themes: PathBuf,
     files: BTreeMap<String, LayoutFile>,
-    seen: (Listing, Listing),
+    seen: (Listing, Listing, Listing),
     checked_at: Option<Instant>,
     keys: super::keys_run::KeysFile,
 }
@@ -88,7 +76,7 @@ impl LayoutFiles {
             folder: home.join("layouts"),
             themes: home.join("themes"),
             files: BTreeMap::new(),
-            seen: (Vec::new(), Vec::new()),
+            seen: (Vec::new(), Vec::new(), Vec::new()),
             checked_at: None,
             keys: super::keys_run::KeysFile::new(home),
         }
@@ -106,19 +94,23 @@ impl LayoutFiles {
         self.state_folder().join("active")
     }
 
-    /// Writes the shipped layouts and themes over their files, and takes
-    /// away the retired ones nobody edited.
+    /// Writes the shipped themes over their folders, and takes away the
+    /// retired layout and theme files nobody edited.
     fn write_shipped(&self) -> io::Result<()> {
         std::fs::create_dir_all(&self.folder)?;
-        remove_retired(&self.folder);
         std::fs::create_dir_all(&self.themes)?;
-        for (name, text) in SHIPPED {
-            write_atomic(&self.folder.join(format!("{name}.json")), text)?;
-        }
-        for (name, text) in SHIPPED_THEMES {
-            write_atomic(&self.themes.join(format!("{name}.json")), text)?;
-        }
+        super::theme_files::write_shipped(&self.themes)?;
+        super::retired_layouts::remove_retired(&self.folder, &self.themes);
         Ok(())
+    }
+
+    /// Every layout and colour set read again, the theme folders over the
+    /// files of their names.
+    fn read_all(&mut self) -> (BTreeMap<String, Layout>, BTreeMap<String, ThemeFile>) {
+        let mut layouts = self.read_layouts();
+        let mut themes = self.read_themes();
+        super::theme_files::read(&self.themes, &mut self.files, &mut layouts, &mut themes);
+        (layouts, themes)
     }
 
     /// Every layout file read again: the good ones by name, the errors
@@ -199,7 +191,11 @@ impl LayoutFiles {
 
     /// Whether either folder changed since it was last read.
     fn changed(&mut self) -> bool {
-        let now = (listing(&self.folder), listing(&self.themes));
+        let now = (
+            listing(&self.folder),
+            listing(&self.themes),
+            super::theme_files::listing(&self.themes),
+        );
         if now == self.seen {
             return false;
         }
@@ -208,26 +204,7 @@ impl LayoutFiles {
     }
 }
 
-/// Removes each [`RETIRED`] layout in `folder` whose file holds a text the
-/// app wrote, with the toggles kept for it.
-fn remove_retired(folder: &Path) {
-    for (name, wrote) in RETIRED {
-        let path = folder.join(format!("{name}.json"));
-        let Ok(bytes) = std::fs::read(&path) else {
-            continue;
-        };
-        let digest = (Sha256::digest(&bytes).iter()).fold(String::new(), |mut hex, byte| {
-            let _ = write!(hex, "{byte:02x}");
-            hex
-        });
-        if wrote.contains(&digest.as_str()) {
-            remove(&path);
-            remove(&folder.join(".state").join(format!("{name}.json")));
-        }
-    }
-}
-
-fn remove(path: &Path) {
+pub(super) fn remove(path: &Path) {
     match std::fs::remove_file(path) {
         Err(error) if error.kind() != io::ErrorKind::NotFound => {
             tracing::warn!(path = %path.display(), "not removed: {error}");
@@ -236,7 +213,7 @@ fn remove(path: &Path) {
     }
 }
 
-fn warn_on(result: io::Result<()>) {
+pub(super) fn warn_on(result: io::Result<()>) {
     if let Err(error) = result {
         tracing::warn!("layout file not written: {error}");
     }
@@ -257,11 +234,12 @@ impl<W: ShellWindow> Runtime<W> {
         };
         warn_on(files.write_shipped());
         files.changed();
+        let (layouts, themes) = files.read_all();
         let read = LayoutsRead {
-            layouts: files.read_layouts(),
+            layouts,
             toggles: files.read_toggles(),
             active: files.read_active(),
-            themes: files.read_themes(),
+            themes,
         };
         let keys = files.keys.read_if_changed();
         self.dispatch(Event::LayoutsLoaded(Box::new(read)));
@@ -289,9 +267,10 @@ impl<W: ShellWindow> Runtime<W> {
         if !files.changed() {
             return;
         }
+        let (layouts, themes) = files.read_all();
         let read = LayoutsRead {
-            layouts: files.read_layouts(),
-            themes: files.read_themes(),
+            layouts,
+            themes,
             ..LayoutsRead::default()
         };
         self.dispatch(Event::LayoutsLoaded(Box::new(read)));
@@ -330,10 +309,15 @@ fn write_in(path: &Path, text: &str) -> io::Result<()> {
 mod tests {
     use super::*;
 
+    fn scratch(name: &str) -> PathBuf {
+        let home = std::env::temp_dir().join(format!("specular-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        home
+    }
+
     #[test]
     fn a_retired_layout_goes_only_while_it_holds_what_the_app_wrote() {
-        let home = std::env::temp_dir().join(format!("specular-retired-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
+        let home = scratch("retired");
         let files = LayoutFiles::new(&home);
         let shipped = include_str!("../../../../fixtures/layouts/retired-mods.json");
         let mods = files.folder.join("mods.json");
@@ -346,6 +330,48 @@ mod tests {
             files.write_shipped().expect("shipped");
             assert_eq!(mods.is_file(), kept, "{text}");
         }
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn a_theme_folder_is_read_with_its_own_mods_over_a_layout_of_its_name() {
+        let home = scratch("themes");
+        let mut files = LayoutFiles::new(&home);
+        files.write_shipped().expect("shipped");
+        assert!(files.themes.join("default/layout.json").is_file());
+        assert!(files.themes.join("studio/colors.json").is_file());
+
+        let canvas = r#"{ "id": "canvas", "type": "block", "content": "canvas" }"#;
+        let layout = |tabs: &str| {
+            format!(
+                r#"{{ "type": "column", "children": [
+                  {{ "id": "tabs", "type": "block", "content": {{ "mod": "{tabs}" }} }}, {canvas} ] }}"#
+            )
+        };
+        std::fs::write(files.folder.join("retro.json"), layout("old")).expect("old");
+        let retro = files.themes.join("retro");
+        std::fs::create_dir_all(retro.join("mods/tabs")).expect("folder");
+        std::fs::write(retro.join("mods/tabs/mod.json"), "{}").expect("mod");
+        std::fs::write(retro.join("layout.json"), layout("tabs")).expect("layout");
+        std::fs::write(retro.join("colors.json"), r#"{ "font": "Chicago" }"#).expect("colors");
+
+        let (layouts, themes) = files.read_all();
+        let drawn = &layouts["retro"];
+        assert_eq!(
+            drawn.fill(specular_interact::Region::Tabs),
+            Some("retro/tabs")
+        );
+        assert_eq!(themes["retro"].font.as_deref(), Some("Chicago"));
+        assert!(layouts.contains_key("studio") && themes.contains_key("studio"));
+
+        std::fs::write(retro.join("layout.json"), "{").expect("broken");
+        let (layouts, _) = files.read_all();
+        assert_eq!(
+            layouts["retro"].fill(specular_interact::Region::Tabs),
+            Some("retro/tabs"),
+            "a bad save keeps the last good layout"
+        );
+        assert!(retro.join("layout.error").is_file());
         let _ = std::fs::remove_dir_all(&home);
     }
 }

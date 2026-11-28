@@ -10,7 +10,7 @@ use std::fmt::Write as _;
 use std::io;
 use std::path::Path;
 
-use crate::shipped::{File, LIBRARY_FOLDER, MODS, is_clone};
+use crate::shipped::{File, LIBRARY_FOLDER, is_clone};
 
 /// The marker in a shipped mod's folder: one `<file>\t<hash>` line for each
 /// file the app wrote.
@@ -53,11 +53,11 @@ pub(crate) fn mark(dir: &Path, files: &[File]) -> io::Result<()> {
     std::fs::write(path, lines)
 }
 
-/// Removes from `mods` the folders of mods no longer shipped that hold just
+/// Removes from `mods` the folders of mods not in `shipped` that hold just
 /// what the app wrote, and every error file whose mod folder is gone.
 /// Returns the names of the folders removed. One that cannot be removed is
 /// logged and left.
-pub(crate) fn sweep(mods: &Path) -> io::Result<Vec<String>> {
+pub(crate) fn sweep(mods: &Path, shipped: &[&str]) -> io::Result<Vec<String>> {
     let mut removed = Vec::new();
     for entry in std::fs::read_dir(mods)?.flatten() {
         let dir = entry.path();
@@ -66,7 +66,7 @@ pub(crate) fn sweep(mods: &Path) -> io::Result<Vec<String>> {
         };
         let ours = dir.is_dir()
             && name != LIBRARY_FOLDER
-            && !MODS.iter().any(|shipped| shipped.name == name)
+            && !shipped.contains(&name.as_str())
             && !is_clone(&dir)
             && untouched(&dir, &name);
         if !ours {
