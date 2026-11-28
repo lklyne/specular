@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::Region;
+use super::corners::Radius;
 
 /// What kind of node it is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -145,9 +146,10 @@ pub struct Node {
     /// A line round it: `{"width": 1, "color": "divider"}`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub border: Option<Border>,
-    /// Its corners' radius.
+    /// Its corners' radius: points, or `"concentric"` with the window's. A
+    /// row, column or stack with one rounds what it holds (`corners.rs`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub radius: Option<f32>,
+    pub radius: Option<Radius>,
     /// Room inside its edge: `8` or `[vertical, horizontal]`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub padding: Option<Padding>,

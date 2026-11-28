@@ -17,6 +17,8 @@ mod avatar;
 #[cfg(target_os = "macos")]
 mod canvas;
 #[cfg(target_os = "macos")]
+mod canvas_clip;
+#[cfg(target_os = "macos")]
 mod cursors;
 #[cfg(target_os = "macos")]
 mod debug_input;

@@ -6,7 +6,7 @@
 // `panels/chat`'s `actions`.
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex, Button } from "gpui-base";
-import { state, run, notify, colors, Composer } from "specular";
+import { state, props, run, notify, colors, Composer } from "specular";
 
 function bar(id, text, k, onPress) {
   return Button.new(id)
@@ -99,6 +99,10 @@ export default class Chat extends View {
     const model = state("panels/chat");
     if (model == null) return div();
     const view = panelView(model);
+    const own = props() || {};
+    // A block with a `background` (or a material) paints under the panel,
+    // rounded where the layout rounds it, so the panel's own fill stays off.
+    const blockFill = own.background != null || own.material != null;
     const k = colors();
     const head = h_flex()
       .h(36)
@@ -115,7 +119,7 @@ export default class Chat extends View {
     return v_flex()
       .id(view.prefix)
       .size_full()
-      .bg(k.sidebar)
+      .when(!blockFill, (el) => el.bg(k.sidebar))
       .border_l_1()
       .border_color(k.sidebarRule)
       .text_color(k.text)

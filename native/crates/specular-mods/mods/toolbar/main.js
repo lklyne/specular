@@ -156,7 +156,11 @@ export default class Toolbar extends View {
   render() {
     const bar = state("panels/toolbar");
     const options = state("panels/tool_options");
-    const hidden = new Set((props() || {}).hidden || []);
+    const own = props() || {};
+    const hidden = new Set(own.hidden || []);
+    // Docked, a block with a `background` (or a material) paints under the
+    // column, rounded where the layout rounds it, so its own fill stays off.
+    const blockFill = own.background != null || own.material != null;
     const k = colors();
     const place = bar.tools;
     const docked = place === "docked";
@@ -216,7 +220,7 @@ export default class Toolbar extends View {
         .py(PAD)
         .gap(4)
         .items_center()
-        .bg(k.toolbar)
+        .when(!blockFill, (el) => el.bg(k.toolbar))
         .border_r_1()
         .border_color(k.toolbarBorder)
         .text_color(k.toolbarText)

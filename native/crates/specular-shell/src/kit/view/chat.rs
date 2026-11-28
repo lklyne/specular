@@ -182,8 +182,13 @@ impl ShellView {
 
     /// The strip over the panel's left edge. Dragging it asks for the width
     /// that puts the edge under the pointer, and the model keeps that within
-    /// its limits.
-    pub(super) fn chat_resize_handle(&self, model: &ChatModel) -> Option<impl IntoElement + use<>> {
+    /// its limits. The panel's right edge is `right` points from the
+    /// window's left.
+    pub(super) fn chat_resize_handle(
+        &self,
+        model: &ChatModel,
+        right: f32,
+    ) -> Option<impl IntoElement + use<>> {
         if !model.visible {
             return None;
         }
@@ -199,7 +204,7 @@ impl ShellView {
                 .absolute()
                 .top(px(theme::chrome_top()))
                 .bottom_0()
-                .right(px(model.width - RESIZE_HANDLE / 2.0))
+                .left(px(right - model.width - RESIZE_HANDLE / 2.0))
                 .w(px(RESIZE_HANDLE))
                 .cursor(CursorStyle::ResizeLeftRight)
                 .on_mouse_down(MouseButton::Left, move |_, _, cx| {
@@ -217,8 +222,7 @@ impl ShellView {
                                     if phase != DispatchPhase::Capture || !drag.get() {
                                         return;
                                     }
-                                    let right = window.viewport_size().width;
-                                    let width = f32::from(right - event.position.x);
+                                    let width = right - f32::from(event.position.x);
                                     app_canvas::dispatch(Event::Action(Action::Chat(
                                         ChatAction::Resize(width),
                                     )));

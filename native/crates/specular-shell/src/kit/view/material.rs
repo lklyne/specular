@@ -195,7 +195,7 @@ fn attach(
     reason = "AppKit calls come in runs on the same live objects; one SAFETY note covers a run"
 )]
 /// An `NSView` for `material` with corners of `radius`, owned by the caller.
-fn make(material: Material, radius: f64) -> Id {
+pub(crate) fn make(material: Material, radius: f64) -> Id {
     let glass = match material {
         Material::Glass => objc2::runtime::AnyClass::get(c"NSGlassEffectView"),
         Material::Blur | Material::Sidebar => None,

@@ -71,7 +71,7 @@ use specular_interact::{Action, CanvasAction, Event, Region, SidebarAction, Tool
 
 pub(crate) use self::chat::{composer_box, paste};
 pub(crate) use self::field::{FieldStyle, field_styled as model_field, typed as typed_field};
-pub(crate) use self::material::material;
+pub(crate) use self::material::{make as make_material, material};
 pub(crate) use self::named::{mark, shown as shown_controls};
 pub(crate) use self::palette::toggle as toggle_palette;
 pub(crate) use self::share::share_slot;
@@ -330,8 +330,9 @@ impl Render for ShellView {
         }
         let size = window.viewport_size();
         let size = (f32::from(size.width), f32::from(size.height));
-        let boxes = models.as_ref().map(|models| frame::boxes(models, size));
-        let canvas = boxes.as_deref().map(frame::canvas_frame);
+        let corner = crate::window_buttons::corner_radius(window);
+        let boxes = (models.as_ref()).map(|models| frame::laid_out(models, size, corner));
+        let canvas = boxes.as_ref().map(frame::canvas_frame);
         theme::set_chrome_top(canvas.map_or(theme::TAB_ROW, |canvas| canvas.y));
         if let Some(model) = models
             .as_ref()
@@ -360,7 +361,7 @@ impl Render for ShellView {
             dock,
             toast,
         } = panels;
-        let blocks = match (models.as_ref(), boxes.as_deref()) {
+        let blocks = match (models.as_ref(), boxes.as_ref()) {
             (Some(models), Some(boxes)) => self.blocks(models, boxes, zoom_in_tabs, window, cx),
             _ => Vec::new(),
         };
@@ -401,12 +402,11 @@ impl Render for ShellView {
                 cx,
             ))
             .children(blocks)
-            .children(models.as_ref().and_then(|models| {
-                frame::window_border(models, crate::window_buttons::corner_radius(window))
-            }))
+            .children((models.as_ref()).and_then(|models| frame::window_border(models, corner)))
             .when_some(models.as_ref(), |root, models: &Models| {
+                let chat_right = frame::chat_right(boxes.as_ref(), size.0);
                 root.when(models.regions.chat, |root| {
-                    root.children(self.chat_resize_handle(&models.chat))
+                    root.children(self.chat_resize_handle(&models.chat, chat_right))
                 })
                 .when(models.regions.sidebar, |root| {
                     root.children(sidebar_resize::handle(&models.sidebar))

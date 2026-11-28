@@ -11,6 +11,7 @@
 //! read: the window positions its regions by it, and a headless run, which
 //! draws none, lays the viewport out by the same numbers.
 
+mod corners;
 mod layout;
 mod legacy;
 mod look;
@@ -21,6 +22,7 @@ mod theme;
 mod toggle;
 mod tools;
 
+pub use self::corners::{Corners, Radius, canvas_clip, corners};
 pub use self::layout::{Layout, LayoutError, LayoutFile, RegionNode};
 pub use self::look::{HiddenWord, Look, Resolved, ThemeChoice, ThemeFile, TrafficLights};
 pub use self::node::{Border, Content, Material, Node, NodeKind, Padding, Size};

@@ -139,7 +139,6 @@ pub use chat::{
     PillChip, PillKind, QueuedChip, RunBar, ThreadRow, Transcript, chat, fixable,
 };
 pub use chord::Chord;
-pub use chrome::{private_mod, split_private};
 pub use chrome::{
     Border, Content, Frame, Gate, HiddenWord, Insets, Layout, LayoutAction, LayoutError,
     LayoutFile, LayoutsRead, Look, Material, Node, NodeKind, Overlay, Padding, Placed, Region,
@@ -147,6 +146,8 @@ pub use chrome::{
     Shown, Size, TOOLS_DOCK_WIDTH, ThemeBundle, ThemeChoice, ThemeFile, Toggles, ToolsPlace,
     TrafficLights, gate, place, solve,
 };
+pub use chrome::{Corners, Radius, canvas_clip, corners};
+pub use chrome::{private_mod, split_private};
 pub use clipboard::{ClipboardContent, ClipboardImage, Paste};
 pub use commands::{CommandSpec, Run, RunError, command, commands, run_named};
 pub use comment::{

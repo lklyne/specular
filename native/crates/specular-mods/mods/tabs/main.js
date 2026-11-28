@@ -247,7 +247,11 @@ export default class Tabs extends View {
 
   render() {
     const strip = state("panels/strip");
-    const hidden = new Set((props() || {}).hidden || []);
+    const own = props() || {};
+    const hidden = new Set(own.hidden || []);
+    // A block with a `background` (or a material) paints under the row,
+    // rounded where the layout rounds it, so the row's own fill stays off.
+    const blockFill = own.background != null || own.material != null;
     const k = colors();
     const shown = (control) => control != null && !hidden.has(control.id);
 
@@ -260,7 +264,7 @@ export default class Tabs extends View {
       .h(ROW)
       .pl(strip.lights === false ? 8 : TRAFFIC_LIGHTS - 4)
       .items_center()
-      .bg(k.toolbar)
+      .when(!blockFill, (el) => el.bg(k.toolbar))
       .when(shown(strip.sidebar), (el) => el.child(div().pl(4).pr(4).flex_shrink_0().child(panelToggle(strip.sidebar, k))))
       .child(
         // The tabs are cut off past the row's room, but not their shadows:

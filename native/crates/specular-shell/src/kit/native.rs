@@ -4,12 +4,16 @@
 //! ```text
 //! NSWindow (GPUI's)
 //! └─ contentView
-//!    ├─ SpecularCanvasView   ours: hosts a CAMetalLayer, fills the window
+//!    ├─ (the layout root's material, while it has one: `canvas_clip.rs`)
+//!    ├─ SpecularCanvasClip   ours: what the canvas is cut to, the window
+//!    │  │                    unless the layout rounds a box round it
+//!    │  └─ SpecularCanvasView  ours: hosts a CAMetalLayer, fills the window
 //!    └─ GPUIView             GPUI's Metal layer, not opaque, drawn above
 //! ```
 //!
-//! The canvas view never moves and never takes an event. GPUI leaves the
-//! canvas slot unpainted, and that hole is where the canvas shows.
+//! The canvas view keeps the window's size and place and never takes an
+//! event. GPUI leaves the canvas slot unpainted, and that hole is where the
+//! canvas shows.
 #![expect(
     clippy::multiple_unsafe_ops_per_block,
     reason = "AppKit calls come in runs on the same live objects; one SAFETY note covers a run"
@@ -187,6 +191,8 @@ fn class_name(object: Id) -> String {
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct NativeCanvas {
     view: Id,
+    /// The view `view` sits in, which cuts it to the layout's rounded box.
+    clip: Id,
     layer: Id,
     window: Id,
     link: Id,
@@ -260,16 +266,29 @@ impl NativeCanvas {
             let _: () = msg_send![view, setLayer: layer];
             let _: () = msg_send![view, setWantsLayer: true];
             let _: () = msg_send![view, setAutoresizingMask: FILLS_SUPERVIEW];
+            // The clip keeps fixed margins as the window resizes, and so does
+            // the canvas view in it, whose margins are the clip's, negated.
+            let clip: Id = msg_send![crate::canvas_clip::clip_view_class()?, alloc];
+            let clip: Id = msg_send![clip, initWithFrame: frame];
+            let _: () = msg_send![clip, setWantsLayer: true];
+            let _: () = msg_send![clip, setAutoresizingMask: FILLS_SUPERVIEW];
+            let _: () = msg_send![clip, addSubview: view];
             let _: () =
-                msg_send![content, addSubview: view, positioned: BELOW, relativeTo: gpui_view];
+                msg_send![content, addSubview: clip, positioned: BELOW, relativeTo: gpui_view];
             crate::cursors::install(gpui_view);
             Ok(Self {
                 view,
+                clip,
                 layer,
                 window,
                 link: std::ptr::null_mut(),
             })
         }
+    }
+
+    /// The canvas view, and the view it is cut to.
+    pub(crate) fn views(&self) -> (Id, Id) {
+        (self.view, self.clip)
     }
 
     /// The `CAMetalLayer` to make a surface on.
@@ -415,7 +434,7 @@ impl NativeCanvas {
                 let _: () = msg_send![self.link, release];
                 self.link = std::ptr::null_mut();
             }
-            let _: () = msg_send![self.view, removeFromSuperview];
+            let _: () = msg_send![self.clip, removeFromSuperview];
         }
     }
 }

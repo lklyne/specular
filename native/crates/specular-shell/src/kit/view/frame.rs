@@ -6,42 +6,83 @@
 //! the canvas block's bottom-right one; every other block lies over that
 //! slot or beside it, and takes the clicks it gets. A block with a
 //! `material` holds the system's glass or blur under its paint
-//! (`material.rs`), and the canvas under it shows through.
+//! (`material.rs`), and the canvas under it shows through. The root's
+//! material lies behind the canvas instead (`canvas_clip.rs`).
+//!
+//! GPUI clips to rectangles only, so a rounded row, column or stack does
+//! not cut what it holds: each block whose corner is one of its corners
+//! paints its `background` rounded there (`specular_interact::corners`),
+//! and a mod in a block with a `background` leaves its own fill off.
 
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
     SharedString, Styled as _, Window, div, px,
 };
-use specular_interact::{Content, Frame, Node, Region, place};
+use specular_interact::{Content, Corners, Frame, Node, Region, place};
 
 use super::{ShellView, material, tabs, toolbar};
 use crate::canvas::Models;
 use crate::paint::{hsla, paint};
 use crate::theme;
 
-/// Every node shown in a window `size` points across, and where.
-pub(super) fn boxes(models: &Models, size: (f32, f32)) -> Vec<(Node, Frame)> {
-    place(
-        &models.layout,
-        &models.toggles,
-        models.shown,
-        Frame::sized(size.0, size.1),
-    )
-    .into_iter()
-    .map(|placed| (placed.node.clone(), placed.frame))
-    .collect()
+/// The tree laid out in the window.
+pub(super) struct Boxes {
+    /// Every node shown, parents first, with its box and its corners.
+    pub(super) shown: Vec<(Node, Frame, Corners)>,
+    /// What the canvas is cut to, when a rounded node holds it.
+    pub(super) cut: Option<(Frame, Corners)>,
+}
+
+/// Every node shown in a window `size` points across, and where, with the
+/// window's corners rounded to `radius`.
+fn boxes(models: &Models, size: (f32, f32), radius: f32) -> Boxes {
+    let window = Frame::sized(size.0, size.1);
+    let placed = place(&models.layout, &models.toggles, models.shown, window);
+    let corners = specular_interact::corners(&placed, window, radius);
+    Boxes {
+        cut: specular_interact::canvas_clip(&placed, window, radius),
+        shown: (placed.iter().zip(corners))
+            .map(|(placed, corners)| (placed.node.clone(), placed.frame, corners))
+            .collect(),
+    }
+}
+
+/// [`boxes`], with the canvas view cut to the box the layout rounds round
+/// it and the root's material put behind it.
+pub(super) fn laid_out(models: &Models, size: (f32, f32), radius: f32) -> Boxes {
+    let boxes = boxes(models, size, radius);
+    shape_canvas(models, &boxes);
+    boxes
+}
+
+fn shape_canvas(models: &Models, boxes: &Boxes) {
+    let material = models.layout.root.material;
+    crate::canvas::with(|canvas| {
+        if let Some(surface) = canvas.runtime.window() {
+            crate::canvas_clip::cut(surface.native(), boxes.cut);
+            crate::canvas_clip::backdrop(surface.native(), material);
+        }
+    });
 }
 
 /// The canvas block's box among `boxes`.
-pub(super) fn canvas_frame(boxes: &[(Node, Frame)]) -> Frame {
-    (boxes.iter())
-        .find(|(node, _)| node.content == Some(Content::Canvas))
-        .map_or_else(Frame::default, |(_, frame)| *frame)
+pub(super) fn canvas_frame(boxes: &Boxes) -> Frame {
+    (boxes.shown.iter())
+        .find(|(node, ..)| node.content == Some(Content::Canvas))
+        .map_or_else(Frame::default, |(_, frame, _)| *frame)
 }
 
-/// The box `frame`, painted as `node` says.
-fn painted(node: &Node, frame: Frame) -> gpui_kit::Div {
+/// The right edge of the right panel's block, else of a window `width`
+/// across.
+pub(super) fn chat_right(boxes: Option<&Boxes>, width: f32) -> f32 {
+    (boxes.into_iter().flat_map(|boxes| boxes.shown.iter()))
+        .find(|(node, ..)| node.is(Region::Chat.name()))
+        .map_or(width, |(_, frame, _)| frame.right())
+}
+
+/// The box `frame`, painted as `node` says, with `corners`.
+fn painted(node: &Node, frame: Frame, corners: Corners) -> gpui_kit::Div {
     let mut element = div()
         .absolute()
         .left(px(frame.x))
@@ -58,8 +99,13 @@ fn painted(node: &Node, frame: Frame) -> gpui_kit::Div {
     {
         element = element.border(px(border.width)).border_color(color);
     }
-    if let Some(radius) = node.radius {
-        element = element.rounded(px(radius)).overflow_hidden();
+    if !corners.is_square() {
+        element = element
+            .rounded_tl(px(corners.top_left))
+            .rounded_tr(px(corners.top_right))
+            .rounded_br(px(corners.bottom_right))
+            .rounded_bl(px(corners.bottom_left))
+            .overflow_hidden();
     }
     element
 }
@@ -131,18 +177,20 @@ impl ShellView {
     pub(super) fn blocks(
         &mut self,
         models: &Models,
-        boxes: &[(Node, Frame)],
+        boxes: &Boxes,
         zoom_in_tabs: bool,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Vec<AnyElement> {
         let mut out = Vec::new();
-        for (node, frame) in boxes {
+        for (at, (node, frame, corners)) in boxes.shown.iter().enumerate() {
+            // The root's material is the window's, behind the canvas.
+            let material = node.material.filter(|_| at > 0);
             let content = match &node.content {
                 Some(Content::Canvas) => continue,
                 None if node.background.is_none()
                     && node.border.is_none()
-                    && node.material.is_none() =>
+                    && material.is_none() =>
                 {
                     continue;
                 }
@@ -151,19 +199,22 @@ impl ShellView {
                     let id = node.id.as_deref().unwrap_or(name);
                     self.mods.copy(id, cx)
                 }
-                Some(Content::Panel(region)) => material::built_on(node.material.is_some(), || {
-                    self.panel(*region, models, zoom_in_tabs, window, cx)
-                }),
+                Some(Content::Panel(region)) => {
+                    // Clear on a material, and on a background the block paints.
+                    let clear = material.is_some() || node.background.is_some();
+                    material::built_on(clear, || {
+                        self.panel(*region, models, zoom_in_tabs, window, cx)
+                    })
+                }
             };
             let name = node.id.as_deref().unwrap_or("anonymous");
-            let surface = (node.material).map(|kind| {
-                material::material(format!("material-{name}"), kind, node.radius.unwrap_or(0.0))
-            });
+            let surface = material
+                .map(|kind| material::material(format!("material-{name}"), kind, corners.top_left));
             out.push(
-                painted(node, *frame)
+                painted(node, *frame, *corners)
                     .id(SharedString::from(format!("block-{name}")))
                     .when(
-                        node.content.is_some() || node.material.is_some(),
+                        node.content.is_some() || material.is_some(),
                         gpui_kit::Stateful::<gpui_kit::Div>::occlude,
                     )
                     .children(surface)
