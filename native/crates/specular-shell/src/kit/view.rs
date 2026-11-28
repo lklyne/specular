@@ -325,13 +325,14 @@ impl Render for ShellView {
         self.apply_asks(window, cx);
         named::begin_frame();
         let models = canvas::models();
-        if let Some(models) = models.as_ref() {
-            crate::window_buttons::apply(models.layout.look.traffic_lights, window);
-        }
         let size = window.viewport_size();
         let size = (f32::from(size.width), f32::from(size.height));
         let corner = crate::window_buttons::corner_radius(window);
-        let boxes = (models.as_ref()).map(|models| frame::laid_out(models, size, corner));
+        let boxes = (models.as_ref()).map(|models| {
+            let (boxes, reshaped) = frame::laid_out(models, size, corner);
+            crate::window_buttons::apply(boxes.lights, reshaped, window);
+            boxes
+        });
         let canvas = boxes.as_ref().map(frame::canvas_frame);
         theme::set_chrome_top(canvas.map_or(theme::TAB_ROW, |canvas| canvas.y));
         if let Some(model) = models

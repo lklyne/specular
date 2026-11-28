@@ -32,6 +32,8 @@ pub(super) struct Boxes {
     pub(super) shown: Vec<(Node, Frame, Corners)>,
     /// What the canvas is cut to, when a rounded node holds it.
     pub(super) cut: Option<(Frame, Corners)>,
+    /// The first window button's corner, or none while they are hidden.
+    pub(super) lights: Option<(f32, f32)>,
 }
 
 /// Every node shown in a window `size` points across, and where, with the
@@ -42,6 +44,7 @@ fn boxes(models: &Models, size: (f32, f32), radius: f32) -> Boxes {
     let corners = specular_interact::corners(&placed, window, radius);
     Boxes {
         cut: specular_interact::canvas_clip(&placed, window, radius),
+        lights: specular_interact::traffic_lights_at(models.layout.look.traffic_lights, &placed),
         shown: (placed.iter().zip(corners))
             .map(|(placed, corners)| (placed.node.clone(), placed.frame, corners))
             .collect(),
@@ -49,21 +52,24 @@ fn boxes(models: &Models, size: (f32, f32), radius: f32) -> Boxes {
 }
 
 /// [`boxes`], with the canvas view cut to the box the layout rounds round
-/// it and the root's material put behind it.
-pub(super) fn laid_out(models: &Models, size: (f32, f32), radius: f32) -> Boxes {
+/// it and the root's material put behind it, and whether either changed
+/// the window's views.
+pub(super) fn laid_out(models: &Models, size: (f32, f32), radius: f32) -> (Boxes, bool) {
     let boxes = boxes(models, size, radius);
-    shape_canvas(models, &boxes);
-    boxes
+    let reshaped = shape_canvas(models, &boxes);
+    (boxes, reshaped)
 }
 
-fn shape_canvas(models: &Models, boxes: &Boxes) {
+fn shape_canvas(models: &Models, boxes: &Boxes) -> bool {
     let material = models.layout.root.material;
     crate::canvas::with(|canvas| {
-        if let Some(surface) = canvas.runtime.window() {
-            crate::canvas_clip::cut(surface.native(), boxes.cut);
-            crate::canvas_clip::backdrop(surface.native(), material);
-        }
-    });
+        canvas.runtime.window().is_some_and(|surface| {
+            let cut = crate::canvas_clip::cut(surface.native(), boxes.cut);
+            let backdrop = crate::canvas_clip::backdrop(surface.native(), material);
+            cut || backdrop
+        })
+    })
+    .unwrap_or(false)
 }
 
 /// The canvas block's box among `boxes`.

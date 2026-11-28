@@ -9,18 +9,29 @@ use std::cell::Cell;
 use gpui_kit::{Window, point, px};
 use objc2::runtime::{AnyObject, Bool};
 use objc2::{msg_send, sel};
+use objc2_foundation::NSRect;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use specular_interact::TrafficLights;
-
-/// Where the app puts the first button's corner, in points.
-pub(crate) const NATIVE: (f32, f32) = (14.0, 13.0);
 
 /// The corner radius when the window will not say: macOS's before 26.
 const CORNER_RADIUS: f32 = 10.0;
 
+/// How far, in points, the close button may sit from where it was put and
+/// still count as there.
+const SLACK: f64 = 0.5;
+
+/// What was applied last.
+#[derive(Clone, Copy, PartialEq)]
+enum Applied {
+    /// Nothing yet.
+    Nothing,
+    /// The buttons hidden.
+    Hidden,
+    /// The first button's corner there.
+    At((f32, f32)),
+}
+
 thread_local! {
-    /// What was applied last, so a frame with the same look does nothing.
-    static APPLIED: Cell<Option<TrafficLights>> = const { Cell::new(None) };
+    static APPLIED: Cell<Applied> = const { Cell::new(Applied::Nothing) };
     /// The window's corner radius, once read.
     static CORNERS: Cell<Option<f32>> = const { Cell::new(None) };
 }
@@ -51,26 +62,53 @@ fn set_hidden(ns_window: *mut AnyObject, hidden: bool) {
     }
 }
 
-/// Puts the buttons where `lights` says, when that changed.
-pub(crate) fn apply(lights: TrafficLights, window: &mut Window) {
-    if APPLIED.with(Cell::get) == Some(lights) {
-        return;
+/// Whether the close button's corner is at `(x, y)` in its title bar,
+/// as GPUI leaves it, or the window has no close button to check.
+fn placed_at(ns_window: *mut AnyObject, (x, y): (f32, f32)) -> bool {
+    // SAFETY: `standardWindowButton:` with `NSWindowCloseButton` on a live
+    // window answers its button or nil, on the main thread.
+    let close: *mut AnyObject = unsafe { msg_send![ns_window, standardWindowButton: 0_usize] };
+    if close.is_null() {
+        return true;
     }
+    // SAFETY: `frame` on a live button, which returns an `NSRect`.
+    let frame: NSRect = unsafe { msg_send![close, frame] };
+    (frame.origin.x - f64::from(x)).abs() <= SLACK && (frame.origin.y - f64::from(y)).abs() <= SLACK
+}
+
+/// Puts the first button's corner at `lights`, in points from the
+/// window's top-left, or hides the buttons for `None`.
+///
+/// GPUI places them again on its own window events (a resize, a title it
+/// sets, leaving full screen), but `AppKit` lays the title bar out again
+/// on others, such as a view added to the content view (`reshaped`: the
+/// root's material put behind the canvas, the canvas's clip moved), and
+/// puts the buttons back at the system's place. So a render checks where
+/// they are and places them again when they moved, and after a reshape
+/// asks for one more render to catch a layout `AppKit` defers.
+pub(crate) fn apply(lights: Option<(f32, f32)>, reshaped: bool, window: &mut Window) {
     let Some(ns_window) = ns_window(window) else {
         return;
     };
-    APPLIED.with(|applied| applied.set(Some(lights)));
+    let wanted = lights.map_or(Applied::Hidden, Applied::At);
+    let same = APPLIED.get() == wanted;
     match lights {
-        TrafficLights::Hidden(_) => set_hidden(ns_window, true),
-        TrafficLights::Native | TrafficLights::At { .. } => {
-            let (x, y) = match lights {
-                TrafficLights::At { x, y } => (x, y),
-                TrafficLights::Native | TrafficLights::Hidden(_) => NATIVE,
-            };
-            set_hidden(ns_window, false);
-            window.set_traffic_light_position(point(px(x), px(y)));
+        None if same => {}
+        None => set_hidden(ns_window, true),
+        Some(corner) => {
+            // In full screen macOS has the buttons, and GPUI places them
+            // again on the way out.
+            let there = window.is_fullscreen() || placed_at(ns_window, corner);
+            if !(same && there) {
+                set_hidden(ns_window, false);
+                window.set_traffic_light_position(point(px(corner.0), px(corner.1)));
+            }
+            if reshaped {
+                window.on_next_frame(|window, _| window.refresh());
+            }
         }
     }
+    APPLIED.set(wanted);
 }
 
 /// Closes the window as its close button does.

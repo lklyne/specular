@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use serde_json::json;
 use specular_interact::{
     Appearance, Content, Frame, HiddenWord, Layout, LayoutFile, Material, Overlay, Region,
-    SHIPPED_THEMES, Shown, ThemeFile, Toggles, TrafficLights, place,
+    SHIPPED_THEMES, Shown, ThemeFile, Toggles, TrafficLights, place, traffic_lights_at,
 };
 
 #[test]
@@ -413,4 +413,54 @@ fn the_sidebar_is_dragged_wider_within_its_limits() {
     assert_eq!(width(&app), Some(200.0), "no narrower than its least");
     app.act(Action::Sidebar(SidebarAction::Resize(4000.0)));
     assert_eq!(width(&app), Some(520.0), "no wider than its most");
+}
+
+#[test]
+fn the_traffic_lights_sit_beside_the_top_left_block() {
+    let theme = |name: &str| {
+        let theme = (SHIPPED_THEMES.iter())
+            .find(|theme| theme.name == name)
+            .unwrap_or_else(|| panic!("no {name} theme"));
+        Layout::parse(theme.layout).expect("a layout")
+    };
+    let at = Layout::parse(
+        r#"{ "type": "column", "traffic_lights": { "x": 10, "y": 6 }, "padding": 4,
+             "children": [{ "id": "canvas", "type": "block", "content": "canvas" }] }"#,
+    )
+    .expect("a layout");
+    let closed = Shown {
+        sidebar: false,
+        ..shown()
+    };
+    let window = Frame::sized(1200.0, 800.0);
+    for (name, layout, shown, want) in [
+        (
+            "glass, sidebar open",
+            theme("default"),
+            shown(),
+            Some((14.0, 13.0)),
+        ),
+        (
+            "glass, sidebar hidden",
+            theme("default"),
+            closed,
+            Some((18.0, 17.0)),
+        ),
+        ("full bleed", theme("classic"), shown(), Some((14.0, 13.0))),
+        (
+            "full bleed, sidebar hidden",
+            theme("classic"),
+            closed,
+            Some((14.0, 13.0)),
+        ),
+        ("put by the layout", at, closed, Some((10.0, 6.0))),
+        ("hidden", theme("retro"), shown(), None),
+    ] {
+        let placed = place(&layout, &Toggles::default(), shown, window);
+        assert_eq!(
+            traffic_lights_at(layout.look.traffic_lights, &placed),
+            want,
+            "{name}"
+        );
+    }
 }

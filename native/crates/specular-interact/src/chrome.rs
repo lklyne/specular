@@ -14,6 +14,7 @@
 mod corners;
 mod layout;
 mod legacy;
+mod lights;
 mod look;
 mod node;
 mod solve;
@@ -24,6 +25,7 @@ mod tools;
 
 pub use self::corners::{Corners, Radius, canvas_clip, corners};
 pub use self::layout::{Layout, LayoutError, LayoutFile, RegionNode};
+pub use self::lights::{LIGHTS_INSET, traffic_lights_at};
 pub use self::look::{HiddenWord, Look, Resolved, ThemeChoice, ThemeFile, TrafficLights};
 pub use self::node::{Border, Content, Material, Node, NodeKind, Padding, Size};
 pub use self::solve::{Frame, Gate, Placed, solve};

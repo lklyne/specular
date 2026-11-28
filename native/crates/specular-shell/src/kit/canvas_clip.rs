@@ -76,23 +76,23 @@ fn rect(x: f64, y: f64, width: f64, height: f64) -> NSRect {
 }
 
 /// Cuts the canvas to `cut` (in points from the window's top-left), or
-/// lets it fill the window for `None`. Does nothing when neither the box
-/// nor the window's size changed.
-pub(crate) fn cut(native: &NativeCanvas, cut: Option<(Frame, Corners)>) {
+/// lets it fill the window for `None`, and says whether it moved a view.
+/// Does nothing when neither the box nor the window's size changed.
+pub(crate) fn cut(native: &NativeCanvas, cut: Option<(Frame, Corners)>) -> bool {
     let (view, clip) = native.views();
     // SAFETY: the clip is our live view in the window's content view, on
     // the main thread, where GPUI renders.
     let content: NSRect = unsafe {
         let content: Id = msg_send![clip, superview];
         if content.is_null() {
-            return;
+            return false;
         }
         msg_send![content, bounds]
     };
     let (width, height) = (content.size.width, content.size.height);
     let wanted = (cut, (width, height));
     if APPLIED.get() == Some(wanted) {
-        return;
+        return false;
     }
     APPLIED.set(Some(wanted));
     let (frame, corners) = cut.unwrap_or((
@@ -115,7 +115,7 @@ pub(crate) fn cut(native: &NativeCanvas, cut: Option<(Frame, Corners)>) {
         let _: () = msg_send![view, setFrame: rect(-x, -y, width, height)];
         let layer: Id = msg_send![clip, layer];
         if layer.is_null() {
-            return;
+            return true;
         }
         // The layer's Y axis may point down on screen, and its corners are
         // named by it.
@@ -138,14 +138,15 @@ pub(crate) fn cut(native: &NativeCanvas, cut: Option<(Frame, Corners)>) {
         let _: () = msg_send![layer, setMaskedCorners: mask];
         let _: () = msg_send![layer, setMasksToBounds: radius > 0.0];
     }
+    true
 }
 
 /// Puts `material` behind everything in the window, the canvas too, or
-/// takes it away for `None`.
-pub(crate) fn backdrop(native: &NativeCanvas, material: Option<Material>) {
+/// takes it away for `None`, and says whether that changed the views.
+pub(crate) fn backdrop(native: &NativeCanvas, material: Option<Material>) -> bool {
     BACKDROP.with_borrow_mut(|held| {
         if held.map(|(kind, _)| kind) == material {
-            return;
+            return false;
         }
         if let Some((_, view)) = held.take() {
             // SAFETY: our own view, made by `make` and retained since.
@@ -155,12 +156,12 @@ pub(crate) fn backdrop(native: &NativeCanvas, material: Option<Material>) {
             }
         }
         let Some(material) = material else {
-            return;
+            return true;
         };
         let (_, clip) = native.views();
         let view = super::view::make_material(material, 0.0);
         if view.is_null() {
-            return;
+            return true;
         }
         // SAFETY: the clip is our live view in the content view; `view` is
         // a new NSView in no hierarchy, put at the very back, on the main
@@ -169,7 +170,7 @@ pub(crate) fn backdrop(native: &NativeCanvas, material: Option<Material>) {
             let content: Id = msg_send![clip, superview];
             if content.is_null() {
                 let _: () = msg_send![view, release];
-                return;
+                return true;
             }
             let bounds: NSRect = msg_send![content, bounds];
             let _: () = msg_send![view, setFrame: bounds];
@@ -178,5 +179,6 @@ pub(crate) fn backdrop(native: &NativeCanvas, material: Option<Material>) {
             let _: () = msg_send![content, addSubview: view, positioned: BELOW, relativeTo: nil];
         }
         *held = Some((material, view));
-    });
+        true
+    })
 }

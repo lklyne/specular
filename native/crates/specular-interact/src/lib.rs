@@ -147,6 +147,7 @@ pub use chrome::{
     TrafficLights, gate, place, solve,
 };
 pub use chrome::{Corners, Radius, canvas_clip, corners};
+pub use chrome::{LIGHTS_INSET, traffic_lights_at};
 pub use chrome::{private_mod, split_private};
 pub use clipboard::{ClipboardContent, ClipboardImage, Paste};
 pub use commands::{CommandSpec, Run, RunError, command, commands, run_named};

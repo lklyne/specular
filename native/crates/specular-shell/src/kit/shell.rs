@@ -184,8 +184,8 @@ fn window_options(launch: &Launch, cx: &App) -> WindowOptions {
             title: Some("Specular".into()),
             appears_transparent: true,
             traffic_light_position: Some(point(
-                px(crate::window_buttons::NATIVE.0),
-                px(crate::window_buttons::NATIVE.1),
+                px(specular_interact::LIGHTS_INSET.0),
+                px(specular_interact::LIGHTS_INSET.1),
             )),
         }),
         window_min_size: Some(size(px(640.0), px(400.0))),
