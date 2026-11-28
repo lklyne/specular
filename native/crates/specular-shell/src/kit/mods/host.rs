@@ -191,13 +191,14 @@ fn pattern(props: &HostValue) -> AnyElement {
         .into_any_element()
 }
 
-/// `Material({ kind, radius, id })`: the system's glass or blur filling
-/// its parent, as a layout block's `material` is. `id` tells two in one
-/// mod apart; a kind that is neither `glass` nor `blur` draws nothing.
+/// `Material({ kind, radius, id })`: the system's glass, blur or sidebar
+/// vibrancy filling its parent, as a layout block's `material` is. `id`
+/// tells two in one mod apart; any other kind draws nothing.
 fn material(props: &HostValue) -> AnyElement {
     let kind = match props.get("kind").and_then(HostValue::as_str) {
         Some("glass") | None => specular_interact::Material::Glass,
         Some("blur") => specular_interact::Material::Blur,
+        Some("sidebar") => specular_interact::Material::Sidebar,
         Some(_) => return div().into_any_element(),
     };
     let radius = (props.get("radius").and_then(HostValue::as_number)).unwrap_or(0.0) as f32;

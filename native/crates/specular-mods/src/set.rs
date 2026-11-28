@@ -61,13 +61,22 @@ pub struct ModCopy {
 }
 
 impl ModCopy {
-    /// Every copy `layout` places, in its blocks and its overlays.
+    /// Every copy `layout` places, in its blocks and its overlays. A copy
+    /// in a block with a `material` has it in its props too, unless the
+    /// layout set one, so the mod knows to leave its fill off.
     pub fn of_layout(layout: &specular_interact::Layout) -> Vec<Self> {
         (layout.mods().into_iter())
-            .map(|(id, name, props)| Self {
-                id,
-                name: name.to_owned(),
-                props: Value::Object(props.clone()),
+            .map(|(id, name, props)| {
+                let mut props = props.clone();
+                let material = layout.node(&id).and_then(|node| node.material);
+                if let Some(material) = material.and_then(|kind| serde_json::to_value(kind).ok()) {
+                    props.entry("material").or_insert(material);
+                }
+                Self {
+                    id,
+                    name: name.to_owned(),
+                    props: Value::Object(props),
+                }
             })
             .collect()
     }

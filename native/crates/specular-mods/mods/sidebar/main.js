@@ -15,6 +15,7 @@
 //
 // A layout hides a section or a row by listing its id in this mod's props:
 //   { "mod": "sidebar", "props": { "hidden": ["sidebar.open"] } }
+// On a block with a `material` it leaves its fill off.
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex, Button } from "gpui-base";
 import { state, props, run, colors, openOverlay, Field, Icon, SidebarSections, Tip, WindowDrag } from "specular";
@@ -252,7 +253,11 @@ function canvases(section, model, hidden, k) {
 export default class Sidebar extends View {
   render() {
     const model = state("panels/sidebar");
-    const hidden = new Set((props() || {}).hidden || []);
+    const own = props() || {};
+    const hidden = new Set(own.hidden || []);
+    // On a material (the block's, which the host puts in the props) the
+    // fill stays off so the material shows.
+    const onMaterial = own.material != null;
     const k = colors();
     if (model == null) return div();
     // The notes and pages are the `notes` and `pages` section mods' to draw.
@@ -301,7 +306,7 @@ export default class Sidebar extends View {
     return v_flex()
       .id("sidebar")
       .size_full()
-      .bg(k.sidebar)
+      .when(!onMaterial, (el) => el.bg(k.sidebar))
       .border_r_1()
       .border_color(k.popupBorder)
       .text_color(k.text)

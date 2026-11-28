@@ -219,10 +219,18 @@ and the block's `radius` rounds it. The material is the system's own view
 under everything the window paints, so it shows only where the paint over
 it is clear: the app's own panels leave their fill off on a material, a
 `background` such as `"#ffffff14"` tints it, and an opaque one hides it.
-A mod on a material leaves its own `bg()` off, or translucent. The layout
-root's `background` paints round the canvas, under the blocks, so leave it
-off where a material should show the canvas. Inside a mod, the `Material`
-host component is the same surface in any box.
+A mod on a material leaves its own `bg()` off, or translucent: a mod in a
+block with a `material` finds it in its props (1.12, `props().material`,
+`"glass"`, `"blur"` or `"sidebar"`) unless the layout's props name one. The
+layout root's `background` paints round the canvas, under the blocks, so
+leave it off where a material should show the canvas. Inside a mod, the
+`Material` host component is the same surface in any box.
+
+`"material": "sidebar"` (1.12) is the system's sidebar vibrancy, as a
+Finder sidebar has it: a frosted blur of what lies behind the window, the
+desktop and other windows, light or dark with the window. The canvas under
+the block does not show through it. The shipped `default` layout puts it
+under the sidebar.
 
 ```json
 { "title": "Mine", "id": "root", "type": "column",
@@ -643,7 +651,8 @@ Elements a mod places but cannot draw itself, imported from `specular`:
   to the thread the panel has open when there is none. The window keeps it
   by `id`, so it redraws as a person types without the mod rendering.
 - `Material`, `Material.new(id, { kind, radius, id })`: glass (`kind:
-  "glass"`, the default) or a blur (`"blur"`) filling its parent, as a
+  "glass"`, the default), a blur (`"blur"`) or the sidebar vibrancy that
+  shows what is behind the window (`"sidebar"`, 1.12) filling its parent, as a
   block's `material` is (see "Glass and blur"). Put it first in a
   `relative()` box and leave the boxes over it clear or translucent; give
   each one in a mod its own `id`. Headless it is a placeholder.

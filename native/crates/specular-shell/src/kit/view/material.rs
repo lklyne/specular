@@ -9,6 +9,9 @@
 //!
 //! macOS 26 has `NSGlassEffectView`; an earlier macOS gets the blur of an
 //! `NSVisualEffectView`, which blends with the window's content behind it.
+//! The sidebar material is always an `NSVisualEffectView` blending behind
+//! the window: it shows the desktop, and the canvas view under it in the
+//! window does not show through.
 //! Each element keeps its view in its element state, so a material that
 //! stops being drawn is taken out of the window with the state.
 
@@ -53,6 +56,9 @@ pub(super) fn panel_fill(hex: u32) -> gpui_kit::Hsla {
 /// `NSVisualEffectMaterialSidebar`: the frosting macOS gives a sidebar,
 /// light or dark with the window's appearance.
 const SIDEBAR: isize = 7;
+/// `NSVisualEffectBlendingModeBehindWindow`: blur what lies behind the
+/// window, the desktop and other windows, whatever is under the view in it.
+const BEHIND_WINDOW: isize = 0;
 /// `NSVisualEffectBlendingModeWithinWindow`: blur what lies behind in the
 /// window, which is the canvas.
 const WITHIN_WINDOW: isize = 1;
@@ -192,7 +198,11 @@ fn attach(
 fn make(material: Material, radius: f64) -> Id {
     let glass = match material {
         Material::Glass => objc2::runtime::AnyClass::get(c"NSGlassEffectView"),
-        Material::Blur => None,
+        Material::Blur | Material::Sidebar => None,
+    };
+    let blending = match material {
+        Material::Sidebar => BEHIND_WINDOW,
+        Material::Glass | Material::Blur => WITHIN_WINDOW,
     };
     // SAFETY: Both classes are NSView subclasses, made and set up on the
     // main thread, where GPUI draws.
@@ -204,7 +214,7 @@ fn make(material: Material, radius: f64) -> Id {
         }
         let view: Id = msg_send![class!(NSVisualEffectView), new];
         let _: () = msg_send![view, setMaterial: SIDEBAR];
-        let _: () = msg_send![view, setBlendingMode: WITHIN_WINDOW];
+        let _: () = msg_send![view, setBlendingMode: blending];
         let _: () = msg_send![view, setState: ACTIVE];
         let _: () = msg_send![view, setWantsLayer: true];
         let layer: Id = msg_send![view, layer];

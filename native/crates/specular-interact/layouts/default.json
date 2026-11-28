@@ -8,7 +8,7 @@
   "palette": { "mod": "palette" },
   "dock": { "mod": "dock" },
   "children": [
-    { "id": "sidebar", "type": "block", "size": { "px": 256 }, "content": { "mod": "sidebar" } },
+    { "id": "sidebar", "type": "block", "size": { "px": 256 }, "material": "sidebar", "content": { "mod": "sidebar" } },
     {
       "id": "main",
       "type": "column",

@@ -154,14 +154,15 @@ pub struct Node {
     /// Room between a row's or column's children.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gap: Option<f32>,
-    /// What it is made of under its paint, the window's content behind it
-    /// showing through.
+    /// What it is made of under its paint, the window's content (or, for
+    /// [`Material::Sidebar`], what lies behind the window) showing through.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub material: Option<Material>,
 }
 
 /// A surface the system draws under a node: what lies behind it in the
-/// window, the canvas most of all, shows through it.
+/// window, the canvas most of all, shows through it; or, for `Sidebar`,
+/// what lies behind the window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Material {
@@ -170,6 +171,10 @@ pub enum Material {
     Glass,
     /// A frosted blur of what is behind it.
     Blur,
+    /// The system's sidebar vibrancy: a frosted blur of what lies behind
+    /// the window, the desktop and other windows, as a Finder sidebar
+    /// shows. The canvas under the block does not show through.
+    Sidebar,
 }
 
 /// A line round a node.

@@ -59,6 +59,11 @@ fn a_mod_that_fails_says_why_until_its_files_are_fixed(cx: &mut TestAppContext) 
         Some(&json!({ "hidden": [] })),
         "the layout's props are published"
     );
+    assert_eq!(
+        set.hosting().revisions.borrow().get("mods/sidebar/props"),
+        Some(&json!({ "material": "sidebar" })),
+        "a block's material reaches its mod's props"
+    );
 
     // A save that fixes it loads it.
     std::thread::sleep(specular_mods::SOURCE_POLL);

@@ -110,9 +110,10 @@ fn a_theme_sets_the_radius_spacing_lines_and_fonts_once_and_a_layout_goes_over_i
 }
 
 #[test]
-fn a_block_is_glass_or_blur_and_keeps_it_through_a_save() {
+fn a_block_is_glass_blur_or_sidebar_and_keeps_it_through_a_save() {
     let layout = Layout::parse(
         r##"{ "type": "row", "children": [
+            { "id": "side", "type": "block", "material": "sidebar" },
             { "id": "chat", "type": "block", "content": { "panel": "chat" },
               "material": "glass", "background": "#ffffff14" },
             { "id": "canvas", "type": "block", "content": "canvas" },
@@ -124,6 +125,7 @@ fn a_block_is_glass_or_blur_and_keeps_it_through_a_save() {
         (material("chat"), material("card"), material("canvas")),
         (Some(Material::Glass), Some(Material::Blur), None)
     );
+    assert_eq!(material("side"), Some(Material::Sidebar));
     assert_eq!(Layout::parse(&layout.to_text()), Ok(layout.clone()));
 }
 
