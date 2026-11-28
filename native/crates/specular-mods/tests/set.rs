@@ -100,3 +100,44 @@ fn a_mod_that_fails_says_why_until_its_files_are_fixed(cx: &mut TestAppContext) 
     vcx.update(|_, cx| assert!(matches!(set.placed("dock", cx), Some(Placed::View(_)))));
     let _ = std::fs::remove_dir_all(&mods);
 }
+
+/// A theme's own mod (ADR 0063) loads from its theme's folder by its
+/// qualified name, and one that brings tools is refused with why.
+#[gpui::test]
+fn a_themes_own_mod_loads_from_its_theme_and_draws_only(cx: &mut TestAppContext) {
+    let home = std::env::temp_dir().join(format!("specular-theme-mods-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    let mods = home.join("mods");
+    std::fs::create_dir_all(&mods).expect("mods folder");
+    let own = |name: &str, manifest: &str| {
+        let dir = home.join("themes/retro/mods").join(name);
+        std::fs::create_dir_all(&dir).expect("a theme's mod");
+        std::fs::write(dir.join("mod.json"), manifest).expect("manifest");
+        std::fs::write(dir.join("main.js"), FIXED).expect("main.js");
+        dir
+    };
+    own("title", r#"{ "api": 1, "title": "Title" }"#);
+    let tools = own(
+        "pen",
+        r#"{ "api": "1.1", "title": "Pen", "tools": [{ "name": "pen", "title": "Pen" }] }"#,
+    );
+    let copy = |id: &str, name: &str| ModCopy {
+        id: id.to_owned(),
+        name: name.to_owned(),
+        props: Value::Null,
+    };
+    let copies = [copy("title", "retro/title"), copy("pen", "retro/pen")];
+    let mut set = ModSet::new(mods, Hosting::new(Rc::new(Quiet)));
+    let window = cx.add_window(|_, _| gpui::Empty);
+    let mut vcx = VisualTestContext::from_window(*window, cx);
+    vcx.update(|window, cx| set.sync(&copies, window, cx));
+    vcx.update(|_, cx| {
+        assert!(matches!(set.placed("title", cx), Some(Placed::View(_))));
+        assert!(matches!(set.placed("pen", cx), Some(Placed::Failed(why)) if why.contains("theme's own mod")));
+    });
+    assert!(
+        shipped::error_file(&tools).is_file(),
+        "pen.error is written"
+    );
+    let _ = std::fs::remove_dir_all(&home);
+}

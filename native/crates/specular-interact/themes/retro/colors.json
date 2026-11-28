@@ -1,0 +1,31 @@
+{
+  "appearance": "light",
+  "colors": {
+    "toolbar": "#ddddddff",
+    "toolbarBorder": "#000000ff",
+    "toolbarText": "#000000ff",
+    "toolbarTextStrong": "#ffffffff",
+    "popup": "#ddddddff",
+    "popupBorder": "#000000ff",
+    "text": "#000000ff",
+    "textMuted": "#444444ff",
+    "hover": "#bbbbbbff",
+    "on": "#000000ff",
+    "divider": "#888888ff",
+    "sidebar": "#ffffffff",
+    "sidebarRule": "#000000ff",
+    "raisedFill": "#000000ff",
+    "raisedRim": "#000000ff",
+    "tabHover": "#ccccccff",
+    "primary": "#000000ff",
+    "primaryHover": "#333333ff",
+    "primaryForeground": "#ffffffff",
+    "accent": "#3333ccff",
+    "focusRing": "#000000ff",
+    "hoverText": "#000000ff",
+    "onText": "#ffffffff"
+  },
+  "radius": 0,
+  "font": "Departure Mono",
+  "font_size": 11
+}

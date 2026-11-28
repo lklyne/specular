@@ -35,6 +35,38 @@ pub struct ShippedThemeMod {
     pub files: &'static [(&'static str, &'static str)],
 }
 
+/// A shipped theme's own mod of `mod.json` and `main.js`, compiled in
+/// from `themes/<theme>/mods/<name>/`.
+macro_rules! theme_mod {
+    ($theme:literal, $name:literal) => {
+        ShippedThemeMod {
+            name: $name,
+            files: &[
+                (
+                    "mod.json",
+                    include_str!(concat!(
+                        "../../themes/",
+                        $theme,
+                        "/mods/",
+                        $name,
+                        "/mod.json"
+                    )),
+                ),
+                (
+                    "main.js",
+                    include_str!(concat!(
+                        "../../themes/",
+                        $theme,
+                        "/mods/",
+                        $name,
+                        "/main.js"
+                    )),
+                ),
+            ],
+        }
+    };
+}
+
 /// Every theme the app ships. The first is the one shown when none was
 /// picked.
 pub const SHIPPED_THEMES: &[ShippedTheme] = &[
@@ -55,6 +87,12 @@ pub const SHIPPED_THEMES: &[ShippedTheme] = &[
         layout: include_str!("../../themes/studio/layout.json"),
         colors: Some(include_str!("../../themes/studio/colors.json")),
         mods: &[],
+    },
+    ShippedTheme {
+        name: "retro",
+        layout: include_str!("../../themes/retro/layout.json"),
+        colors: Some(include_str!("../../themes/retro/colors.json")),
+        mods: &[theme_mod!("retro", "title")],
     },
 ];
 
