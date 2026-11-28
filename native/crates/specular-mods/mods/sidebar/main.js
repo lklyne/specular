@@ -306,9 +306,9 @@ export default class Sidebar extends View {
     return v_flex()
       .id("sidebar")
       .size_full()
-      .when(!onMaterial, (el) => el.bg(k.sidebar))
-      .border_r_1()
-      .border_color(k.popupBorder)
+      // On the window's glass the strip of glass before the card is the
+      // edge; a fill of its own takes a line.
+      .when(!onMaterial, (el) => el.bg(k.sidebar).border_r_1().border_color(k.popupBorder))
       .text_color(k.text)
       .child(title)
       .child(list);
