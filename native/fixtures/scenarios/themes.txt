@@ -8,7 +8,7 @@ given sticky s 100 100 200 200 note
 expect layout is name default
 expect settings has theme default yes
 expect settings has theme studio no "Studio"
-expect settings has theme classic no
+expect settings has theme classic no "Full bleed"
 
 control settings.theme.studio
 expect layout is name studio
@@ -20,6 +20,13 @@ control settings.appearance.dark
 expect settings has settings.appearance.dark yes "Dark"
 control settings.appearance.system
 expect settings has settings.appearance.system yes "System"
+
+# full bleed: the tab row across the whole width, the sidebar and the
+# docked tools under it
+control settings.theme.classic
+sidebar on
+expect layout is insets 292 38 0 0
+sidebar off
 
 control settings.theme.default
 expect layout is name default
