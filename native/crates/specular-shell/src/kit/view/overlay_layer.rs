@@ -1,7 +1,8 @@
 //! The mod overlays (ADR 0059), over everything else: each open copy drawn
 //! as its kind says. A dialog sits in the middle over a scrim, a popup at
 //! its point over a clear layer that a press closes it through, a drawer
-//! along its edge, and a window where it was put.
+//! along its edge, a window where it was put, and a hover card at its point
+//! with nothing around it, saying when the pointer comes onto it and leaves.
 //!
 //! Escape from inside one, where a mod's field has the keys and the canvas
 //! does not, closes it here: the key comes up through the overlay. With
@@ -10,7 +11,7 @@
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, InteractiveElement as _, IntoElement as _, KeyDownEvent, MouseButton,
-    ParentElement as _, Styled as _, div, px,
+    ParentElement as _, StatefulInteractiveElement as _, Styled as _, div, px,
 };
 use specular_interact::{Action, Event, OverlayAction, OverlayKind, OverlaySpec};
 
@@ -67,7 +68,7 @@ fn placed(spec: &OverlaySpec, panel: gpui_kit::Div, window: (f32, f32)) -> AnyEl
             .child(panel)
             .into_any_element(),
         OverlayKind::Popup => layer.child(at(panel)).into_any_element(),
-        OverlayKind::Window => at(panel).into_any_element(),
+        OverlayKind::Window | OverlayKind::Hover => at(panel).into_any_element(),
         OverlayKind::Drawer => {
             let edge = spec.edge.as_deref().unwrap_or("right");
             let panel = panel.absolute();
@@ -95,10 +96,16 @@ fn overlay(spec: &OverlaySpec, content: AnyElement, window: (f32, f32)) -> AnyEl
                 cx.stop_propagation();
             }
         });
+    let hover = spec.kind == OverlayKind::Hover;
+    let panel = panel.when(hover, |panel| {
+        panel.on_hover(|on, _, _| {
+            canvas::dispatch(Event::Action(Action::Overlay(OverlayAction::Card(*on))));
+        })
+    });
     let panel = div().child(panel);
     let placed = placed(spec, panel, window);
     match spec.kind {
-        OverlayKind::Window => placed,
+        OverlayKind::Window | OverlayKind::Hover => placed,
         // A press on the layer around the panel, not on the panel, closes
         // a popup; a dialog's scrim and a drawer's layer only stop it.
         OverlayKind::Popup | OverlayKind::Dialog | OverlayKind::Drawer => {

@@ -45,9 +45,10 @@ pub struct ApiVersion {
 /// | 1.7 | projects (ADR 0062): the `projects` key, a project section for each project in `panels/sidebar`, the `project.*` commands, `canvas.new {project}`, and `project` in `canvas/info` |
 /// | 1.8 | sidebar sections: `section` and `starts_off` in `mod.json`, the `SidebarSections` host component, `kind` on the notes and pages sections, `title` in `panels/sidebar`, and `sidebar` and `lights` in `panels/strip` |
 /// | 1.9 | sidebar menus: `menu.open {target: canvas}`, `renaming` on a canvas row of `panels/sidebar`, and `Field {control}` for a canvas's `rename` |
+/// | 1.10 | hover cards: `overlay.hover`, `overlay.unhover` and the `hover` overlay kind |
 pub const API: ApiVersion = ApiVersion {
     generation: 1,
-    revision: 9,
+    revision: 10,
 };
 
 impl ApiVersion {

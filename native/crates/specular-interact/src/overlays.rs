@@ -4,7 +4,12 @@
 //! They are app state, not the window's, so a headless run and the API see
 //! what is open (the `overlays` key) and Escape closes the top dialog or
 //! popup through `update` like any other key. The window draws each one as
-//! its `kind` says.
+//! its `kind` says. A hover card opens and closes by where the pointer
+//! rests (`hover`).
+
+mod hover;
+
+pub(crate) use hover::{close as close_hover, on_tick};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -27,12 +32,18 @@ pub enum OverlayKind {
     Drawer,
     /// Stays until it is closed, where it was put.
     Window,
+    /// At a point, opened by resting the pointer on its anchor and closed
+    /// when the pointer leaves both; nothing around it takes a press.
+    Hover,
 }
 
 impl OverlayKind {
     /// Whether Escape closes it.
     pub const fn escapes(self) -> bool {
-        matches!(self, Self::Dialog | Self::Popup | Self::Drawer)
+        matches!(
+            self,
+            Self::Dialog | Self::Popup | Self::Drawer | Self::Hover
+        )
     }
 }
 
@@ -100,6 +111,7 @@ impl OverlaySpec {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Overlays {
     open: Vec<OverlaySpec>,
+    hover: hover::Hover,
 }
 
 impl Overlays {
@@ -123,6 +135,11 @@ pub enum OverlayAction {
     Open(Box<OverlaySpec>),
     /// Close the one named, or the top one.
     Close(Option<String>),
+    /// The pointer came onto the anchor of this hover card, or with `None`
+    /// left it.
+    Anchor(Option<Box<OverlaySpec>>),
+    /// The pointer came onto the open hover card, or left it.
+    Card(bool),
 }
 
 /// Opens the card of the project `id` (the `project` mod) as a popup. The
@@ -148,6 +165,8 @@ pub(crate) fn project_card(id: &ProjectId) -> Action {
 pub(crate) fn run(app: &mut App, action: OverlayAction) {
     let open = &mut app.session.overlays.open;
     match action {
+        OverlayAction::Anchor(spec) => hover::anchor(app, spec.map(|spec| *spec)),
+        OverlayAction::Card(on) => hover::card(app, on),
         OverlayAction::Open(spec) => {
             open.retain(|overlay| overlay.id != spec.id);
             open.push(*spec);

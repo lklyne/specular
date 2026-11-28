@@ -188,7 +188,7 @@ app's log. The commands:
 - **view**: `view.zoom-in`, `view.zoom-out`, `view.zoom-reset`, `view.zoom-to-fit`, `view.zoom` `{percent: number}`, `view.camera` `{x: number, y: number, zoom: number}`, `view.follow` `{agent?: agent id}`, `view.reveal` `{id: entity id}`, `view.theme` `{theme: light|dark|system}`, `view.toggle-sidebar`
 - **ui**: `ui.toggle` `{id: tabs|toolbar|dock|sidebar|chat|menu|share|toast|palette|welcome|<control id>}`, `ui.show` `{id: tabs|toolbar|dock|sidebar|chat|menu|share|toast|palette|welcome|<control id>}`, `ui.hide` `{id: tabs|toolbar|dock|sidebar|chat|menu|share|toast|palette|welcome|<control id>}`, `ui.reset`
 - **layout**: `layout.switch` `{name?: layout name}` (the next one without a name)
-- **overlay**: `overlay.open` `{mod: name, id?, props?, kind?: dialog|popup|drawer|window, width?, height?, at?: [x, y], edge?: left|right|top|bottom, frame?: none}`, `overlay.close` `{id?: overlay id}`
+- **overlay**: `overlay.open` `{mod: name, id?, props?, kind?: dialog|popup|drawer|window, width?, height?, at?: [x, y], edge?: left|right|top|bottom, frame?: none}`, `overlay.close` `{id?: overlay id}`; (1.10) `overlay.hover` `{mod: name, id?, props?, width?, height?, at?: [x, y], frame?: none}` and `overlay.unhover`: the pointer came onto a hover card's anchor and left it
 - **menu** (1.9): `menu.open` `{target: canvas, id: canvas id, at: [x, y]}` (window points): open a sidebar canvas's context menu, which `panels/menu` then holds
 - **chat**: `chat.toggle`, `chat.new-thread` `{id?: thread id, open?: bool}`, `chat.select` `{id: thread id}`, `chat.back`, `chat.close` `{id?: thread id}`, `chat.send` `{text: message, images?: [{type, data}], thread?: thread id}`, `chat.stop` `{thread?: thread id}`, `chat.model` `{name: model name}`
 - **notice**: `notice.dismiss` `{id: notice id}`
@@ -304,7 +304,16 @@ scrim (`edge: "top"` keeps it near the top), a `popup` at `at` that a press
 outside closes, a `drawer` along an `edge`, or a `window` that stays. The
 copy reads its id as `props().overlay` and closes itself with
 `closeOverlay(props().overlay)`. Escape closes the top dialog, popup or
-drawer. Each open is a new instance of the mod, its `init()` run again, so
+drawer. A hover card (1.10) opens when the pointer rests on its anchor:
+the anchor runs `overlay.hover` with the card's spec when the pointer comes
+onto it (from `on_mouse_move`, which has the anchor's `bounds` for `at`) and
+`overlay.unhover` when it leaves (`on_hover(false)`). The app opens the
+card, kind `hover`, after a moment, swaps it at once when the pointer moves
+to another anchor, and closes it once the pointer has been off both the
+anchor and the card a moment. Nothing around it takes a press; a press on
+the canvas, Escape, or another overlay or menu opening closes it or keeps
+it shut, and it stays while a menu or something over it is open. The
+sidebar's project heads open the `project` card this way. Each open is a new instance of the mod, its `init()` run again, so
 an overlay starts empty every time; keep what should outlast it with
 `shared(...)` or its store. The shipped `confirm` and `prompt` mods are dialogs any mod or agent
 can open (see their `main.js`).

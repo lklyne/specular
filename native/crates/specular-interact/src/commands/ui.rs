@@ -91,6 +91,25 @@ pub(super) const OVERLAY: &[CommandSpec] = &[
         },
     },
     CommandSpec {
+        name: "overlay.hover",
+        label: "",
+        args: "{mod: mod name, id?: overlay id, props?: {}, width?: points, height?: points, at?: [x, y], frame?: none}",
+        about: "The pointer is on the anchor of this hover card: it opens after a moment, or at once in place of one open, and closes when the pointer has left both.",
+        enabled: always,
+        build: |args| {
+            let spec = OverlaySpec::parse(args).map_err(RunError::Args)?;
+            act(Action::Overlay(OverlayAction::Anchor(Some(Box::new(spec)))))
+        },
+    },
+    CommandSpec {
+        name: "overlay.unhover",
+        label: "",
+        args: "",
+        about: "The pointer has left the anchor of the hover card.",
+        enabled: always,
+        build: |_| act(Action::Overlay(OverlayAction::Anchor(None))),
+    },
+    CommandSpec {
         name: "overlay.close",
         label: "",
         args: "{id?: overlay id}",

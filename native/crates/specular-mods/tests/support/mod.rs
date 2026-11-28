@@ -235,6 +235,26 @@ impl Loaded {
     }
 }
 
+impl Loaded {
+    /// Moves the pointer to each of `points` in turn until the host has
+    /// been asked to run a command `wanted` accepts. Returns every command
+    /// it was asked to run.
+    pub(crate) fn move_until_run(
+        &mut self,
+        points: impl IntoIterator<Item = Point<Pixels>>,
+        wanted: impl Fn(&str) -> bool,
+    ) -> Vec<String> {
+        for at in points {
+            self.vcx.simulate_mouse_move(at, None, Modifiers::default());
+            self.vcx.run_until_parked();
+            if self.runs().iter().any(|run| wanted(run)) {
+                break;
+            }
+        }
+        self.runs()
+    }
+}
+
 /// Points across a row `y` down, every `step` points from `from` to `to`.
 pub(crate) fn along(y: f32, (from, to): (u32, u32), step: usize) -> Vec<Point<Pixels>> {
     (from..to)

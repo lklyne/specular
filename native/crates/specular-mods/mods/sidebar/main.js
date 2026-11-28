@@ -8,8 +8,10 @@
 // does; a double click on a canvas asks for its new name in the `prompt`
 // dialog.
 // A right press on a canvas opens its menu at the pointer (`menu.open`),
-// whose Rename types the name in place; on a project's head it opens the
-// project's card (the `project` mod) beside the sidebar.
+// whose Rename types the name in place. Resting the pointer on a project's
+// head shows the project's card (the `project` mod) beside the sidebar as a
+// hover card; a right press there opens the same card at once, to stay until
+// a press outside.
 //
 // A layout hides a section or a row by listing its id in this mod's props:
 //   { "mod": "sidebar", "props": { "hidden": ["sidebar.open"] } }
@@ -37,14 +39,36 @@ const press = (id) => run("control.press", { id });
 const canvasMenu = (row) => (event) =>
   run("menu.open", { target: "canvas", id: row.canvas, at: [event.position.x, event.position.y] });
 
-// Opens a project's card beside its head, past the sidebar's right edge.
+// A project's card beside its head, past the sidebar's right edge.
 const CARD_GAP = 8;
-const projectCard = (section) => (event) => {
+const CARD_WIDTH = 300;
+function cardSpec(section, event) {
   const head = event.bounds;
   const at = head
     ? [head.x + head.width + CARD_GAP, head.y]
     : [event.position.x + CARD_GAP, event.position.y];
-  openOverlay("project", { kind: "popup", at, width: 300, props: { project: section.project } });
+  return { at, width: CARD_WIDTH, props: { project: section.project } };
+}
+const projectCard = (section) => (event) =>
+  openOverlay("project", { kind: "popup", ...cardSpec(section, event) });
+
+// The head under the pointer, and the one whose hover card has been asked
+// for: the first move over a head asks, with the head's bounds to place it.
+let hovering = null;
+let asked = null;
+const headHover = (section) => (hovered) => {
+  if (hovered) {
+    hovering = section.id;
+  } else if (hovering === section.id) {
+    hovering = null;
+    asked = null;
+    run("overlay.unhover", {});
+  }
+};
+const headMove = (section) => (event) => {
+  if (hovering !== section.id || asked === section.id) return;
+  asked = section.id;
+  run("overlay.hover", { mod: "project", ...cardSpec(section, event) });
 };
 
 function rename(row) {
@@ -136,8 +160,17 @@ function projectHead(section, k) {
     );
 }
 
+// A `Button` hears no hover or move, so the head sits in a box that does.
+function hoverable(section, k) {
+  return div()
+    .id(`${section.id}.hover`)
+    .on_hover(headHover(section))
+    .on_mouse_move(headMove(section))
+    .child(projectHead(section, k));
+}
+
 function section(section, hidden, n, k) {
-  const out = v_flex().flex_shrink_0().when(n > 0, (el) => el.pt(12)).child(projectHead(section, k));
+  const out = v_flex().flex_shrink_0().when(n > 0, (el) => el.pt(12)).child(hoverable(section, k));
   return out.children(section.rows.filter((row) => !hidden.has(row.id)).map((row) => canvasRow(row, k)));
 }
 

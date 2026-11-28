@@ -1,5 +1,6 @@
-// A project's details as a card, opened as a popup overlay beside its head
-// in the sidebar (a right press there):
+// A project's details as a card beside its head in the sidebar, a hover
+// card while the pointer rests there (`overlay.hover`) or a popup after a
+// right press:
 //   openOverlay("project", { kind: "popup", at: [x, y], width: 300,
 //     props: { project: "<project id>" } })
 // Drawn from the project's section of `panels/sidebar`: its name, its

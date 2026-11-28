@@ -198,6 +198,8 @@ export type StateKey =
  * - `layout.switch` `{name?: layout name}`: Show another layout, or the next one (1.2).
  * - `overlay.open` `{mod, id?, props?, kind?: dialog|popup|drawer|window, width?, height?, at?: [x, y], edge?: left|right|top|bottom, frame?: none}`: Open a mod above the window (1.2).
  * - `overlay.close` `{id?: overlay id}`: Close an overlay, the top one by default (1.2).
+ * - `overlay.hover` `{mod, id?, props?, width?, height?, at?: [x, y], frame?: none}`: The pointer came onto the anchor of this hover card; it opens after a moment, or at once in place of one open, and closes when the pointer has left both (1.10).
+ * - `overlay.unhover`: The pointer left the hover card's anchor (1.10).
  * - `menu.open` `{target: canvas, id, at: [x, y]}`: Open the context menu of a canvas of the sidebar with its corner at `at`, in window points, as a right press on its row does; `panels/menu` then holds it (1.9).
  * - `chat.toggle`: Show the right panel if it is hidden, hide it if shown (1.2).
  * - `chat.new-thread` `{id?: thread id, open?: bool}`: Start a thread on the canvas showing (1.2), named `id` and opened in the panel unless `open` is false (1.3). Pick the id (letters, digits, `_`, `-`) to know it at once.
@@ -329,6 +331,8 @@ export type CommandName =
   | "layout.switch"
   | "overlay.open"
   | "overlay.close"
+  | "overlay.hover"
+  | "overlay.unhover"
   | "menu.open"
   | "chat.toggle"
   | "chat.new-thread"
@@ -349,8 +353,8 @@ export function shared(key: string): any;
 export function setShared(key: string, value: any): boolean;
 /** Runs a command by name, as the palette, a key or the CLI would. Throws when the command is unknown, its arguments are wrong, or it cannot run now. The command itself runs just after the call returns. */
 export function run(name: CommandName, args?: object): { ok: true; name: string };
-/** How an overlay sits: a dialog is centred over a scrim, a popup sits at `at` and closes on a press outside, a drawer runs along `edge`, a window stays until closed. Escape closes the top dialog, popup or drawer. */
-export type OverlayKind = "dialog" | "popup" | "drawer" | "window";
+/** How an overlay sits: a dialog is centred over a scrim, a popup sits at `at` and closes on a press outside, a drawer runs along `edge`, a window stays until closed, and a hover card (1.10, opened by `overlay.hover`) sits at `at` while the pointer is on it or its anchor. Escape closes the top dialog, popup, drawer or hover card. */
+export type OverlayKind = "dialog" | "popup" | "drawer" | "window" | "hover";
 /** Opens a copy of the mod `name` over the window and answers its id (the `id` given, else the mod's name). The copy reads its id as `props().overlay`. Opening an id already open moves it to the top with the new spec. */
 export function openOverlay(name: string, spec?: {
   id?: string; props?: object; kind?: OverlayKind; width?: number; height?: number;

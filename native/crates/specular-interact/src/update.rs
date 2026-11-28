@@ -8,7 +8,7 @@ pub(crate) use self::document::{document_step, drop_dangling, open_document};
 use self::page_event::on_page_event;
 
 use glam::DVec2;
-use specular_core::{InputEvent, Modifiers, PageNav};
+use specular_core::{InputEvent, Modifiers, PageNav, PointerEventKind};
 
 use crate::focus::{leave_unless_selected, set_focus};
 use crate::panel::activate_control;
@@ -53,7 +53,12 @@ pub fn update(app: &mut App, event: Event) -> Vec<Effect> {
     let by_person = crate::presence::follow::by_person(&event);
     let layouts = pages::layouts(app);
     match event {
-        Event::Pointer(input) => pointer::on_pointer(app, &input, &mut effects),
+        Event::Pointer(input) => {
+            if matches!(input.kind, PointerEventKind::Down { .. }) {
+                crate::overlays::close_hover(app);
+            }
+            pointer::on_pointer(app, &input, &mut effects);
+        }
         Event::Wheel(input) => on_wheel(app, &input, &mut effects),
         Event::Pinch { delta } => camera::on_pinch(app, delta),
         Event::Key(input) => bindings::on_key(app, &input, &mut effects),
@@ -392,6 +397,7 @@ fn on_tick(app: &mut App, unix_ms: u64, effects: &mut Vec<Effect>) {
     crate::presence::on_tick(app, effects);
     crate::presence::follow::on_tick(app, elapsed);
     crate::flick::on_tick(app, effects);
+    crate::overlays::on_tick(app);
     // A camera transition has taken this tick's step, which an svg's raster
     // waits out like any other zoom.
     let zoom = app.session.camera.zoom;

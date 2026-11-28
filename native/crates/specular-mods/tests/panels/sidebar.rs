@@ -84,7 +84,8 @@ fn app_without_a_project() -> TestApp {
 /// head) is not drawn by the mod, so canvases in no folder have no new
 /// canvas button. A project's `details` id is not drawn either, as the
 /// native sidebar does not draw it: pressed by name it opens the project's
-/// card, which a right press on the head opens in the mod.
+/// card, which resting the pointer on the head or a right press opens in
+/// the mod.
 fn listed_ids(sidebar: &Value) -> Vec<String> {
     let text = |value: &Value| value.as_str().map(str::to_owned);
     let mut ids: Vec<String> = Vec::new();
@@ -257,6 +258,33 @@ fn a_right_press_opens_a_canvas_menu_or_a_project_card_through_the_host(cx: &mut
     ));
     let tree = Loaded::new(&app, "sidebar", json!({}), SIZE, cx).tree();
     assert!(tree.contains("sidebar.canvas.2.name"), "{tree}");
+}
+
+/// Resting the pointer on a project's head asks for its card as a hover
+/// card beside the head, and leaving the head says so.
+#[gpui::test]
+fn the_pointer_on_a_project_head_asks_for_its_hover_card(cx: &mut TestAppContext) {
+    let app = app_with_projects();
+    let sidebar = state(app.app())["panels/sidebar"].clone();
+    let project = sidebar["sections"][0]["project"]
+        .as_str()
+        .unwrap_or_default();
+    let mut loaded = Loaded::new(&app, "sidebar", json!({}), SIZE, cx);
+    let asks = |run: &str| {
+        run.starts_with("overlay.hover {")
+            && run.contains(r#""mod":"project""#)
+            && run.contains(&format!(r#""project":"{project}""#))
+            && run.contains(r#""at":["#)
+    };
+    let runs = loaded.move_until_run(grid((256, 600), 4), asks);
+    assert!(runs.iter().any(|run| asks(run)), "{runs:?}");
+    let runs = loaded.move_until_run(grid((256, 600), 4), |run| {
+        run.starts_with("overlay.unhover")
+    });
+    assert!(
+        runs.iter().any(|run| run.starts_with("overlay.unhover")),
+        "{runs:?}"
+    );
 }
 
 /// The project card shows every control the model lists for it, opened
