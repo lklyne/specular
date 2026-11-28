@@ -244,6 +244,8 @@ fn glyph(icon: Icon) -> Glyph {
         Icon::MessageSquare => sidebar::MESSAGE_SQUARE,
         Icon::Tablet => sidebar::TABLET,
         Icon::Laptop => sidebar::LAPTOP,
+        Icon::Command => sidebar::COMMAND,
+        Icon::CirclePlus => sidebar::CIRCLE_PLUS,
     }
 }
 

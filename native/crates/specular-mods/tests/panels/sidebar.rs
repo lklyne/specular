@@ -1,5 +1,6 @@
 //! The sidebar mod against `panels/sidebar`: the projects, their canvases
-//! and their cards, the sidebar's own toggle and its footer.
+//! and their cards, and the title row: the sidebar's own toggle, the
+//! palette and Open project.
 
 use gpui::TestAppContext;
 use serde_json::{Value, json};
@@ -76,7 +77,7 @@ fn app_without_a_project() -> TestApp {
 
 /// Every control id the sidebar's model lists for the mod: each project's
 /// head and its +, and its canvases; the Canvases head and its rows for
-/// canvases in no folder; the footer, and the sidebar's own toggle while it
+/// canvases in no folder; Open project, and the sidebar's own toggle while it
 /// holds the top. The Notes and Pages sections are their section mods',
 /// and a project's card controls are the `project` mod's ([`card_ids`]).
 ///
@@ -163,7 +164,7 @@ fn the_sidebar_shows_every_control_the_model_lists_but_those_hidden(cx: &mut Tes
                 "{name}: `{id}` in {listed:?}"
             );
         }
-        // The mod hides a row, a whole section by its head, or the footer.
+        // The mod hides a row, a whole section by its head, or Open project.
         for hidden in [
             &[][..],
             &["sidebar.canvas.1", "sidebar.open"],
@@ -211,6 +212,10 @@ fn a_click_on_a_row_or_a_button_presses_it_through_the_host(cx: &mut TestAppCont
         let runs = loaded.click_until(grid((256, 600), 4), &wanted);
         assert!(runs.contains(&wanted), "{id}: {runs:?}");
     }
+    let mut loaded = Loaded::new(&app, "sidebar", json!({}), SIZE, cx);
+    let palette = |run: &str| run.starts_with("app.command-palette");
+    let runs = loaded.click_until_run(grid((256, 600), 4), palette);
+    assert!(runs.iter().any(|run| palette(run)), "the palette: {runs:?}");
 }
 
 #[gpui::test]

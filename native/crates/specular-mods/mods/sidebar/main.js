@@ -3,10 +3,10 @@
 // the section mods (`"section": "sidebar"`), such as Notes and Pages, where
 // `SidebarSections` is placed. Each section folds at its head. Under the
 // pointer a project's head shows a + for a new canvas in it and, at the far
-// right, its fold chevron. A footer has a + that opens a folder or a repo
-// as a project. A click presses a row by its id, as the app's own sidebar
-// does; a double click on a canvas asks for its new name in the `prompt`
-// dialog.
+// right, its fold chevron. The title row ends in the command palette and a
+// circled + that opens a folder or a repo as a project. A click presses a
+// row by its id, as the app's own sidebar does; a double click on a canvas
+// asks for its new name in the `prompt` dialog.
 // A right press on a canvas opens its menu at the pointer (`menu.open`),
 // whose Rename types the name in place. Resting the pointer on a project's
 // head shows the project's card (the `project` mod) beside the sidebar as a
@@ -32,6 +32,7 @@ const FOLD = 12;
 const HOVERED = "project-head";
 const TITLE = 38;
 const TRAFFIC_LIGHTS = 86;
+const PALETTE = "sidebar.palette";
 
 const press = (id) => run("control.press", { id });
 
@@ -70,6 +71,25 @@ const headMove = (section) => (event) => {
   asked = section.id;
   run("overlay.hover", { mod: "project", ...cardSpec(section, event) });
 };
+
+// A glyph button in the title row. The bar to drag the window by is under
+// it: a second press must not reach it as a double click, which zooms the
+// window.
+function titleButton(id, icon, tip, k, onPress, color = k.textMuted) {
+  return Button.new(id)
+    .size(28)
+    .flex()
+    .items_center()
+    .justify_center()
+    .rounded(8)
+    .hover((el) => el.bg(k.interactive))
+    .when(tip != null, (el) => el.tooltip(tip))
+    .on_click((_event, cx) => {
+      if (cx) cx.stop_propagation();
+      onPress();
+    })
+    .child(Icon.new(`${id}.glyph`, { control: id, name: icon, size: ICON, color }));
+}
 
 function rename(row) {
   openOverlay("prompt", {
@@ -238,33 +258,15 @@ export default class Sidebar extends View {
           ),
       )
       .child(SidebarSections.new("sidebar.sections", {}));
-    // The foot: a + that opens a folder or a repo as a project.
-    const footer = h_flex()
-      .h(HEAD)
-      .flex_shrink_0()
-      .px(HEAD_PAD)
-      .items_center()
-      .border_t_1()
-      .border_color(k.sidebarRule)
-      .child(
-        Button.new(model.open)
-          .h(ADD)
-          .px(6)
-          .flex()
-          .items_center()
-          .gap(6)
-          .rounded(8)
-          .text_color(k.textMuted)
-          .hover((el) => el.bg(k.interactive))
-          .on_click(() => press(model.open))
-          .child(Icon.new(`${model.open}.glyph`, { name: "plus", size: 14, color: k.textMuted }))
-          .child("New project"),
-      );
+    const buttons = h_flex().gap(2).items_center();
+    if (!hidden.has(PALETTE)) buttons.child(titleButton(PALETTE, "command", "Command palette", k, () => run("app.command-palette", {})));
+    if (!hidden.has(model.open)) buttons.child(titleButton(model.open, "circle-plus", "Open project", k, () => press(model.open)));
     // While the sidebar reaches the window's top it is the title bar there:
-    // the traffic lights, then its own toggle, over bare bar to drag by.
+    // the traffic lights, then its own toggle, over bare bar to drag by, and
+    // the palette and Open project at the right. Else those two head it.
     const title =
       model.title == null
-        ? null
+        ? h_flex().flex_shrink_0().h(TITLE).px(HEAD_PAD).justify_end().child(buttons)
         : div()
             .relative()
             .flex_shrink_0()
@@ -277,29 +279,9 @@ export default class Sidebar extends View {
                 .left(TRAFFIC_LIGHTS)
                 .h(TITLE)
                 .items_center()
-                .child(
-                  Button.new(model.title.id)
-                    .size(28)
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded(8)
-                    .hover((el) => el.bg(k.interactive))
-                    .on_click((_event, cx) => {
-                      // The bar to drag the window by is under it: a second
-                      // press must not reach it as a double click, which
-                      // zooms the window.
-                      if (cx) cx.stop_propagation();
-                      press(model.title.id);
-                    })
-                    .child(Icon.new(`${model.title.id}.glyph`, {
-                      control: model.title.id,
-                      name: model.title.icon,
-                      size: 14,
-                      color: k.toolbarText,
-                    })),
-                ),
-            );
+                .child(titleButton(model.title.id, model.title.icon, null, k, () => press(model.title.id), k.toolbarText)),
+            )
+            .child(h_flex().absolute().top(0).right(HEAD_PAD).h(TITLE).items_center().child(buttons));
     return v_flex()
       .id("sidebar")
       .size_full()
@@ -307,8 +289,7 @@ export default class Sidebar extends View {
       .border_r_1()
       .border_color(k.popupBorder)
       .text_color(k.text)
-      .when(title != null, (el) => el.child(title))
-      .child(list)
-      .when(!hidden.has(model.open), (el) => el.child(footer));
+      .child(title)
+      .child(list);
   }
 }

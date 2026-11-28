@@ -673,7 +673,7 @@ Elements a mod places but cannot draw itself, imported from `specular`:
 | `toast` | the notices, in the canvas's lower right corner | `notices` | yes |
 | `menu` | the canvas's context menu | `panels/menu` | yes |
 | `welcome` | the first-run view | `panels/welcome` | no: `"welcome": { "mod": "welcome" }` |
-| `sidebar` | the projects and their canvases, a New project footer, and the section mods | `panels/sidebar` | yes, and `studio` |
+| `sidebar` | the projects and their canvases, a title row with the palette and Open project, and the section mods | `panels/sidebar` | yes, and `studio` |
 | `notes`, `pages` | the canvas's Notes and Pages, as sidebar sections | `panels/sidebar` | off until turned on (`starts_off`) |
 | `dock` | the selection's or the tool's controls, and the lens | `panels/dock`, `panels/tool_options`, `panels/toolbar` | yes, and `studio` |
 | `palette` | the command palette, in an overlay | `panels/palette` | yes, and `studio` |

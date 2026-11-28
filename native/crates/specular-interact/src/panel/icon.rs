@@ -154,6 +154,10 @@ pub enum Icon {
     Tablet,
     /// A desktop-sized page. Lucide `Laptop`.
     Laptop,
+    /// The command palette. Lucide `Command`.
+    Command,
+    /// Open a project. Lucide `CirclePlus`.
+    CirclePlus,
 }
 
 impl Icon {
