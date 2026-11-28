@@ -5,12 +5,16 @@
 //! toolbar's and the sidebar's. The shortcuts are the rows of
 //! [`BINDINGS`], so the table cannot name a key the keyboard does not have.
 
+pub(crate) mod themes;
+
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 
 use crate::first_run::SpaceAction;
 use crate::menu::{MenuEntry, menus};
 use crate::{Action, App, BINDINGS, Context, Effect, Format, SidebarAction, ToolDefaultPatch};
+
+pub use self::themes::{ThemeTile, ThemesPane, TileBlock, TilePreview};
 
 /// Where the setting puts the tools' ribbon. Where it is drawn now is
 /// [`App::tools_place`].
@@ -210,6 +214,8 @@ pub struct ShortcutRow {
 pub struct SettingsModel {
     /// The space folder and the launch defaults.
     pub general: GeneralPane,
+    /// The themes and the appearance.
+    pub themes: ThemesPane,
     /// Every installed mod and its switch.
     pub mods: Vec<crate::mods::ModRow>,
     /// Every key binding, in the table's order.
@@ -254,6 +260,7 @@ pub fn settings(app: &App) -> SettingsModel {
             },
             cursors,
         },
+        themes: themes::themes_pane(app),
         mods: crate::mods::mods_pane(app),
         shortcuts: shortcuts(app),
         about: app.about.clone(),

@@ -217,7 +217,8 @@ pub(crate) use scroll_follow::{
 };
 pub use settings::{
     AboutRow, AppSettings, GeneralPane, HiddenCursors, SettingAction, SettingChoice, SettingOption,
-    SettingToggle, SettingsModel, ShortcutRow, SpaceRow, ToolsSetting, settings,
+    SettingToggle, SettingsModel, ShortcutRow, SpaceRow, ThemeTile, ThemesPane, TileBlock,
+    TilePreview, ToolsSetting, settings,
 };
 pub use share_button::{LinkScope, ShareAction, ShareLinks};
 pub use shared::ShareEvent;

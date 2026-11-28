@@ -1,0 +1,27 @@
+# Themes (ADR 0063): the settings list every theme as a tile with the one in
+# force checked, a tile switches to its theme, and the light, dark or system
+# choice sits beside them. None of it is written to the canvas. The
+# settings' controls are pressed from their models, as in
+# menus-and-settings.txt, with no dialog drawn.
+given sticky s 100 100 200 200 note
+
+expect layout is name default
+expect settings has theme default yes
+expect settings has theme studio no "Studio"
+expect settings has theme classic no
+
+control settings.theme.studio
+expect layout is name studio
+expect settings has theme studio yes "Studio"
+expect settings has theme default no
+expect effects has save-active-layout
+
+control settings.appearance.dark
+expect settings has settings.appearance.dark yes "Dark"
+control settings.appearance.system
+expect settings has settings.appearance.system yes "System"
+
+control settings.theme.default
+expect layout is name default
+expect saved same-as start
+undo-to-start

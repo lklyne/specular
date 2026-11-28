@@ -1,9 +1,11 @@
 //! The settings dialog (`git show bc5253fa:src/renderer/settings`), from
-//! [`SettingsModel`]: General, Mods, Shortcuts and About. Repos are
+//! [`SettingsModel`]: General, Appearance, Mods, Shortcuts and About. Repos are
 //! projects in the sidebar (ADR 0062), so they have no page here.
 //!
 //! The dialog's content is rebuilt on every frame it is drawn, so each
 //! pane is the model as it is then, and a control sends its row's action.
+
+mod themes;
 
 use gpui_kit::component::button::Button;
 use gpui_kit::component::setting::{
@@ -19,7 +21,7 @@ use gpui_kit::{
 use specular_interact::mods::ModRow;
 use specular_interact::{
     AboutRow, Action, Event, GeneralPane, SettingChoice, SettingToggle, SettingsModel, ShortcutRow,
-    settings,
+    ThemesPane, settings,
 };
 
 use crate::assets::ShellIcon;
@@ -199,6 +201,24 @@ fn general(pane: &GeneralPane) -> SettingPage {
         )
 }
 
+fn appearance(pane: &ThemesPane) -> SettingPage {
+    let tiles = pane.tiles.clone();
+    SettingPage::new("Appearance")
+        .icon(IconName::Palette)
+        .group(
+            SettingGroup::new()
+                .title("Theme")
+                .description(
+                    "A theme is the window's arrangement, its colours and its own panels. \
+                     Mods you turn on work in every theme.",
+                )
+                .item(SettingItem::render(move |_, window, cx| {
+                    themes::tiles(&tiles, window, cx)
+                })),
+        )
+        .group(SettingGroup::new().item(choice(&pane.appearance)))
+}
+
 fn shortcut(row: &ShortcutRow) -> impl IntoElement + use<> {
     h_flex()
         .gap(crate::theme::space(3.0))
@@ -275,6 +295,7 @@ pub(crate) fn open(window: &mut Window, cx: &mut App) {
         let page_header = StyleRefinement::default().border_b_0();
         let pages = [
             general(&model.general),
+            appearance(&model.themes),
             mods(&model.mods),
             shortcuts(&model.shortcuts),
             about(&model.about),

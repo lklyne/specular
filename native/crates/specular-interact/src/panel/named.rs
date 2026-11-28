@@ -289,6 +289,19 @@ fn named(app: &App) -> Vec<Named> {
             &plain,
         ));
     }
+    let themes = crate::settings::themes::themes_pane(app);
+    for tile in &themes.tiles {
+        out.push(run(&tile.control, &tile.action, true, true, &plain));
+    }
+    for option in &themes.appearance.options {
+        out.push(run(
+            &ControlId::new(option.name),
+            &option.action,
+            true,
+            true,
+            &plain,
+        ));
+    }
     let (launch, cursors) = crate::settings::setting_toggles(app);
     for toggle in launch.iter().chain(&cursors) {
         out.push(run(

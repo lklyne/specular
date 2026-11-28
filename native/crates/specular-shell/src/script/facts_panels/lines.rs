@@ -50,6 +50,7 @@ pub(super) fn lines(app: &App, topic: Topic) -> Vec<String> {
 /// toggle; `tools docked|left|top|bottom`, where the tools are now; and
 /// `insets LEFT TOP RIGHT BOTTOM`.
 fn layout(app: &App, out: &mut Vec<String>) {
+    out.push(format!("name {}", app.layout_name()));
     let regions = app.regions();
     for region in Region::ALL {
         let state = if regions.shows(region) {
@@ -272,6 +273,22 @@ fn settings_lines(app: &App, out: &mut Vec<String>) {
             toggle.name,
             yes(toggle.on),
             toggle.label
+        ));
+    }
+    for tile in &model.themes.tiles {
+        out.push(format!(
+            "theme {} {} \"{}\"",
+            tile.name,
+            yes(tile.active),
+            tile.title
+        ));
+    }
+    for option in &model.themes.appearance.options {
+        out.push(format!(
+            "{} {} \"{}\"",
+            option.name,
+            yes(option.on),
+            option.label
         ));
     }
     for option in &model.general.tools.options {
