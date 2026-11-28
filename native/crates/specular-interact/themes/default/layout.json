@@ -2,26 +2,38 @@
   "title": "Specular",
   "id": "root",
   "type": "row",
+  "material": "sidebar",
   "share": { "mod": "share" },
   "toast": { "mod": "toast", "props": { "hidden": [] } },
   "menu": { "mod": "menu" },
   "palette": { "mod": "palette" },
   "dock": { "mod": "dock" },
   "children": [
-    { "id": "sidebar", "type": "block", "size": { "px": 256 }, "material": "sidebar", "content": { "mod": "sidebar" } },
+    { "id": "sidebar", "type": "block", "size": { "px": 256 },
+      "content": { "mod": "sidebar", "props": { "material": "sidebar" } } },
     {
       "id": "main",
       "type": "column",
+      "padding": 4,
       "children": [
-        { "id": "tabs", "type": "block", "size": { "px": 38 }, "background": "toolbar",
-          "content": { "mod": "tabs", "props": { "hidden": [] } } },
         {
-          "id": "body",
-          "type": "row",
+          "id": "card",
+          "type": "column",
+          "radius": "concentric",
           "children": [
-            { "id": "toolbar", "type": "block", "size": { "px": 36 }, "content": { "mod": "toolbar", "props": { "hidden": [] } } },
-            { "id": "canvas", "type": "block", "content": "canvas" },
-            { "id": "chat", "type": "block", "size": { "px": 400 }, "content": { "mod": "chat" } }
+            { "id": "tabs", "type": "block", "size": { "px": 38 }, "background": "toolbar",
+              "content": { "mod": "tabs", "props": { "hidden": [] } } },
+            {
+              "id": "body",
+              "type": "row",
+              "children": [
+                { "id": "toolbar", "type": "block", "size": { "px": 36 }, "background": "toolbar",
+                  "content": { "mod": "toolbar", "props": { "hidden": [] } } },
+                { "id": "canvas", "type": "block", "content": "canvas" },
+                { "id": "chat", "type": "block", "size": { "px": 400 }, "background": "sidebar",
+                  "content": { "mod": "chat" } }
+              ]
+            }
           ]
         }
       ]

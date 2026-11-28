@@ -56,8 +56,8 @@ fn a_mod_that_fails_says_why_until_its_files_are_fixed(cx: &mut TestAppContext) 
     );
     assert_eq!(
         set.hosting().revisions.borrow().get("mods/toolbar/props"),
-        Some(&json!({ "hidden": [] })),
-        "the layout's props are published"
+        Some(&json!({ "hidden": [], "background": "toolbar" })),
+        "the layout's props are published, with the block's background"
     );
     assert_eq!(
         set.hosting().revisions.borrow().get("mods/sidebar/props"),

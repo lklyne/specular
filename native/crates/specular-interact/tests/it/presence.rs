@@ -261,10 +261,12 @@ fn following_keeps_the_cursor_in_view_until_the_person_moves_the_camera() {
     }
     let camera = app.session().camera;
     let tip = camera.world_to_screen(glam::Vec2::new(3024.0, 2024.0));
-    assert!(
-        (tip - glam::Vec2::new(500.0, 400.0)).length() < 1.0,
-        "centred, at {tip}"
+    let insets = app.app().insets();
+    let centre = glam::Vec2::new(
+        f32::midpoint(insets.left, 1000.0),
+        f32::midpoint(insets.top, 800.0),
     );
+    assert!((tip - centre).length() < 1.0, "centred, at {tip}");
     assert_eq!(
         app.app().following().map(|badge| badge.id),
         Some("claude-1".to_owned())

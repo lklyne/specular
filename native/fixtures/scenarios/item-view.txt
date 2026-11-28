@@ -116,5 +116,5 @@ click 300 200
 expect focus page p1
 key cmd+1
 expect focus page p1
-expect camera -13.5,92.9,0.7747
+expect camera -9.3,96.1,0.7726
 undo-to-start

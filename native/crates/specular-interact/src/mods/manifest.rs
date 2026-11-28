@@ -48,9 +48,10 @@ pub struct ApiVersion {
 /// | 1.10 | hover cards: `overlay.hover`, `overlay.unhover` and the `hover` overlay kind |
 /// | 1.11 | tooltips: the `Tip` host component, and `hoverColor` and `group` on `Icon` |
 /// | 1.12 | the `sidebar` material, and a block's `material` in its mod's props |
+/// | 1.13 | rounded boxes: a row, column or stack's `radius` rounds what it holds and cuts the canvas, `"radius": "concentric"`, a material on the root behind the canvas, and a block's `background` in its mod's props |
 pub const API: ApiVersion = ApiVersion {
     generation: 1,
-    revision: 12,
+    revision: 13,
 };
 
 impl ApiVersion {

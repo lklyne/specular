@@ -345,7 +345,7 @@ export type CommandName =
 
 /** The value of a state key, or null. Reading a key subscribes the mod to it: the mod renders again when it changes, and only then. */
 export function state(key: StateKey): any;
-/** What the layout hands this mod (`props` on its region's node), or null. `props().hidden` lists the ids of controls to leave out. */
+/** What the layout hands this mod (`props` on its region's node), or null. `props().hidden` lists the ids of controls to leave out. In a block with a `material`, `props().material` names it (1.12), and in a block with a `background`, `props().background` is that paint (1.13): the block paints under the mod, rounded where the layout rounds it, so leave your own fill off. */
 export function props(): any;
 /** A value shared between mods, or null. */
 export function shared(key: string): any;

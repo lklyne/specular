@@ -35,7 +35,7 @@ expect entity a at 135 99
 key cmd+z
 # zoomed out, 20 pixels are 40 units
 camera 0,0,0.5
-drag 75 75 95 75
+drag 75 85 95 85
 expect entity a at 140 100
 key cmd+z
 camera 0,0,1
@@ -236,5 +236,5 @@ expect saved same-as start
 camera 0,-1900,1
 select wide
 key cmd+d
-expect camera -2032,-1900,1
+expect camera -2028,-1900,1
 undo-to-start

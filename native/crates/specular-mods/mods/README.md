@@ -206,7 +206,7 @@ look on it. A node is a `row`, a `column`, a `stack` (shows one child, its
 `{ "weight": 2 }`, the rest shared by weight), `min`, `max`, `hidden`,
 `background` (a paint: a colour, a colour name such as `"toolbar"`, a
 gradient `{ "from": ..., "to": ..., "angle": 90 }`, or a pattern, below), `border` `{width, color}`,
-`radius`, `padding`, `gap` and `material`. The ids `tabs`, `toolbar`, `sidebar` and
+`radius` (points, or `"concentric"`), `padding`, `gap` and `material`. The ids `tabs`, `toolbar`, `sidebar` and
 `chat` follow the app: the sidebar block shows while the sidebar is open,
 the chat block takes the panel's width, and `ui.toggle {id}` hides any
 block by its id. Blocks above or left of the canvas lie over its edge and
@@ -221,7 +221,10 @@ it is clear: the app's own panels leave their fill off on a material, a
 `background` such as `"#ffffff14"` tints it, and an opaque one hides it.
 A mod on a material leaves its own `bg()` off, or translucent: a mod in a
 block with a `material` finds it in its props (1.12, `props().material`,
-`"glass"`, `"blur"` or `"sidebar"`) unless the layout's props name one. The
+`"glass"`, `"blur"` or `"sidebar"`) unless the layout's props name one.
+A mod in a block with a `background` finds that as `props().background`
+(1.13) and leaves its own fill off too, since the block paints it, rounded
+where the layout rounds it (below). The
 layout root's `background` paints round the canvas, under the blocks, so
 leave it off where a material should show the canvas. Inside a mod, the
 `Material` host component is the same surface in any box.
@@ -229,8 +232,42 @@ leave it off where a material should show the canvas. Inside a mod, the
 `"material": "sidebar"` (1.12) is the system's sidebar vibrancy, as a
 Finder sidebar has it: a frosted blur of what lies behind the window, the
 desktop and other windows, light or dark with the window. The canvas under
-the block does not show through it. The shipped `default` layout puts it
-under the sidebar.
+the block does not show through it.
+
+**A material on the root** (1.13) lies under the whole window, behind the
+canvas too, so it shows wherever no block paints and the canvas is not:
+round a rounded box, say. `"sidebar"` is the one meant for it, the desktop
+frosted behind the window; a block's material lies over the canvas
+instead.
+
+**Rounded boxes** (1.13). A row, column or stack with a `radius` rounds
+what it holds: each block whose corner is one of its corners paints its
+`background` rounded there, and the canvas, when it lies inside, is cut to
+the same curve (from the box's top-left corner to the canvas block's
+bottom-right one, so blocks above and left of the canvas still lie over
+it). The window clips to rectangles only, so a mod's own fill is not
+rounded: give the block the `background` and the mod leaves its fill off.
+`"radius": "concentric"` is the radius macOS gives the window's corners
+less the box's distance from the window's nearest edge, so a box inset on
+the window keeps an even margin of glass round its corners, full screen
+too. The shipped `default` layout is this look: the root's sidebar
+material under everything, the sidebar on it with no fill (its props name
+the material), and the rest in a `card` column 4 points in from the window
+(`"padding": 4` on `main`), with `"radius": "concentric"`:
+
+```json
+{ "id": "root", "type": "row", "material": "sidebar", "children": [
+  { "id": "sidebar", "type": "block", "size": { "px": 256 },
+    "content": { "mod": "sidebar", "props": { "material": "sidebar" } } },
+  { "id": "main", "type": "column", "padding": 4, "children": [
+    { "id": "card", "type": "column", "radius": "concentric", "children": [
+      { "id": "tabs", "type": "block", "size": { "px": 38 }, "background": "toolbar",
+        "content": { "mod": "tabs" } },
+      { "id": "body", "type": "row", "children": [ ".." ] } ] } ] } ] }
+```
+
+Leave out the root's material, `main`'s padding and the card's radius
+for a look that runs to the window's edges.
 
 ```json
 { "title": "Mine", "id": "root", "type": "column",

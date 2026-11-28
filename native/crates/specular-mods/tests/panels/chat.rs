@@ -154,7 +154,10 @@ fn a_click_on_a_control_runs_its_command_through_the_host(cx: &mut TestAppContex
 fn the_panel_renders_on_change_only_and_inside_a_frame(cx: &mut TestAppContext) {
     let mut app = app_with_a_thread_at_work();
     let mut loaded = timed_load(&app, "chat", json!({}), SIZE, cx);
-    assert_eq!(loaded.reads("chat"), ["look", "panels/chat"]);
+    assert_eq!(
+        loaded.reads("chat"),
+        ["look", "mods/chat/props", "panels/chat"]
+    );
     assert_eq!(loaded.idle_renders(), 0, "no script render while idle");
     loaded.assert_camera_moves_nothing(&mut app);
     crate::support::assert_renders_inside_a_frame(&mut loaded, &mut app, "chat", 300, |app, i| {

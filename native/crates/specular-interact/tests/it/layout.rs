@@ -258,6 +258,75 @@ fn the_canvas_is_where_the_tree_puts_it() {
 }
 
 #[test]
+fn a_rounded_node_rounds_the_corners_it_shares_and_cuts_the_canvas() {
+    // The shipped layout's card: 4 points in on the window, its radius
+    // concentric with the window's 16.
+    let layout = Layout::shipped();
+    let window = Frame::sized(1200.0, 800.0);
+    let closed = Shown {
+        sidebar: false,
+        tools_docked: false,
+        chat: None,
+        ..shown()
+    };
+    let corners = |tl, tr, br, bl| specular_interact::Corners {
+        top_left: tl,
+        top_right: tr,
+        bottom_right: br,
+        bottom_left: bl,
+    };
+    let (round, square) = (12.0, 0.0);
+    for (shown, cut, rounded) in [
+        (
+            shown(),
+            Frame {
+                x: 260.0,
+                y: 4.0,
+                width: 636.0,
+                height: 792.0,
+            },
+            vec![
+                ("card", corners(round, round, round, round)),
+                ("tabs", corners(round, round, square, square)),
+                ("toolbar", corners(square, square, square, round)),
+                ("chat", corners(square, square, round, square)),
+                ("sidebar", corners(square, square, square, square)),
+            ],
+        ),
+        (
+            closed,
+            Frame {
+                x: 4.0,
+                y: 4.0,
+                width: 1192.0,
+                height: 792.0,
+            },
+            vec![("tabs", corners(round, round, square, square))],
+        ),
+    ] {
+        let placed = place(&layout, &Toggles::default(), shown, window);
+        let all = specular_interact::corners(&placed, window, 16.0);
+        for (id, want) in rounded {
+            let at = (placed.iter()).position(|placed| placed.node.is(id));
+            assert_eq!(at.map(|at| all[at]), Some(want), "{id} {shown:?}");
+        }
+        let (frame, cut_corners) = specular_interact::canvas_clip(&placed, window, 16.0)
+            .expect("the card cuts the canvas");
+        assert_eq!(frame, cut, "{shown:?}");
+        let right = if shown.chat.is_some() { square } else { round };
+        assert_eq!(
+            cut_corners,
+            corners(round, right, right, round),
+            "{shown:?}"
+        );
+    }
+    // A layout with no rounded node leaves the canvas the whole window.
+    let classic = Layout::classic();
+    let placed = place(&classic, &Toggles::default(), shown(), window);
+    assert_eq!(specular_interact::canvas_clip(&placed, window, 16.0), None);
+}
+
+#[test]
 fn a_bad_save_keeps_the_last_good_layout_and_says_why() {
     let mut file = LayoutFile::default();
     assert_eq!(file.read(r#"{ "dock": { "hidden": true } }"#), None);
