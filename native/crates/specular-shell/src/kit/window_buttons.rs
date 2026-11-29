@@ -9,15 +9,12 @@ use std::cell::Cell;
 use gpui_kit::{Window, point, px};
 use objc2::runtime::{AnyObject, Bool};
 use objc2::{msg_send, sel};
-use objc2_foundation::NSRect;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+
+mod follow;
 
 /// The corner radius when the window will not say: macOS's before 26.
 const CORNER_RADIUS: f32 = 10.0;
-
-/// How far, in points, the close button may sit from where it was put and
-/// still count as there.
-const SLACK: f64 = 0.5;
 
 /// What was applied last.
 #[derive(Clone, Copy, PartialEq)]
@@ -62,53 +59,27 @@ fn set_hidden(ns_window: *mut AnyObject, hidden: bool) {
     }
 }
 
-/// Whether the close button's corner is at `(x, y)` in its title bar,
-/// as GPUI leaves it, or the window has no close button to check.
-fn placed_at(ns_window: *mut AnyObject, (x, y): (f32, f32)) -> bool {
-    // SAFETY: `standardWindowButton:` with `NSWindowCloseButton` on a live
-    // window answers its button or nil, on the main thread.
-    let close: *mut AnyObject = unsafe { msg_send![ns_window, standardWindowButton: 0_usize] };
-    if close.is_null() {
-        return true;
-    }
-    // SAFETY: `frame` on a live button, which returns an `NSRect`.
-    let frame: NSRect = unsafe { msg_send![close, frame] };
-    (frame.origin.x - f64::from(x)).abs() <= SLACK && (frame.origin.y - f64::from(y)).abs() <= SLACK
-}
-
 /// Puts the first button's corner at `lights`, in points from the
-/// window's top-left, or hides the buttons for `None`.
-///
-/// GPUI places them again on its own window events (a resize, a title it
-/// sets, leaving full screen), but `AppKit` lays the title bar out again
-/// on others, such as a view added to the content view (`reshaped`: the
-/// root's material put behind the canvas, the canvas's clip moved), and
-/// puts the buttons back at the system's place. So a render checks where
-/// they are and places them again when they moved, and after a reshape
-/// asks for one more render to catch a layout `AppKit` defers.
-pub(crate) fn apply(lights: Option<(f32, f32)>, reshaped: bool, window: &mut Window) {
+/// window's top-left, or hides the buttons for `None`. GPUI keeps the place
+/// and uses it again on its own window events (a resize, leaving full
+/// screen); `follow` puts them back whenever `AppKit` moves them.
+pub(crate) fn apply(lights: Option<(f32, f32)>, window: &mut Window) {
     let Some(ns_window) = ns_window(window) else {
         return;
     };
+    follow::keep(ns_window, lights);
     let wanted = lights.map_or(Applied::Hidden, Applied::At);
-    let same = APPLIED.get() == wanted;
-    match lights {
-        None if same => {}
-        None => set_hidden(ns_window, true),
-        Some(corner) => {
-            // In full screen macOS has the buttons, and GPUI places them
-            // again on the way out.
-            let there = window.is_fullscreen() || placed_at(ns_window, corner);
-            if !(same && there) {
-                set_hidden(ns_window, false);
-                window.set_traffic_light_position(point(px(corner.0), px(corner.1)));
-            }
-            if reshaped {
-                window.on_next_frame(|window, _| window.refresh());
-            }
-        }
+    if APPLIED.get() == wanted {
+        return;
     }
     APPLIED.set(wanted);
+    match lights {
+        None => set_hidden(ns_window, true),
+        Some(corner) => {
+            set_hidden(ns_window, false);
+            window.set_traffic_light_position(point(px(corner.0), px(corner.1)));
+        }
+    }
 }
 
 /// Closes the window as its close button does.

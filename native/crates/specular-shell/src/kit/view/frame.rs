@@ -52,24 +52,21 @@ fn boxes(models: &Models, size: (f32, f32), radius: f32) -> Boxes {
 }
 
 /// [`boxes`], with the canvas view cut to the box the layout rounds round
-/// it and the root's material put behind it, and whether either changed
-/// the window's views.
-pub(super) fn laid_out(models: &Models, size: (f32, f32), radius: f32) -> (Boxes, bool) {
+/// it and the root's material put behind it.
+pub(super) fn laid_out(models: &Models, size: (f32, f32), radius: f32) -> Boxes {
     let boxes = boxes(models, size, radius);
-    let reshaped = shape_canvas(models, &boxes);
-    (boxes, reshaped)
+    shape_canvas(models, &boxes);
+    boxes
 }
 
-fn shape_canvas(models: &Models, boxes: &Boxes) -> bool {
+fn shape_canvas(models: &Models, boxes: &Boxes) {
     let material = models.layout.root.material;
     crate::canvas::with(|canvas| {
-        canvas.runtime.window().is_some_and(|surface| {
-            let cut = crate::canvas_clip::cut(surface.native(), boxes.cut);
-            let backdrop = crate::canvas_clip::backdrop(surface.native(), material);
-            cut || backdrop
-        })
-    })
-    .unwrap_or(false)
+        if let Some(surface) = canvas.runtime.window() {
+            crate::canvas_clip::cut(surface.native(), boxes.cut);
+            crate::canvas_clip::backdrop(surface.native(), material);
+        }
+    });
 }
 
 /// The canvas block's box among `boxes`.

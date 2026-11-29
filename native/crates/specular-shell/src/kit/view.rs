@@ -329,8 +329,8 @@ impl Render for ShellView {
         let size = (f32::from(size.width), f32::from(size.height));
         let corner = crate::window_buttons::corner_radius(window);
         let boxes = (models.as_ref()).map(|models| {
-            let (boxes, reshaped) = frame::laid_out(models, size, corner);
-            crate::window_buttons::apply(boxes.lights, reshaped, window);
+            let boxes = frame::laid_out(models, size, corner);
+            crate::window_buttons::apply(boxes.lights, window);
             boxes
         });
         let canvas = boxes.as_ref().map(frame::canvas_frame);
