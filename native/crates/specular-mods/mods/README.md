@@ -102,7 +102,7 @@ export default class Hello extends View {
 }
 ```
 
-Put it in a block of your own layout, `../layouts/mine.json` (copy
+Put it in a block of your own layout, `../layouts/custom.json` (copy
 `../themes/default/layout.json` to start it, and change the toolbar
 block's content):
 
@@ -111,7 +111,7 @@ block's content):
   "content": { "mod": "hello", "props": {} } }
 ```
 
-`layout.switch {name: "mine"}` (or the palette's "Layout: …") shows it.
+`layout.switch {name: "custom"}` (or the palette's "Layout: …") shows it.
 
 Then check it with no window: `specular mod check ~/path/to/mods/hello`.
 
@@ -739,10 +739,10 @@ Elements a mod places but cannot draw itself, imported from `specular`:
   `<name>.error` when the mod fails.
 - `specular mod clone <name> [new-name] [--use]` copies a mod to a folder
   you own (`my-<name>` by default) and prints where it is. `--use` names
-  the copy wherever your own layout, `layouts/mine.json` (started from the
+  the copy wherever your own layout, `layouts/custom.json` (started from the
   shipped one), named the original: a block's `content` or an overlay. A
   mod the layout does not name goes in the block its `mod.json` `place`
-  names. It then asks a running app to show `mine`, which the app never
+  names. It then asks a running app to show `custom`, which the app never
   writes over.
 - `specular mod stats` prints, per loaded mod, its script renders, the mean
   and slowest render and the keys it read. A mod that renders while nothing

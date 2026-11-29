@@ -79,7 +79,7 @@ fn a_clone_is_marked_and_with_use_the_layout_names_it() {
         !copy.join("gpui-kit.d.ts").exists(),
         "what a load writes is left out"
     );
-    let layout = read(&home.join("layouts/mine.json"));
+    let layout = read(&home.join("layouts/custom.json"));
     let tabs = &layout["children"][0]["content"];
     assert_eq!(tabs["mod"], "my-tabs", "the person's own layout");
     assert_eq!(tabs["props"], json!({ "hidden": [] }), "the rest is kept");
@@ -100,7 +100,7 @@ fn a_clone_is_marked_and_with_use_the_layout_names_it() {
     ] {
         let out = clone(&home, &[from, "--use"]);
         assert!(out.status.success(), "{out:?}");
-        let layout = read(&home.join("layouts/mine.json"));
+        let layout = read(&home.join("layouts/custom.json"));
         let node = at
             .iter()
             .fold(&layout, |node, key| match key.parse::<usize>() {
@@ -121,7 +121,7 @@ fn a_clone_of_a_mod_the_layout_does_not_name_goes_in_its_place() {
     std::fs::write(dock.join("mod.json"), manifest.to_string()).expect("mod.json");
     let out = clone(&home, &["dock", "--use"]);
     assert!(out.status.success(), "{out:?}");
-    let layout = read(&home.join("layouts/mine.json"));
+    let layout = read(&home.join("layouts/custom.json"));
     let canvas = &layout["children"][1]["children"][1];
     assert_eq!(canvas["content"], json!({ "mod": "my-dock" }), "{layout}");
     let _ = std::fs::remove_dir_all(&home);
