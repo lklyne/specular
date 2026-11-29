@@ -100,20 +100,50 @@ fn painted(node: &Node, frame: Frame, corners: Corners) -> gpui_kit::Div {
         node.background.as_ref(),
         (frame.width, frame.height),
     );
-    if let Some(border) = &node.border
-        && let Some(color) = hsla(&border.color)
-    {
-        element = element.border(px(border.width)).border_color(color);
+    // A node with children under it gets its border from `rim`, over them.
+    if node.content.is_some() {
+        element = bordered(element, node);
     }
-    if !corners.is_square() {
-        element = element
-            .rounded_tl(px(corners.top_left))
-            .rounded_tr(px(corners.top_right))
-            .rounded_br(px(corners.bottom_right))
-            .rounded_bl(px(corners.bottom_left))
-            .overflow_hidden();
+    if corners.is_square() {
+        element
+    } else {
+        rounded(element, corners).overflow_hidden()
+    }
+}
+
+fn bordered(element: gpui_kit::Div, node: &Node) -> gpui_kit::Div {
+    match &node.border {
+        Some(border) => match hsla(&border.color) {
+            Some(color) => element.border(px(border.width)).border_color(color),
+            None => element,
+        },
+        None => element,
+    }
+}
+
+fn rounded(element: gpui_kit::Div, corners: Corners) -> gpui_kit::Div {
+    if corners.is_square() {
+        return element;
     }
     element
+        .rounded_tl(px(corners.top_left))
+        .rounded_tr(px(corners.top_right))
+        .rounded_br(px(corners.bottom_right))
+        .rounded_bl(px(corners.bottom_left))
+}
+
+/// The border of a node that holds other nodes, drawn over them so their
+/// fills and the canvas do not cover it.
+fn rim(node: &Node, frame: Frame, corners: Corners) -> Option<gpui_kit::Div> {
+    (node.content.is_none() && node.border.is_some()).then(|| {
+        let line = div()
+            .absolute()
+            .left(px(frame.x))
+            .top(px(frame.y))
+            .w(px(frame.width))
+            .h(px(frame.height));
+        rounded(bordered(line, node), corners)
+    })
 }
 
 /// The layout's line round the whole window, over every block, rounded to
@@ -189,7 +219,9 @@ impl ShellView {
         cx: &mut Context<'_, Self>,
     ) -> Vec<AnyElement> {
         let mut out = Vec::new();
+        let mut rims = Vec::new();
         for (at, (node, frame, corners)) in boxes.shown.iter().enumerate() {
+            rims.extend(rim(node, *frame, *corners).map(gpui_kit::IntoElement::into_any_element));
             // The root's material is the window's, behind the canvas.
             let material = node.material.filter(|_| at > 0);
             let content = match &node.content {
@@ -231,6 +263,7 @@ impl ShellView {
                 out.push(hairline(*frame).into_any_element());
             }
         }
+        out.extend(rims);
         out
     }
 

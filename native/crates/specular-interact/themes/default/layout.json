@@ -20,6 +20,7 @@
           "id": "card",
           "type": "column",
           "radius": "concentric",
+          "border": { "width": 1, "color": "toolbarBorder" },
           "children": [
             { "id": "tabs", "type": "block", "size": { "px": 38 }, "background": "toolbar",
               "content": { "mod": "tabs", "props": { "hidden": [] } } },
