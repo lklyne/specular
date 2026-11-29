@@ -91,7 +91,10 @@ fn remove_folder_if_wrote(folder: &Path, layout: &[&str], colors: &[&str]) {
     };
     let only_ours = std::fs::read_dir(folder).is_ok_and(|entries| {
         entries.flatten().all(|entry| {
-            matches!(entry.file_name().to_str(), Some("layout.json" | "colors.json"))
+            matches!(
+                entry.file_name().to_str(),
+                Some("layout.json" | "colors.json")
+            )
         })
     });
     if only_ours && ours("layout.json", layout) && ours("colors.json", colors) {
