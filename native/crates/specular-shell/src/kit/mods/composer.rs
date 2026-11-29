@@ -1,12 +1,13 @@
 //! A mod's agent composer: `Composer({ id, thread, placeholder, autofocus })`,
 //! the right panel's composer box for any thread.
 //!
-//! It is the panel's own box (`view::composer_box`): the pasted images, the
-//! field, the context pill, the folder, the send mode, the model and Send.
+//! It is the panel's own box (`view::composer_box`): the comment draft, the
+//! pasted images, the field, the context pill, the folder, the send mode, the model and Send.
 //! Return or Send sends the words and the images to `thread`, which is
 //! started under that id if it is not made yet, or to the thread the panel
 //! has open when no thread is named. Shift+Return opens a line, and an
-//! image pasted into the field waits above it.
+//! image pasted into the field waits above it. Escape drops the comment
+//! draft.
 //!
 //! The window keeps each composer by its `id`, as a view of its own, so it
 //! redraws as a person types or pastes without the mod rendering again.
@@ -15,7 +16,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use gpui_kit::component::input::{InputEvent, TextareaState};
+use gpui_kit::component::input::{Escape, InputEvent, TextareaState};
 use gpui_kit::{
     AnyElement, App, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement,
     ParentElement as _, Render, SharedString, Styled as _, Subscription, Window, div,
@@ -152,6 +153,8 @@ impl Render for ComposerView {
             ready: typed || !self.images.is_empty(),
         };
         composer_box::frame("composer")
+            .on_action(|_: &Escape, window, cx| composer_box::leave(window, cx))
+            .children(parts.draft())
             .children(parts.thumbnails(&on_remove))
             .child(parts.field(on_paste))
             .child(parts.chips(on_send))

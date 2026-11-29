@@ -34,11 +34,11 @@
  * - `panels/sidebar`: `{visible, add, open, sections: [{id, title, folded, rows}]}`: a section for each project, then the notes and the pages. A project section (1.7) also has `kind: "project"`, `project` (its id), `folder`, `repo`, `branch`, `active`, and the ids `add` (a new canvas in it), `details` (opens its card, the `project` mod), `reveal` and `close` (null for the last project); `git` is null or `{choice: "commit"|"ignore"|null, commit, ignore}` for a repo that keeps its canvases in `.specular/canvases/`, and `origins` is `[{origin, autoFix, auto, remove}]`, the sites bound to it, each control by id. Its rows are canvases, `{id, canvas, project, label, active, count, rename, renaming}`, `renaming` true while the name is being typed (1.9), when a sidebar draws `Field` with `control: rename` in place of the label; with no project there is one canvases section of them. The notes and pages sections have `kind: "notes"` and `kind: "pages"` (1.8), and their rows are `{id, label, icon, trailing, selected, dimmed, expanded, children}`. `open` asks for a folder to open as a project. `title` (1.8) is the sidebar's own toggle `{id, label, icon, open}` while the sidebar is shown up to the window's top, where it draws the title bar: the traffic lights, then this toggle; else null. A row is pressed with `control.press {id}`, renamed by pressing its `rename` id (1.2)
  * - `panels/chat`: `{available, visible, width, title, threads: [{id, title, draft, active, running}], transcript: {messages: [{id, role, text, images}], streaming, run, error} | null, composer: {placeholder, running, model: {label, options: [{name, description, chosen}]}}}`, driven by the `chat.*` commands (1.2)
  * - `chat/threads`: the active canvas's threads with no transcripts, `{open: thread id | null, threads: [{id, key, title, draft, open, running, updatedAt}], model: {label, options}}`; `open` is the thread the panel has open. Moves when a thread starts, is renamed, opens or starts or stops working, not per word (1.3)
- * - `chat/context`: what the next message goes with, as the panel's composer shows it: `{pill: {label, kind: "dom"|"comment"|"selection"|"canvas"}, folder, folderPath, auto: {origin, on} | null, model: {label, options: [{name, value, description, chosen}]}}` (1.3)
+ * - `chat/context`: what the next message goes with, as the panel's composer shows it: `{draft: {label, kind: "element"|"region"|"selection"|"point"} | null, pill: {label, kind: "dom"|"comment"|"selection"|"canvas"}, folder, folderPath, auto: {origin, on} | null, model: {label, options: [{name, value, description, chosen}]}}` (1.3; `draft` 1.15)
  * - `chat/thread/<id>`: one thread of the active canvas, `{id, title, draft, open, running, updatedAt, messages: [{id, role, text, images, artifacts: [{label, detail, created}]}], streaming, making, run: {label, log} | null, error, queued: [text], canSendEmpty, placeholder, emptyHint}`, or null while it is closed, on another canvas or not made yet. Moves only with its thread (1.3)
  * - `layouts`: `[{name, title, active}]`, every layout; `layout.switch {name}` shows one (1.2)
  * - `look`: `{appearance: "light"|"dark", theme, colors: {name: css color}, font, fontSize, radius, spacing, borderWidth, background}`, the layout's resolved look (1.2; `spacing` and `borderWidth` 1.4)
- * - `overlays`: the open overlays, bottom to top `[{id, mod, kind, props, width, height, at, edge, frame}]` (1.2)
+ * - `overlays`: the open overlays, bottom to top `[{id, mod, kind, props, width, height, at, edge, frame, dismiss}]` (1.2)
  * - `selection`: `{ids: [entity id], edges: [edge id]}` (1.2)
  * - `canvas/items`: every item of the active canvas, back to front `[{id, kind, label, parent, ..detail}]`, without places or sizes: a page adds `url`, text `text`, a shape `shape`, `text` and `custom` (`{shape: <mod>/<shape>, params}` for a mod's shape, else null, 1.4), a mod item `mod` (1.2)
  * - `canvas/info`: `{id, name, project, items, edges, canvases: [{id, name, project, active}]}` (1.2; `project` 1.7)
@@ -196,7 +196,7 @@ export type StateKey =
  * - `share.stop`: Stop sharing the active canvas, keeping its document as it is.
  * - `control.press` `{id: control name}`: Do what a click on the control with this name does.
  * - `layout.switch` `{name?: layout name}`: Show another layout, or the next one (1.2).
- * - `overlay.open` `{mod, id?, props?, kind?: dialog|popup|drawer|window, width?, height?, at?: [x, y], edge?: left|right|top|bottom, frame?: none}`: Open a mod above the window (1.2).
+ * - `overlay.open` `{mod, id?, props?, kind?: dialog|popup|drawer|window, width?, height?, at?: [x, y], edge?: left|right|top|bottom, frame?: none, dismiss?: outside}`: Open a mod above the window (1.2).
  * - `overlay.close` `{id?: overlay id}`: Close an overlay, the top one by default (1.2).
  * - `overlay.hover` `{mod, id?, props?, width?, height?, at?: [x, y], frame?: none}`: The pointer came onto the anchor of this hover card; it opens after a moment, or at once in place of one open, and closes when the pointer has left both (1.10).
  * - `overlay.unhover`: The pointer left the hover card's anchor (1.10).
@@ -207,6 +207,7 @@ export type StateKey =
  * - `chat.back`: Go back from a thread to the list (1.2).
  * - `chat.close` `{id?: thread id}`: Close the thread named, or the one showing (1.2).
  * - `chat.send` `{text: message, images?: [{type, data}], thread?: thread id}`: Send a message to the thread showing, or to a new one (1.2); with `thread`, to that thread whichever is showing (1.3). `images` go with it: each a MIME type (`image/png`, `image/jpeg`, `image/gif` or `image/webp`) and its bytes in base64, bare or as a `data:` URL (1.3).
+ * - `chat.drop-draft`: Drop the comment draft `chat/context` shows, leaving no comment (1.15).
  * - `chat.stop` `{thread?: thread id}`: Stop the agent's run on the thread showing, or on `thread` (1.3).
  * - `chat.model` `{name: model name}`: Choose the model new runs use, by an option's `value` in `chat/context` or `panels/chat` (1.2).
  */
@@ -340,6 +341,7 @@ export type CommandName =
   | "chat.back"
   | "chat.close"
   | "chat.send"
+  | "chat.drop-draft"
   | "chat.stop"
   | "chat.model";
 
@@ -355,10 +357,10 @@ export function setShared(key: string, value: any): boolean;
 export function run(name: CommandName, args?: object): { ok: true; name: string };
 /** How an overlay sits: a dialog is centred over a scrim, a popup sits at `at` and closes on a press outside, a drawer runs along `edge`, a window stays until closed, and a hover card (1.10, opened by `overlay.hover`) sits at `at` while the pointer is on it or its anchor. Escape closes the top dialog, popup, drawer or hover card. */
 export type OverlayKind = "dialog" | "popup" | "drawer" | "window" | "hover";
-/** Opens a copy of the mod `name` over the window and answers its id (the `id` given, else the mod's name). The copy reads its id as `props().overlay`. Opening an id already open moves it to the top with the new spec. */
+/** Opens a copy of the mod `name` over the window and answers its id (the `id` given, else the mod's name). The copy reads its id as `props().overlay`. Opening an id already open moves it to the top with the new spec. `dismiss: "outside"` (1.15) closes a dialog or a drawer on a press outside it, as a popup closes. */
 export function openOverlay(name: string, spec?: {
   id?: string; props?: object; kind?: OverlayKind; width?: number; height?: number;
-  at?: [number, number]; edge?: "left" | "right" | "top" | "bottom"; frame?: "none";
+  at?: [number, number]; edge?: "left" | "right" | "top" | "bottom"; frame?: "none"; dismiss?: "outside";
 }): string;
 /** Closes the overlay `id`, or the top one. */
 export function closeOverlay(id?: string): void;
@@ -429,7 +431,7 @@ export const Favicon: HostComponent<{ tab: string; icon: any; size?: number; col
 export const Tip: HostComponent<{ text: string }>;
 /** `Popover`: a box over the rest of the window around its children, placed out of the flow at `top`/`left`/`right`/`bottom` from the `relative()` box it is in. A press on it is its children's alone: the canvas under a dropdown that hangs below its bar never sees it. Put a mod's own dropdowns and menus in one. */
 export const Popover: HostComponent<{ top?: number; left?: number; right?: number; bottom?: number }>;
-/** `WindowDrag`: bare title bar. A press that moves drags the window, and a double click does what the system says a title bar's does. It fills the box it is put in. */
+/** `WindowDrag`: bare title bar. A press that moves drags the window, and a double click does what the system says a title bar's does. It fills the box it is put in. Put it beside buttons, never under them: a press on a button reaches the bar beneath it too, so two would zoom the window. */
 export const WindowDrag: HostComponent<{}>;
 /** `Share`: what the layout puts in the Share slot: the `share` mod when the layout names one, else the app's own Share button and popover. */
 export const Share: HostComponent<{}>;

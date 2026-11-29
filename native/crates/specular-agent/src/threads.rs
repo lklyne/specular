@@ -31,6 +31,9 @@ pub enum Join {
     /// The canvas's active thread, draft or open: a comment that sends
     /// itself continues the conversation in front of the user.
     Active,
+    /// The thread the caller names, made if it is not yet and left unopened:
+    /// a comment sent from a thread shown outside the panel goes there.
+    Named,
 }
 
 /// Every thread of the space, the active thread of each canvas, and the runs
@@ -261,10 +264,13 @@ impl Threads {
     ) -> (ThreadId, Changed) {
         let before = self.active.clone();
         let (id, key) = self.comment_home(tab, annotation_id, new_thread_id, join);
+        let open = join != Join::Named;
         if self.get(&id).is_none() {
-            self.insert_draft(&key, id.clone(), now, true);
+            self.insert_draft(&key, id.clone(), now, open);
         }
-        self.active.insert(key, id.clone());
+        if open {
+            self.active.insert(key, id.clone());
+        }
         let text = text.trim();
         let message = Message {
             annotation_id: Some(annotation_id.to_owned()),
@@ -305,6 +311,11 @@ impl Threads {
     ) -> (ThreadId, String) {
         if let Some(found) = self.thread_of_annotation(annotation_id) {
             return (found.id.clone(), found.tab_id.clone());
+        }
+        if join == Join::Named {
+            let key = self.get(&new_thread_id).map_or(tab, |t| t.tab_id.as_str());
+            let key = key.to_owned();
+            return (new_thread_id, key);
         }
         let joined = self
             .active(tab)

@@ -14,14 +14,15 @@ use super::{comments, effects, prompt, send};
 use crate::gesture::apply_step;
 use crate::{App, Effect};
 
-/// Saves `draft` with `text`, trimmed, and queues it. Nothing happens, and
-/// `false` comes back, for no text and no images. The comment takes the
-/// focus, as a pin placed does.
+/// Saves `draft` with `text`, trimmed, and queues it, into `into` when a
+/// thread is named. Nothing happens, and `false` comes back, for no text and
+/// no images. The comment takes the focus, as a pin placed does.
 pub(crate) fn comment(
     app: &mut App,
     draft: Annotation,
     text: &str,
     images: Vec<ImageUpload>,
+    into: Option<&ThreadId>,
     effects: &mut Vec<Effect>,
 ) -> bool {
     let text = text.trim();
@@ -29,14 +30,19 @@ pub(crate) fn comment(
         return false;
     }
     let tab = comments::tab(app);
-    let (now, fresh) = (now(app), send::new_thread_id(app));
+    let now = now(app);
+    let fresh = into.cloned().unwrap_or_else(|| send::new_thread_id(app));
     let id = draft.id.clone();
     // A comment that sends itself continues the open conversation; one that
     // waits for Send only ever joins a draft.
     let auto = prompt::comment_origin(app, &draft)
         .and_then(|origin| app.repos.binding(&origin).map(|binding| binding.auto_fix))
         .unwrap_or(false);
-    let join = if auto { Join::Active } else { Join::Draft };
+    let join = match (into, auto) {
+        (Some(_), _) => Join::Named,
+        (None, true) => Join::Active,
+        (None, false) => Join::Draft,
+    };
     let home = app
         .threads
         .comment_thread_joining(&tab, id.as_str(), &fresh, join);

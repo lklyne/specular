@@ -10,7 +10,7 @@
 use serde_json::{Value, json};
 use specular_agent::{Role, Status, Thread};
 
-use crate::{App, ArtifactCard, ChatModel, ModelChip, PillKind, Transcript, chat};
+use crate::{App, ArtifactCard, ChatModel, DraftKind, ModelChip, PillKind, Transcript, chat};
 
 /// The prefix of a thread's own key; the thread's id follows it.
 pub const THREAD_KEY: &str = "chat/thread/";
@@ -148,14 +148,25 @@ const fn pill_kind(kind: PillKind) -> &'static str {
     }
 }
 
+const fn draft_kind(kind: DraftKind) -> &'static str {
+    match kind {
+        DraftKind::Element => "element",
+        DraftKind::Region => "region",
+        DraftKind::Selection => "selection",
+        DraftKind::Point => "point",
+    }
+}
+
 /// The `chat/context` key: what the next message goes with, as the panel's
-/// composer shows it under its field: the pill (an element, a comment, the
-/// selection or the canvas), the folder the agent writes to, whether
-/// comments on its origin send themselves, and the model. Any view's
-/// message goes with the same context.
+/// composer shows it: the comment draft the words will be, the pill (an
+/// element, a comment, the selection or the canvas), the folder the agent
+/// writes to, whether comments on its origin send themselves, and the
+/// model. Any view's message goes with the same context.
 pub(super) fn context_json(app: &App) -> Value {
     let composer = chat(app).composer;
     json!({
+        "draft": (composer.draft.as_ref())
+            .map(|draft| json!({ "label": draft.label, "kind": draft_kind(draft.kind) })),
         "pill": { "label": composer.pill.label, "kind": pill_kind(composer.pill.kind) },
         "folder": composer.folder,
         "folderPath": composer.folder_path,

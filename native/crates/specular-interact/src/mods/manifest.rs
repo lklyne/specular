@@ -50,9 +50,10 @@ pub struct ApiVersion {
 /// | 1.12 | the `sidebar` material, and a block's `material` in its mod's props |
 /// | 1.13 | rounded boxes: a row, column or stack's `radius` rounds what it holds and cuts the canvas, `"radius": "concentric"`, a material on the root behind the canvas, and a block's `background` in its mod's props |
 /// | 1.14 | themes (ADR 0063): `corner(points)` scales a corner by the look's radius, and a theme folder's own mods |
+/// | 1.15 | comment drafts in any composer: `draft` in `chat/context`, `chat.drop-draft`, and `chat.send {thread}` saving the open draft into that thread; `dismiss: outside` on `overlay.open` |
 pub const API: ApiVersion = ApiVersion {
     generation: 1,
-    revision: 14,
+    revision: 15,
 };
 
 impl ApiVersion {

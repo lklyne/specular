@@ -1,6 +1,7 @@
 //! The mod overlays (ADR 0059), over everything else: each open copy drawn
 //! as its kind says. A dialog sits in the middle over a scrim, a popup at
-//! its point over a clear layer that a press closes it through, a drawer
+//! its point over a clear layer that a press closes it through (as a press
+//! outside closes any overlay opened with `dismiss: outside`), a drawer
 //! along its edge, a window where it was put, and a hover card at its point
 //! with nothing around it, saying when the pointer comes onto it and leaves.
 //!
@@ -107,10 +108,11 @@ fn overlay(spec: &OverlaySpec, content: AnyElement, window: (f32, f32)) -> AnyEl
     match spec.kind {
         OverlayKind::Window | OverlayKind::Hover => placed,
         // A press on the layer around the panel, not on the panel, closes
-        // a popup; a dialog's scrim and a drawer's layer only stop it.
+        // a popup and anything opened with `dismiss: outside`; any other
+        // dialog's scrim and drawer's layer only stop it.
         OverlayKind::Popup | OverlayKind::Dialog | OverlayKind::Drawer => {
             let id = spec.id.clone();
-            let closes = spec.kind == OverlayKind::Popup;
+            let closes = spec.closes_outside();
             div()
                 .id(gpui_kit::SharedString::from(format!(
                     "overlay-layer-{}",

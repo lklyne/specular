@@ -1,6 +1,6 @@
 //! Send: the composer's text and images, as a comment or as a message.
 
-use specular_agent::{Image, MediaType, Started, ThreadId};
+use specular_agent::{Image, MediaType, Started, Status, ThreadId};
 
 use super::action::{ImageUpload, now};
 use super::{comments, commit, effects, pill};
@@ -54,22 +54,37 @@ pub(super) fn store_images(
 
 /// What Send does.
 pub(super) fn run(app: &mut App, text: &str, images: Vec<ImageUpload>, effects: &mut Vec<Effect>) {
-    if let Some(draft) = app.session.comment_draft.clone() {
-        if commit::comment(app, draft, text, images, effects) {
-            app.session.comment_draft = None;
-            if app
-                .session
-                .editing
-                .as_ref()
-                .is_some_and(TextEdit::is_comment)
-            {
-                app.session.editing = None;
-                effects.push(Effect::SetImeAllowed(false));
-            }
-        }
+    if app.session.comment_draft.is_some() {
+        commit_draft(app, text, images, None, effects);
         return;
     }
     send_thread(app, text, images, effects);
+}
+
+/// The open comment draft saved with the composer's words, into `into` when
+/// a thread is named.
+fn commit_draft(
+    app: &mut App,
+    text: &str,
+    images: Vec<ImageUpload>,
+    into: Option<&ThreadId>,
+    effects: &mut Vec<Effect>,
+) {
+    let Some(draft) = app.session.comment_draft.clone() else {
+        return;
+    };
+    if commit::comment(app, draft, text, images, into, effects) {
+        app.session.comment_draft = None;
+        if app
+            .session
+            .editing
+            .as_ref()
+            .is_some_and(TextEdit::is_comment)
+        {
+            app.session.editing = None;
+            effects.push(Effect::SetImeAllowed(false));
+        }
+    }
 }
 
 /// `sendActiveThread`: the composer's words join the open thread's queue
@@ -99,7 +114,8 @@ fn send_thread(app: &mut App, text: &str, images: Vec<ImageUpload>, effects: &mu
 /// Send to one thread by id, whichever is open: the words join its queue
 /// and the queue is sent. A thread not made yet is started on the active
 /// canvas under that id, not opened, so a view can name its thread before
-/// the first message. A closed thread takes nothing.
+/// the first message. A closed thread takes nothing. With a comment draft
+/// open, the words are that comment, queued into the thread.
 pub(super) fn to_thread(
     app: &mut App,
     thread: &ThreadId,
@@ -107,6 +123,11 @@ pub(super) fn to_thread(
     images: Vec<ImageUpload>,
     effects: &mut Vec<Effect>,
 ) {
+    let closed = (app.threads.get(thread)).is_some_and(|t| t.status == Status::Closed);
+    if app.session.comment_draft.is_some() && !closed {
+        commit_draft(app, text, images, Some(thread), effects);
+        return;
+    }
     if app.threads.get(thread).is_none() {
         let (tab, now) = (comments::tab(app), now(app));
         let changed = app.threads.new_thread(&tab, thread.clone(), &now, false);

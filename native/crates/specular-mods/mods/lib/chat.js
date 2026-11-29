@@ -15,8 +15,8 @@
 // The parts stand alone too. <specular-thread thread empty> draws a
 // thread live from `chat/thread/<id>` and fires `thread` with its value
 // (null when closed or not made yet) each time it changes.
-// <specular-composer thread placeholder> is the panel's composer: queued
-// words, pasted images, the field, the context pill and folder from
+// <specular-composer thread placeholder> is the panel's composer: the
+// comment draft (Escape or its × drops it), queued words, pasted images, the field, the context pill and folder from
 // `chat/context`, the model and Send. Return sends, Shift+Return opens a
 // line. It runs `chat.send {text, images, thread}`, which starts the
 // thread under that id if it is not made yet (no `thread`: the panel's
@@ -120,6 +120,8 @@
     check: '<path d="M20 6 9 17l-5-5"/>',
     file: '<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/>',
     code: '<path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/>',
+    message: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+    dashed: '<path d="M5 3a2 2 0 0 0-2 2"/><path d="M19 3a2 2 0 0 1 2 2"/><path d="M21 19a2 2 0 0 1-2 2"/><path d="M5 21a2 2 0 0 1-2-2"/><path d="M9 3h1"/><path d="M9 21h1"/><path d="M14 3h1"/><path d="M14 21h1"/><path d="M3 9v1"/><path d="M21 9v1"/><path d="M3 14v1"/><path d="M21 14v1"/>',
     folder: '<path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>',
   };
   const icon = (name) => `<svg class="sc-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${PATHS[name]}</svg>`;
@@ -205,7 +207,7 @@
     connectedCallback() {
       if (this.field) return;
       this.images = [];
-      this.innerHTML = `<div class="box"><div class="queued"></div><div class="pasted"></div>
+      this.innerHTML = `<div class="box"><div class="draft" hidden></div><div class="queued"></div><div class="pasted"></div>
         <textarea rows="2"></textarea><div class="row"><div class="chips">
         <span class="chip pill" hidden></span><span class="chip folder" hidden></span></div>
         <button class="sc-ghost model" hidden></button>
@@ -218,6 +220,13 @@
           event.preventDefault();
           this.send();
         }
+        if (event.key === "Escape" && this.drafting && !event.isComposing) {
+          event.preventDefault();
+          window.specular.run("chat.drop-draft");
+        }
+      });
+      $(".draft").addEventListener("click", (event) => {
+        if (event.target.closest("button")) window.specular.run("chat.drop-draft");
       });
       this.field.addEventListener("input", () => {
         this.field.style.height = "auto";
@@ -248,8 +257,18 @@
       if (this.field) this.field.placeholder = this.getAttribute("placeholder") || "Add or edit…";
     }
     focus() { if (this.field) this.field.focus(); }
-    ready() { this.querySelector(".send").disabled = !(this.field.value.trim() || this.images.length); }
-    queue(texts) {
+    ready() {
+      const something = this.field.value.trim() || this.images.length || this.flushes();
+      this.querySelector(".send").disabled = !something;
+    }
+    // Whether Send with nothing typed sends what the thread has queued: an
+    // open comment draft takes the words instead.
+    flushes() { return Boolean(this.canSendEmpty) && !this.drafting; }
+    // What the thread has queued, and whether Send with nothing typed
+    // sends it.
+    queue(texts, canSendEmpty) {
+      this.canSendEmpty = Boolean(canSendEmpty);
+      this.ready();
       const queued = this.querySelector(".queued");
       if (queued) queued.innerHTML = (texts || []).map((t) => `<span>${escape(t)}</span>`).join("");
     }
@@ -275,6 +294,15 @@
         el.innerHTML = text ? `${icon(glyph)}<span>${escape(text)}</span>` : "";
         el.title = tip || "";
       };
+      const draft = value.draft;
+      this.drafting = Boolean(draft);
+      const drafted = this.querySelector(".draft");
+      drafted.hidden = !draft;
+      drafted.innerHTML = draft
+        ? `<span class="chip">${icon(draft.kind === "region" || draft.kind === "selection" ? "dashed" : "message")}`
+          + `<span>${escape(draft.label)}</span><button title="Remove comment draft">${icon("x")}</button></span>`
+        : "";
+      this.ready();
       const pill = value.pill || {};
       chip(this.querySelector(".pill"), pill.kind === "dom" ? "code" : "file", pill.label);
       chip(this.querySelector(".folder"), "folder", value.folder,
@@ -288,7 +316,7 @@
     send() {
       const text = this.field.value.trim();
       const images = this.images;
-      if (!text && !images.length) return;
+      if (!text && !images.length && !this.flushes()) return;
       const detail = { text, images, thread: this.getAttribute("thread") || undefined };
       if (!this.dispatchEvent(new CustomEvent("send", { detail, cancelable: true, bubbles: true }))) return;
       this.field.value = "";
@@ -319,7 +347,7 @@
         if (t) this.seen = true;
         $(".switch span").textContent = (t && t.title) || "New thread";
         this.composer.setAttribute("placeholder", (t && t.placeholder) || "Add or edit…");
-        this.composer.queue(t && t.queued);
+        this.composer.queue(t && t.queued, t && t.canSendEmpty);
       });
       // A thread seen once that reads null now was closed, or is on
       // another canvas: the next message starts a new one here.

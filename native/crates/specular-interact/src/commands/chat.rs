@@ -122,6 +122,14 @@ pub(super) const CHAT: &[CommandSpec] = &[
         },
     },
     CommandSpec {
+        name: "chat.drop-draft",
+        label: "",
+        args: "",
+        about: "Drop the comment draft `chat/context` shows, leaving no comment.",
+        enabled: always,
+        build: |_| chat(ChatAction::DropDraft),
+    },
+    CommandSpec {
         name: "chat.stop",
         label: "",
         args: "{thread?: thread id}",

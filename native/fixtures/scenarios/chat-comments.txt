@@ -231,4 +231,15 @@ expect chat has title="Threads"
 control sidebar.canvas.1
 expect chat has title="write it up"
 sidebar off
+
+# a thread a view names, as a thread on the canvas does, takes the open
+# draft as its comment and stays out of the panel
+tool comment
+click 900 700
+expect chat has draft Point "Canvas point"
+run chat.send {"text":"from the block","thread":"block_1"}
+expect comments lacks draft
+expect comments has "from the block" thread block_1
+expect chat has stored "from the block" draft messages 1
+expect chat has title="write it up"
 undo-to-start

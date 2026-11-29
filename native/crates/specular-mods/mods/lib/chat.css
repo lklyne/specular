@@ -98,6 +98,11 @@ specular-composer .thumb button { position: absolute; top: 2px; right: 2px; widt
   border: 0; border-radius: 50%; background: #000000b3; color: #fff; font-size: 11px; line-height: 16px;
   cursor: pointer; opacity: 0; }
 specular-composer .thumb:hover button { opacity: 1; }
+specular-composer .draft { display: flex; padding-bottom: 6px; }
+specular-composer .draft .chip { color: var(--sc-text); background: var(--sc-queued); }
+specular-composer .draft button { display: inline-flex; padding: 0; border: 0; background: none; color: inherit;
+  cursor: pointer; opacity: 0.6; }
+specular-composer .draft button:hover { opacity: 1; }
 specular-composer .queued { display: flex; flex-wrap: wrap; gap: 4px; padding-bottom: 6px; }
 specular-composer .queued:empty { display: none; }
 specular-composer .queued span { font-size: 11px; background: var(--sc-queued); border-radius: 6px; padding: 1px 6px; }

@@ -19,11 +19,11 @@ use gpui_kit::{
 };
 use specular_interact::{Action, ChatAction, Composer, Event};
 
-use super::chips::{draft_chip, open_comments, queued};
+use super::chips::{open_comments, queued};
 use super::composer_box::{self, ComposerBox, OnPaste, OnRemove, OnSend};
 use crate::canvas;
 use crate::theme;
-use crate::view::{ShellView, focus_canvas};
+use crate::view::ShellView;
 
 impl ShellView {
     /// Sends what the composer holds: the field's text and the pasted
@@ -52,17 +52,6 @@ impl ShellView {
             .scroller
             .update(cx, MessageScrollerState::scroll_to_end);
         cx.notify();
-    }
-
-    /// Escape in the field: drops the comment draft, or with none gives the
-    /// keys back to the canvas. What was typed stays.
-    fn leave_composer(window: &mut Window, cx: &mut Context<'_, Self>) {
-        let drafting = canvas::models().is_some_and(|models| models.chat.composer.draft.is_some());
-        if drafting {
-            canvas::dispatch(Event::Action(Action::Chat(ChatAction::DropDraft)));
-        } else {
-            focus_canvas(window, cx);
-        }
     }
 
     /// The composer for `model`.
@@ -113,10 +102,8 @@ impl ShellView {
         let box_ = composer_box::frame("chat-composer")
             // The field has had its turn by the time Escape reaches here: an
             // input method's composition is closed first.
-            .on_action(cx.listener(|_, _: &Escape, window, cx| {
-                Self::leave_composer(window, cx);
-            }))
-            .children(model.draft.as_ref().map(draft_chip))
+            .on_action(|_: &Escape, window, cx| composer_box::leave(window, cx))
+            .children(parts.draft())
             .children(model.open_comments.as_ref().map(open_comments))
             .when(!model.queued.is_empty(), |this| {
                 this.child(queued(&model.queued))

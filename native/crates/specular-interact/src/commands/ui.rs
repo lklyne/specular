@@ -82,7 +82,7 @@ pub(super) const OVERLAY: &[CommandSpec] = &[
     CommandSpec {
         name: "overlay.open",
         label: "",
-        args: "{mod: mod name, id?: overlay id, props?: {}, kind?: dialog|popup|drawer|window, width?: points, height?: points, at?: [x, y], edge?: left|right|top|bottom, frame?: none}",
+        args: "{mod: mod name, id?: overlay id, props?: {}, kind?: dialog|popup|drawer|window, width?: points, height?: points, at?: [x, y], edge?: left|right|top|bottom, frame?: none, dismiss?: outside}",
         about: "Open a copy of a mod over the window; one open by the same id moves to the top with the new spec.",
         enabled: always,
         build: |args| {

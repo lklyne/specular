@@ -23,7 +23,8 @@ const CARD_WIDTH: f32 = 300.0;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum OverlayKind {
-    /// Centred over a scrim; Escape closes it.
+    /// Centred over a scrim; Escape closes it, and with `dismiss: outside`
+    /// a press on the scrim.
     #[default]
     Dialog,
     /// At a point; a press outside it or Escape closes it.
@@ -79,6 +80,10 @@ pub struct OverlaySpec {
     /// `none` leaves the frame to the mod: no panel, edge or shadow.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub frame: Option<String>,
+    /// `outside` closes a dialog or a drawer on a press outside it, as a
+    /// popup closes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dismiss: Option<String>,
 }
 
 impl OverlaySpec {
@@ -104,6 +109,11 @@ impl OverlaySpec {
     /// Whether the window draws its frame.
     pub fn framed(&self) -> bool {
         self.frame.as_deref() != Some("none")
+    }
+
+    /// Whether a press outside it closes it.
+    pub fn closes_outside(&self) -> bool {
+        self.kind == OverlayKind::Popup || self.dismiss.as_deref() == Some("outside")
     }
 }
 
@@ -158,6 +168,7 @@ pub(crate) fn project_card(id: &ProjectId) -> Action {
         at: None,
         edge: None,
         frame: None,
+        dismiss: None,
     })))
 }
 

@@ -1,5 +1,5 @@
-//! The composer's box without its owner: the pasted images, the field and
-//! the row under it (the context pill, the folder, the send mode, the model
+//! The composer's box without its owner: the comment draft's chip, the
+//! pasted images, the field and the row under it (the context pill, the folder, the send mode, the model
 //! and Send). The right panel draws it for its open thread, and a mod's
 //! `Composer` host component draws the same box for any thread.
 //!
@@ -17,9 +17,9 @@ use gpui_kit::{
     ObjectFit, ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _,
     StyledImage as _, Window, div, img, px,
 };
-use specular_interact::Composer;
+use specular_interact::{Action, ChatAction, Composer, Event};
 
-use super::chips::{auto_chip, chip, model_chip, muted, pill_icon, remove_button};
+use super::chips::{auto_chip, chip, draft_chip, model_chip, muted, pill_icon, remove_button};
 use super::paste::Pasted;
 use crate::theme;
 
@@ -49,6 +49,11 @@ pub(crate) struct ComposerBox<'a> {
 }
 
 impl ComposerBox<'_> {
+    /// The comment draft the words will be, as a removable chip.
+    pub(crate) fn draft(&self) -> Option<AnyElement> {
+        (self.model.draft.as_ref()).map(|draft| draft_chip(draft).into_any_element())
+    }
+
     /// Thumbnails of the pasted images, each removable (`PastedImages`).
     pub(crate) fn thumbnails(&self, on_remove: &OnRemove) -> Option<AnyElement> {
         if self.images.is_empty() {
@@ -183,4 +188,16 @@ pub(crate) fn frame(id: impl Into<gpui_kit::ElementId>) -> gpui_kit::Stateful<gp
         .bg(theme::solid(theme::input()))
         .px(crate::theme::space(2.0))
         .py(px(6.0))
+}
+
+/// Escape in a composer's field: drops the comment draft, or with none gives
+/// the keys back to the canvas. What was typed stays.
+pub(crate) fn leave(window: &mut Window, cx: &mut App) {
+    let drafting =
+        crate::canvas::models().is_some_and(|models| models.chat.composer.draft.is_some());
+    if drafting {
+        crate::canvas::dispatch(Event::Action(Action::Chat(ChatAction::DropDraft)));
+    } else {
+        crate::view::focus_canvas(window, cx);
+    }
 }

@@ -1,7 +1,8 @@
 // The command palette, drawn from `panels/palette` in an overlay near the
 // top of the window (Command+K opens it when a layout names this mod for
 // its `palette` overlay). Typing filters by label, group and keywords; the
-// arrows move the pick, Return runs it, Escape closes the palette.
+// arrows move the pick, Return runs it, and Escape or a press outside
+// closes the palette.
 //
 // A layout hides a command by listing its name in this mod's props:
 //   "palette": { "mod": "palette", "props": { "hidden": ["app.quit"] } }
@@ -11,6 +12,11 @@ import { state, props, run, shared, colors, corner, closeOverlay, Field } from "
 
 const ROW = 30;
 const SHOWN = 12;
+
+// The query always has the keys while the palette is open, so its box
+// draws no edge and no focus ring; the divider under it is its edge.
+const CLEAR = "#00000000";
+const BARE = { background: CLEAR, border: CLEAR, focusRing: CLEAR };
 
 // Whether every word of `query` is in the item's words.
 function matches(item, words) {
@@ -81,7 +87,7 @@ export default class Palette extends View {
         else return;
         cx.notify();
       })
-      .child(Field.new("palette.query", { id: this.field, placeholder: "Type a command", autofocus: true }))
+      .child(Field.new("palette.query", { id: this.field, placeholder: "Type a command", autofocus: true, ...BARE }))
       .child(div().h(1).bg(k.divider))
       .children(rows.length > 0 ? rows : [div().p(10).text_color(k.textMuted).child("No command matches")]);
   }

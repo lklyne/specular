@@ -193,6 +193,7 @@ fn toggle_mod() -> bool {
             at: None,
             edge: Some("top".to_owned()),
             frame: None,
+            dismiss: Some("outside".to_owned()),
         }))
     };
     canvas::dispatch(Event::Action(Action::Overlay(action)));

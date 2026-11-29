@@ -196,9 +196,9 @@ app's log. The commands:
 - **view**: `view.zoom-in`, `view.zoom-out`, `view.zoom-reset`, `view.zoom-to-fit`, `view.zoom` `{percent: number}`, `view.camera` `{x: number, y: number, zoom: number}`, `view.follow` `{agent?: agent id}`, `view.reveal` `{id: entity id}`, `view.theme` `{theme: light|dark|system}`, `view.toggle-sidebar`
 - **ui**: `ui.toggle` `{id: tabs|toolbar|dock|sidebar|chat|menu|share|toast|palette|welcome|<control id>}`, `ui.show` `{id: tabs|toolbar|dock|sidebar|chat|menu|share|toast|palette|welcome|<control id>}`, `ui.hide` `{id: tabs|toolbar|dock|sidebar|chat|menu|share|toast|palette|welcome|<control id>}`, `ui.reset`
 - **layout**: `layout.switch` `{name?: layout name}` (the next one without a name)
-- **overlay**: `overlay.open` `{mod: name, id?, props?, kind?: dialog|popup|drawer|window, width?, height?, at?: [x, y], edge?: left|right|top|bottom, frame?: none}`, `overlay.close` `{id?: overlay id}`; (1.10) `overlay.hover` `{mod: name, id?, props?, width?, height?, at?: [x, y], frame?: none}` and `overlay.unhover`: the pointer came onto a hover card's anchor and left it
+- **overlay**: `overlay.open` `{mod: name, id?, props?, kind?: dialog|popup|drawer|window, width?, height?, at?: [x, y], edge?: left|right|top|bottom, frame?: none, dismiss?: outside}`, `overlay.close` `{id?: overlay id}`; (1.10) `overlay.hover` `{mod: name, id?, props?, width?, height?, at?: [x, y], frame?: none}` and `overlay.unhover`: the pointer came onto a hover card's anchor and left it
 - **menu** (1.9): `menu.open` `{target: canvas, id: canvas id, at: [x, y]}` (window points): open a sidebar canvas's context menu, which `panels/menu` then holds
-- **chat**: `chat.toggle`, `chat.new-thread` `{id?: thread id, open?: bool}`, `chat.select` `{id: thread id}`, `chat.back`, `chat.close` `{id?: thread id}`, `chat.send` `{text: message, images?: [{type, data}], thread?: thread id}`, `chat.stop` `{thread?: thread id}`, `chat.model` `{name: model name}`
+- **chat**: `chat.toggle`, `chat.new-thread` `{id?: thread id, open?: bool}`, `chat.select` `{id: thread id}`, `chat.back`, `chat.close` `{id?: thread id}`, `chat.send` `{text: message, images?: [{type, data}], thread?: thread id}`, `chat.drop-draft`, `chat.stop` `{thread?: thread id}`, `chat.model` `{name: model name}`
 - **notice**: `notice.dismiss` `{id: notice id}`
 - **mods**: `mods.install`
 - **share**: `share.copy-link`, `share.access` `{scope: edit|comment|view|none}`, `share.join` `{link: url, fresh?: bool}`, `share.stop`
@@ -370,7 +370,9 @@ host component paints its box with one.
 **Overlays.** `openOverlay(name, spec)` (or `overlay.open`) puts a copy of a
 mod over the window and answers its id: a `dialog` in the middle over a
 scrim (`edge: "top"` keeps it near the top), a `popup` at `at` that a press
-outside closes, a `drawer` along an `edge`, or a `window` that stays. The
+outside closes, a `drawer` along an `edge`, or a `window` that stays.
+`dismiss: "outside"` (1.15) closes a dialog or a drawer on a press outside
+it too, as the palette closes. The
 copy reads its id as `props().overlay` and closes itself with
 `closeOverlay(props().overlay)`. Escape closes the top dialog, popup or
 drawer. A hover card (1.10) opens when the pointer rests on its anchor:
@@ -539,15 +541,19 @@ does not render while another streams. It reads `null` for a thread that
 is closed, on another canvas, or not made yet.
 
 `chat/context` is what the next message goes with, as the panel's composer
-shows it under its field: `{pill: {label, kind: "dom"|"comment"|"selection"|"canvas"},
-folder, folderPath, auto: {origin, on} | null, model: {label, options: [{name,
-value, description, chosen}]}}`. Every view's message goes with the same
-context. `chat.model {name}` takes an option's `value`.
+shows it: `{draft: {label, kind: "element"|"region"|"selection"|"point"} | null,
+pill: {label, kind: "dom"|"comment"|"selection"|"canvas"}, folder, folderPath,
+auto: {origin, on} | null, model: {label, options: [{name, value, description,
+chosen}]}}`. Every view's message goes with the same context. `draft` is the
+comment the comment tool has open: the next message is its text. Show it
+over the field, and run `chat.drop-draft` to let it go. `chat.model {name}`
+takes an option's `value`.
 
 **Acting on one thread.** `chat.send {text, thread}` sends to that thread
-whichever the panel has open (the panel's comment draft is left alone),
-and starts it under that id, not opened, if it is not made yet, so a view
-can name its thread before the first message. `chat.stop {thread}` stops
+whichever the panel has open, and starts it under that id, not opened, if it is not made yet, so a view
+can name its thread before the first message. With a comment draft open,
+the text is that comment, queued into the thread; an empty `chat.send
+{thread}` then sends what the thread has queued. `chat.stop {thread}` stops
 its run. `images` sends pasted images with
 the words, each `{type, data}`: a MIME type (`image/png`, `image/jpeg`,
 `image/gif` or `image/webp`) and the bytes in base64, bare or as the `data:`
@@ -585,8 +591,8 @@ It changes its own `thread` as a person switches or starts one and fires
 a thread live from its key (markdown, images, what the agent made, the
 run, the error) and fires `thread` with the thread's value each time it
 changes, and `<specular-composer thread placeholder>` is the panel's
-composer: queued words, pasted images, the field, the pill and folder from
-`chat/context`, the model and Send. It fires a cancelable `send` with
+composer: the comment draft, queued words, pasted images, the field, the
+pill and folder from `chat/context`, the model and Send. It fires a cancelable `send` with
 `{text, images, thread}` before it runs `chat.send`; a listener may change
 `thread`. `SpecularChat.ready(fn)`, `.followTheme()` (the appearance and
 the layout's colours and font), `.markdown(text)`, `.escape(text)` and
@@ -681,7 +687,9 @@ Elements a mod places but cannot draw itself, imported from `specular`:
 - `Favicon`, `Favicon.new(id, { tab, icon, size, color, control })`: a tab's
   glyph, which becomes the page's own icon once the window has it.
 - `WindowDrag`, `WindowDrag.new(id, {})`: bare title bar to drag the window
-  by; a double click zooms it as the system says. It fills its box.
+  by; a double click zooms it as the system says. It fills its box. Put it
+  beside buttons, not under them: a press on a button also reaches the bar
+  beneath, so two quick presses would zoom the window.
 - `Share`, `Share.new(id, {})`: the Share slot: the `share` mod when the
   layout names one, else the app's own Share button.
 - `SidebarSections`, `SidebarSections.new(id, {})`: the section mods (see
