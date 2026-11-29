@@ -1,0 +1,45 @@
+{
+  "title": "Specular",
+  "id": "root",
+  "type": "row",
+  "material": "sidebar",
+  "traffic_lights": { "x": 18, "y": 17 },
+  "padding": 4,
+  "gap": 2,
+  "share": { "mod": "share" },
+  "toast": { "mod": "toast", "props": { "hidden": [] } },
+  "menu": { "mod": "menu" },
+  "palette": { "mod": "palette" },
+  "dock": { "mod": "dock" },
+  "children": [
+    { "id": "sidebar", "type": "block", "size": { "px": 256 },
+      "content": { "mod": "sidebar", "props": { "material": "sidebar" } } },
+    {
+      "id": "main",
+      "type": "column",
+      "children": [
+        {
+          "id": "card",
+          "type": "column",
+          "radius": "concentric",
+          "border": { "width": 1, "color": "toolbarBorder" },
+          "children": [
+            { "id": "tabs", "type": "block", "size": { "px": 38 }, "background": "toolbar",
+              "content": { "mod": "tabs", "props": { "hidden": [] } } },
+            {
+              "id": "body",
+              "type": "row",
+              "children": [
+                { "id": "toolbar", "type": "block", "size": { "px": 36 }, "background": "toolbar",
+                  "content": { "mod": "toolbar", "props": { "hidden": [] } } },
+                { "id": "canvas", "type": "block", "content": "canvas" },
+                { "id": "chat", "type": "block", "size": { "px": 400 }, "background": "sidebar",
+                  "content": { "panel": "chat" } }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

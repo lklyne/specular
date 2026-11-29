@@ -1,0 +1,30 @@
+{
+  "title": "System 7",
+  "id": "root",
+  "type": "column",
+  "background": "#dddddd",
+  "traffic_lights": "hidden",
+  "window_border": { "width": 1, "color": "#000000" },
+  "share": { "mod": "share" },
+  "toast": { "mod": "toast", "props": { "hidden": [] } },
+  "menu": { "mod": "menu" },
+  "palette": { "mod": "palette" },
+  "dock": { "mod": "dock" },
+  "children": [
+    { "id": "title", "type": "block", "size": { "px": 24 }, "content": { "mod": "title" } },
+    { "id": "tabs", "type": "block", "size": { "px": 36 }, "content": { "mod": "tabs", "props": { "hidden": [] } } },
+    {
+      "id": "body",
+      "type": "row",
+      "children": [
+        { "id": "toolbar", "type": "block", "size": { "px": 40 }, "content": { "mod": "toolbar", "props": { "hidden": [] } } },
+        { "id": "canvas", "type": "block", "content": "canvas" },
+        { "id": "sidebar", "type": "block", "size": { "px": 240 }, "content": { "mod": "sidebar" },
+          "border": { "width": 1, "color": "#000000" } },
+        { "id": "chat", "type": "block", "size": { "px": 380 }, "content": { "panel": "chat" } }
+      ]
+    },
+    { "id": "status", "type": "block", "size": { "px": 22 }, "padding": [0, 8], "background": "toolbar",
+      "content": { "mod": "status" } }
+  ]
+}

@@ -1,6 +1,6 @@
 # ADR 0046: agent-browser announces its acts and waits for the cursor
 
-**Status:** Proposed. Built this way in `native/`. The user has not reviewed this ADR.
+**Status:** Proposed. Built this way in `native/`. To be superseded by [ADR 0064](./0064-the-proxy-holds-agent-input.md), which drops the patch.
 **Date:** 2026-10-10
 **Related:** [ADR 0029](./0029-presence-acts-anchored-to-truth.md), whose rule this keeps and whose machinery it replaces in the Rust app. [ADR 0042](./0042-update-view-render-loop-effects-only-io.md), the loop the cursor runs in.
 

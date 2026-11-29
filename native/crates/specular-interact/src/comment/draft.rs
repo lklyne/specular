@@ -72,7 +72,7 @@ pub(crate) fn end(app: &mut App, edit: &TextEdit, effects: &mut Vec<Effect>) {
     let Some(draft) = app.session.comment_draft.take() else {
         return;
     };
-    chat::commit_comment(app, draft, &edit.text, Vec::new(), effects);
+    chat::commit_comment(app, draft, &edit.text, Vec::new(), None, effects);
 }
 
 /// The comment stages of Escape, each of which is all that one press does:

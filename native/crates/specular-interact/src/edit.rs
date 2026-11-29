@@ -44,7 +44,7 @@ use std::sync::Arc;
 
 use glam::Vec2;
 use specular_core::ImeEvent;
-use specular_doc::{Command, Entity, EntityId, ItemId, Kind};
+use specular_doc::{Command, Entity, EntityId, ItemId, Kind, TextStyle};
 
 pub(crate) use blink::{caret_state, restart_blink};
 pub use buffer::TextEdit;
@@ -52,7 +52,9 @@ pub(crate) use buffer::{Origin, Target};
 pub use edge_label::LABEL_SIZE as EDGE_LABEL_SIZE;
 pub(crate) use edge_label::begin as begin_edge_label;
 pub(crate) use edge_label::selected_key as selected_edge_key;
-pub(crate) use field::{begin as begin_field, cancel as cancel_field, focus as focus_field};
+pub(crate) use field::{
+    begin as begin_field, cancel as cancel_field, closed as field_closed, focus as focus_field,
+};
 pub(crate) use fit::{fit_all, fitted, refit_edited};
 use fit::{refit, set_rect};
 pub use formatting::Format;
@@ -82,7 +84,7 @@ fn editable<'a>(app: &'a App, entity: &'a Entity) -> Option<(Target, &'a str)> {
             Some((Target::Note, note::text_of(app.session.notes.get(file))?))
         }
         Kind::Group(_) => Some((Target::Title, entity.label.as_deref().unwrap_or_default())),
-        Kind::Page(_) | Kind::Drawing(_) => None,
+        Kind::Page(_) | Kind::Drawing(_) | Kind::Mod(_) => None,
     }
 }
 
@@ -92,7 +94,7 @@ fn with_text(kind: &Kind, text: String) -> Kind {
     match &mut kind {
         Kind::Text(fields) => fields.text = text,
         Kind::Shape(fields) => fields.text = text,
-        Kind::Page(_) | Kind::File(_) | Kind::Group(_) | Kind::Drawing(_) => {}
+        Kind::Page(_) | Kind::File(_) | Kind::Group(_) | Kind::Drawing(_) | Kind::Mod(_) => {}
     }
     kind
 }
@@ -218,9 +220,10 @@ pub(crate) fn edited(app: &App) -> Option<&EntityId> {
 }
 
 /// Ends the edit session, if there is one, and turns it into at most one
-/// undo step: the new text with the rect that fits it. A text entity left
-/// with nothing in it is deleted, and one that was placed for this session
-/// then leaves no step at all.
+/// undo step: the new text with the rect that fits it. Plain text left with
+/// nothing in it is deleted, since nothing of it would be left to see, and
+/// one that was placed for this session then leaves no step at all. A sticky
+/// is a card on its own and stays, empty, with its edges.
 pub(crate) fn end(app: &mut App, effects: &mut Vec<Effect>) {
     let Some(edit) = app.session.editing.take() else {
         return;
@@ -246,7 +249,7 @@ pub(crate) fn end(app: &mut App, effects: &mut Vec<Effect>) {
     if edit.target == Target::Title {
         return title::end(app, &entity, &edit, effects);
     }
-    let emptied = edit.target == Target::Text && edit.text.trim().is_empty();
+    let emptied = is_plain_text(&entity.kind) && edit.text.trim().is_empty();
     let kind = with_text(&entity.kind, edit.text);
     if edit.origin.created {
         live::take(&mut app.document, &id);
@@ -282,6 +285,12 @@ pub(crate) fn end(app: &mut App, effects: &mut Vec<Effect>) {
         live::batch(commands)
     };
     update::document_step(app, command, effects);
+}
+
+/// Whether `kind` is plain text: unbacked, so it is gone from sight once
+/// its text is.
+fn is_plain_text(kind: &Kind) -> bool {
+    matches!(kind, Kind::Text(text) if text.resolved_style() == TextStyle::Plain)
 }
 
 /// Drops the edit session without keeping any of it: the document it was

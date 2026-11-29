@@ -39,7 +39,7 @@ pub use frame::{
     CpuFrame, FrameEvent, FrameLayer, MAX_OUTSTANDING_TEXTURES, NativeSurface, PageFrame,
     PixelFormat, SharedTexture,
 };
-pub use geometry::{CssRect, CssSize, PixelRect, PixelSize, Point, Rect, Size};
+pub use geometry::{CssRect, CssSize, MAX_TEXTURE_SIDE, PixelRect, PixelSize, Point, Rect, Size};
 pub use input::{
     EditingKey, ImeEvent, InputEvent, KeyEvent, KeyEventKind, Modifiers, PageEdit, PointerButton,
     PointerEvent, PointerEventKind, TouchEvent, TouchPhase, WheelEvent,
@@ -49,8 +49,8 @@ pub use locator::{
 };
 pub use page::{PageId, PageSpec, validate_texture_scale, validate_viewport};
 pub use source::{
-    CapturedElement, DEVTOOLS_CLIENT_ID_BASE, DevtoolsSink, ElementPlace, InspectedNode,
-    PageColorScheme, PageDevice, PageElement, PageEvent, PageNav, PageSafeArea, PageSource,
-    PageSourceError, PageUserAgent, PointKind,
+    BRIDGE_BINDING, CapturedElement, DEVTOOLS_CLIENT_ID_BASE, DevtoolsSink, ElementPlace,
+    InspectedNode, PageColorScheme, PageDevice, PageElement, PageEvent, PageNav, PageSafeArea,
+    PageSource, PageSourceError, PageUserAgent, PointKind,
 };
 pub use synthetic::SyntheticPageSource;

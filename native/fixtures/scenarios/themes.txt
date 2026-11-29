@@ -1,0 +1,39 @@
+# Themes (ADR 0063): the settings list every theme as a tile with the one in
+# force checked, a tile switches to its theme, and the light, dark or system
+# choice sits beside them. None of it is written to the canvas. The
+# settings' controls are pressed from their models, as in
+# menus-and-settings.txt, with no dialog drawn.
+given sticky s 100 100 200 200 note
+
+expect layout is name default
+expect settings has theme default yes
+expect settings has theme classic no "Full bleed"
+expect settings has theme retro no "System 7"
+
+control settings.theme.classic
+expect layout is name classic
+expect settings has theme classic yes "Full bleed"
+expect settings has theme default no
+expect effects has save-active-layout
+
+control settings.appearance.dark
+expect settings has settings.appearance.dark yes "Dark"
+control settings.appearance.system
+expect settings has settings.appearance.system yes "System"
+
+# full bleed: the tab row across the whole width, the sidebar and the
+# docked tools under it
+control settings.theme.classic
+sidebar on
+expect layout is insets 292 38 0 0
+sidebar off
+
+# System 7: its own title bar over the tab row, the sidebar on the right
+control settings.theme.retro
+expect layout is name retro
+expect layout is insets 0 60 0 0
+
+control settings.theme.default
+expect layout is name default
+expect saved same-as start
+undo-to-start
