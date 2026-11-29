@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use serde_json::Value;
 
 use super::{SettingChoice, SettingOption};
-use crate::chrome::{Content, Frame, Layout, Shown, Toggles, place};
+use crate::chrome::{Content, Frame, Layout, SHIPPED_THEMES, Shown, Toggles, place};
 use crate::panel::ControlId;
 use crate::{Action, App, Appearance, LayoutAction, Theme};
 
@@ -23,6 +23,8 @@ pub struct ThemeTile {
     pub control: ControlId,
     /// What it is called: its layout's title, else its name.
     pub title: String,
+    /// Whether it is the person's own, not one the app ships.
+    pub custom: bool,
     /// Whether it is the theme in force.
     pub active: bool,
     /// Switches to it.
@@ -63,7 +65,7 @@ pub struct TileBlock {
 /// The Appearance page.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ThemesPane {
-    /// Every theme, in name order.
+    /// Every theme: the app's own, then the person's, each in name order.
     pub tiles: Vec<ThemeTile>,
     /// Light, dark, or the system's.
     pub appearance: SettingChoice,
@@ -73,9 +75,11 @@ pub struct ThemesPane {
 pub(crate) fn themes_pane(app: &App) -> ThemesPane {
     let system = app.theme.appearance();
     let themes = &app.chrome.themes;
-    let tiles = (app.layouts())
+    let shipped = |name: &str| SHIPPED_THEMES.iter().any(|theme| theme.name == name);
+    let mut tiles: Vec<ThemeTile> = (app.layouts())
         .map(|(name, layout)| ThemeTile {
             name: name.to_owned(),
+            custom: !shipped(name),
             control: ControlId::from(format!("settings.theme.{name}")),
             title: layout.title.clone().unwrap_or_else(|| name.to_owned()),
             active: name == app.layout_name(),
@@ -88,6 +92,8 @@ pub(crate) fn themes_pane(app: &App) -> ThemesPane {
             },
         })
         .collect();
+    // The app's own first, then the person's, each in name order.
+    tiles.sort_by_key(|tile| tile.custom);
     let option = |name, label, theme: Theme| SettingOption {
         name,
         label,

@@ -74,7 +74,7 @@ fn tile(tile: &ThemeTile, cx: &App) -> impl IntoElement + use<> {
         .id(SharedString::from(tile.control.as_str().to_owned()))
         .flex()
         .flex_col()
-        .gap(px(6.0))
+        .gap(px(4.0))
         .cursor_pointer()
         .child(
             div()
@@ -85,6 +85,16 @@ fn tile(tile: &ThemeTile, cx: &App) -> impl IntoElement + use<> {
                 .child(schematic(&tile.preview)),
         )
         .child(title)
+        .child(
+            div()
+                .text_size(px(11.0))
+                .text_color(theme::tinted(theme::text_muted()))
+                .child(SharedString::from(if tile.custom {
+                    format!("Custom · {}", tile.name)
+                } else {
+                    "Built in".to_owned()
+                })),
+        )
         .on_click(move |_, window, _| super::send(&action, window))
 }
 
