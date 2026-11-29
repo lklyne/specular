@@ -260,7 +260,7 @@ fn the_canvas_is_where_the_tree_puts_it() {
 
 #[test]
 fn a_rounded_node_rounds_the_corners_it_shares_and_cuts_the_canvas() {
-    // The shipped layout's card: 4 points in on the window, its radius
+    // The shipped layout's card: 2 points in on the window, its radius
     // concentric with the window's 16.
     let layout = Layout::shipped();
     let window = Frame::sized(1200.0, 800.0);
@@ -276,15 +276,15 @@ fn a_rounded_node_rounds_the_corners_it_shares_and_cuts_the_canvas() {
         bottom_right: br,
         bottom_left: bl,
     };
-    let (round, square) = (12.0, 0.0);
+    let (round, square) = (14.0, 0.0);
     for (shown, cut, rounded) in [
         (
             shown(),
             Frame {
-                x: 264.0,
-                y: 4.0,
-                width: 632.0,
-                height: 792.0,
+                x: 260.0,
+                y: 2.0,
+                width: 638.0,
+                height: 796.0,
             },
             vec![
                 ("card", corners(round, round, round, round)),
@@ -297,10 +297,10 @@ fn a_rounded_node_rounds_the_corners_it_shares_and_cuts_the_canvas() {
         (
             closed,
             Frame {
-                x: 4.0,
-                y: 4.0,
-                width: 1192.0,
-                height: 792.0,
+                x: 2.0,
+                y: 2.0,
+                width: 1196.0,
+                height: 796.0,
             },
             vec![("tabs", corners(round, round, square, square))],
         ),
