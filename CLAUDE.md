@@ -166,7 +166,7 @@ native/CLAUDE.md ("Tests"). In short:
 
 The specular Claude Code skill lives in three places. Knowing which is which avoids silently-wasted edits:
 
-- **`resources/skills/specular/SKILL.md`** — canonical source. `bundle-app.sh` copies it into the app bundle (`Contents/Resources/skills/specular`), and the app's setup dialog installs it into `~/.claude/skills/specular/` (`specular-shell/src/agent_tools.rs`). Default to editing this when updating guidance that should reach end users.
+- **`resources/skills/specular/SKILL.md`** — canonical source. `bundle-app.sh` copies it into the app bundle (`Contents/Resources/skills/specular`), and the app's setup dialog installs it into `~/.claude/skills/specular/`, with `specular-mods` beside it (`specular-shell/src/agent_tools.rs`). Default to editing this when updating guidance that should reach end users.
 - **`.claude/skills/specular/SKILL.md`** — repo-local copy Claude Code auto-loads when working inside this codebase. Keep it in sync with `resources/skills/` so in-repo agents and end users see the same guidance. A few dev-only sections (e.g. the tracking-issue GitHub link) are allowed to live here and not ship.
 - **`~/.claude/skills/specular/SKILL.md`** — each user's installed copy. Treat as read-only: at each launch the app brings it up to the bundled skill when the installed copy is still the one the app wrote. A hand-edited copy is left alone and stops getting updates.
 
