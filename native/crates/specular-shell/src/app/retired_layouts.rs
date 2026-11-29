@@ -97,10 +97,12 @@ fn remove_folder_if_wrote(folder: &Path, layout: &[&str], colors: &[&str]) {
             )
         })
     });
-    if only_ours && ours("layout.json", layout) && ours("colors.json", colors) {
-        if let Err(error) = std::fs::remove_dir_all(folder) {
-            tracing::warn!(path = %folder.display(), "not removed: {error}");
-        }
+    if only_ours
+        && ours("layout.json", layout)
+        && ours("colors.json", colors)
+        && let Err(error) = std::fs::remove_dir_all(folder)
+    {
+        tracing::warn!(path = %folder.display(), "not removed: {error}");
     }
 }
 
