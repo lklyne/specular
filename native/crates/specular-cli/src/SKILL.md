@@ -88,7 +88,7 @@ the app rewrites them on start. `<app home>` is
 - **A theme, layout, colours or fonts.** A theme is a folder,
   `<app home>/themes/<name>/`: `layout.json`, `colors.json` and `mods/`
   for panels only it draws with. Copy a shipped one (`default`, `classic`,
-  `studio`, `retro`) to a new name, edit the tree and its root's
+  `retro`) to a new name, edit the tree and its root's
   `colors`, `font`, `font_size`, `radius`, `spacing` (the Kit's step,
   4 by default) and `border_width`, then `specular run
   layout.switch '{"name":"<name>"}'` or pick its tile in Settings >

@@ -83,12 +83,6 @@ pub const SHIPPED_THEMES: &[ShippedTheme] = &[
         mods: &[],
     },
     ShippedTheme {
-        name: "studio",
-        layout: include_str!("../../themes/studio/layout.json"),
-        colors: Some(include_str!("../../themes/studio/colors.json")),
-        mods: &[],
-    },
-    ShippedTheme {
         name: "retro",
         layout: include_str!("../../themes/retro/layout.json"),
         colors: Some(include_str!("../../themes/retro/colors.json")),

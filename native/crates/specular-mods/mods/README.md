@@ -125,7 +125,7 @@ Then check it with no window: `specular mod check ~/path/to/mods/hello`.
 - `../themes/<name>/`: a theme (see "Themes"): `layout.json`, one whole
   window (see "The whole window"), `colors.json` when it has its own
   colours, and `mods/<mod>/` for the panels only it draws with. `default`,
-  `classic` (Full bleed), `studio` and `retro` (System 7) are shipped and
+  `classic` (Full bleed) and `retro` (System 7) are shipped and
   written again on every start; copy one to a new folder to change it. A
   save applies at once; a bad one keeps the last good layout and writes
   `layout.error` beside it.
@@ -279,7 +279,7 @@ for a look that runs to the window's edges.
 
 ```json
 { "title": "Mine", "id": "root", "type": "column",
-  "theme": "studio", "font": "Geist", "font_size": 12,
+  "font": "Geist", "font_size": 12,
   "palette": { "mod": "palette" }, "dock": { "mod": "dock" },
   "toast": { "mod": "toast" }, "share": { "mod": "share" },
   "children": [
@@ -753,12 +753,12 @@ Elements a mod places but cannot draw itself, imported from `specular`:
 | `toast` | the notices, in the canvas's lower right corner | `notices` | yes |
 | `menu` | the canvas's context menu | `panels/menu` | yes |
 | `welcome` | the first-run view | `panels/welcome` | no: `"welcome": { "mod": "welcome" }` |
-| `sidebar` | the projects and their canvases, a title row with the palette and Open project, and the section mods | `panels/sidebar` | yes, and `studio` |
+| `sidebar` | the projects and their canvases, a title row with the palette and Open project, and the section mods | `panels/sidebar` | yes |
 | `notes`, `pages` | the canvas's Notes and Pages, as sidebar sections | `panels/sidebar` | off until turned on (`starts_off`) |
-| `dock` | the selection's or the tool's controls, and the lens | `panels/dock`, `panels/tool_options`, `panels/toolbar` | yes, and `studio` |
-| `palette` | the command palette, in an overlay | `panels/palette` | yes, and `studio` |
-| `chat` | the agent threads, transcript and composer | `panels/chat` | yes, and `studio` |
-| `status` | a status line: canvas, counts, selection, layout | `canvas/info`, `selection`, `layouts` | `studio` |
+| `dock` | the selection's or the tool's controls, and the lens | `panels/dock`, `panels/tool_options`, `panels/toolbar` | yes |
+| `palette` | the command palette, in an overlay | `panels/palette` | yes |
+| `chat` | the agent threads, transcript and composer | `panels/chat` | yes |
+| `status` | a status line: canvas, counts, selection, layout | `canvas/info`, `selection`, `layouts` | `retro` |
 | `confirm`, `prompt` | dialogs a mod or agent opens with `openOverlay` | `props()` | opened when asked |
 | `project` | a project's details as a card: folder, git choice, bound sites | `panels/sidebar`, `props()` | opened by the sidebar's right press |
 | `star` | a star among the shape tool's shapes | `tool`, `canvas/mod_items`, `call` | always (a canvas mod) |

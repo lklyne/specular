@@ -339,7 +339,7 @@ mod tests {
         let mut files = LayoutFiles::new(&home);
         files.write_shipped().expect("shipped");
         assert!(files.themes.join("default/layout.json").is_file());
-        assert!(files.themes.join("studio/colors.json").is_file());
+        assert!(files.themes.join("retro/colors.json").is_file());
 
         let canvas = r#"{ "id": "canvas", "type": "block", "content": "canvas" }"#;
         let layout = |tabs: &str| {
@@ -362,7 +362,7 @@ mod tests {
             Some("retro/tabs")
         );
         assert_eq!(themes["retro"].font.as_deref(), Some("Chicago"));
-        assert!(layouts.contains_key("studio") && themes.contains_key("studio"));
+        assert!(layouts.contains_key("classic") && themes.contains_key("retro"));
 
         std::fs::write(retro.join("layout.json"), "{").expect("broken");
         let (layouts, _) = files.read_all();

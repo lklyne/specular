@@ -432,7 +432,6 @@ fn the_traffic_lights_stay_put_and_the_top_left_row_meets_them() {
     for (name, lights) in [
         ("default", Some((16.0, 15.0))),
         ("classic", Some(LIGHTS_INSET)),
-        ("studio", Some(LIGHTS_INSET)),
         ("retro", None),
     ] {
         let layout = theme(name);

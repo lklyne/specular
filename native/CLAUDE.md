@@ -353,7 +353,7 @@ A mod (ADR 0055) is a folder of `mod.json` and `main.js`, run by
 - **The shipped mods.** `default` draws every panel with a mod:
   `toolbar`, `tabs`, `share`, `toast`, `sidebar`, `dock`, `palette`,
   `chat` and `menu`; `welcome` is opt-in; `confirm` and `prompt` are dialogs any mod
-  opens, `status` is `studio`'s status bar, and `star` is the example
+  opens, `status` is a status bar (`retro` places it), and `star` is the example
   mod shape. A text field in a mod is the `Field` host component
   (`kit/mods/text_field.rs`), its text on `shared/field/<id>`.
 - **What a mod can call.** `run` resolves through `run_named` and the work
