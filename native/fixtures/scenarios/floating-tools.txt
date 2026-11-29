@@ -12,7 +12,7 @@ expect layout is insets 4 42 0 0
 # the sidebar open: the tools dock beside it and take their column
 sidebar on
 expect layout is tools docked
-expect layout is insets 296 42 0 0
+expect layout is insets 298 42 0 0
 
 # hidden again: floating, and the canvas has the room back
 sidebar off
