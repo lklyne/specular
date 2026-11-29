@@ -197,12 +197,12 @@ pub(crate) fn popup_surface<E: Styled>(element: E) -> E {
         .shadow_md()
 }
 
-/// The fill of a raised control (`view/raised.rs`): the tool fill at 60%
-/// over the toolbar in the light theme and 9% in the dark, as one opaque
-/// colour, so the shadow under it does not show through and a label has one
-/// colour to fade into. The rim and the shadow carry the rest of the lift.
+/// The fill of a raised control (`view/raised.rs`): white in the light
+/// theme, where a tint of the bar is lost against it, and the tool fill at
+/// 9% over the toolbar in the dark. One opaque colour, so the shadow under
+/// it does not show through and a label has one colour to fade into.
 pub(crate) fn raised_fill() -> u32 {
-    crate::look::over("raisedFill").unwrap_or_else(|| pick(0xede9_e7ff, 0x5450_4bff))
+    crate::look::over("raisedFill").unwrap_or_else(|| pick(0xffff_ffff, 0x5450_4bff))
 }
 
 /// A hovered tab that is not showing, opaque over the tab row.
@@ -224,7 +224,7 @@ pub(crate) fn raised_shadow() -> (u32, u32) {
 /// The hairline ring round a raised control, which keeps it apart from a
 /// bar of nearly its colour where the soft shadow is faint.
 pub(crate) fn raised_ring() -> u32 {
-    pick(0x0000_0012, 0x0000_0059)
+    pick(0x0000_001f, 0x0000_0059)
 }
 
 /// The shade a raised control's face takes into its bottom edge.

@@ -40,8 +40,8 @@ pub(crate) fn appearance_of(theme: Option<&Value>) -> Appearance {
 /// `primary_hover`, `primary_foreground`, `error`, `focus_ring`), light then dark, and
 /// the warning amber the notices use (Tailwind's amber-600 and -400).
 const RAISED: [(&str, u32, u32); 12] = [
-    ("raisedFill", 0xede9_e7ff, 0x5450_4bff),
-    ("raisedRim", 0x0000_0012, 0x0000_0059),
+    ("raisedFill", 0xffff_ffff, 0x5450_4bff),
+    ("raisedRim", 0x0000_001f, 0x0000_0059),
     ("raisedRimLit", 0xffff_ffcc, 0xffff_ff1f),
     ("raisedShadowNear", 0x0000_000f, 0x0000_0040),
     ("raisedShadowFar", 0x0000_000d, 0x0000_0033),
