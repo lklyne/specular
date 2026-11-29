@@ -41,6 +41,8 @@ function threadRows(list, isShown, onPick, prefix, k) {
       .py(8)
       .flex()
       .flex_col()
+      // A Button centres what it holds; a row of a list reads from the left.
+      .items_start()
       .gap(2)
       .rounded(corner(6))
       .when(isShown(thread), (el) => el.bg(k.interactive))

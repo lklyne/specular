@@ -34,7 +34,7 @@
                   "content": { "mod": "toolbar", "props": { "hidden": [] } } },
                 { "id": "canvas", "type": "block", "content": "canvas" },
                 { "id": "chat", "type": "block", "size": { "px": 400 }, "background": "sidebar",
-                  "content": { "mod": "chat" } }
+                  "content": { "panel": "chat" } }
               ]
             }
           ]

@@ -21,7 +21,7 @@
         { "id": "canvas", "type": "block", "content": "canvas" },
         { "id": "sidebar", "type": "block", "size": { "px": 240 }, "content": { "mod": "sidebar" },
           "border": { "width": 1, "color": "#000000" } },
-        { "id": "chat", "type": "block", "size": { "px": 380 }, "content": { "mod": "chat" } }
+        { "id": "chat", "type": "block", "size": { "px": 380 }, "content": { "panel": "chat" } }
       ]
     },
     { "id": "status", "type": "block", "size": { "px": 22 }, "padding": [0, 8], "background": "toolbar",
