@@ -371,6 +371,7 @@ impl NativeCanvas {
             let _: () = msg_send![self.window, setTitle: &*title];
             let _: () = msg_send![self.window, setDocumentEdited: unsaved];
         }
+        crate::window_buttons::settle(self.window.cast());
     }
 
     /// Puts the canvas window where the user last left it. The first time,

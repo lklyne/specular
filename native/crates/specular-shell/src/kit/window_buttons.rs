@@ -82,6 +82,16 @@ pub(crate) fn apply(lights: Option<(f32, f32)>, window: &mut Window) {
     }
 }
 
+/// Lays the window's title bar out now and puts the buttons back, after a
+/// change `AppKit` answers by laying the title bar out again (the title,
+/// the unsaved dot). Done at once, the system's place for the buttons is
+/// never drawn.
+pub(crate) fn settle(ns_window: *mut AnyObject) {
+    // SAFETY: `layoutIfNeeded` on a live window, on the main thread.
+    let _: () = unsafe { msg_send![ns_window, layoutIfNeeded] };
+    follow::settle();
+}
+
 /// Closes the window as its close button does.
 pub(crate) fn close(window: &Window) {
     if let Some(ns_window) = ns_window(window) {

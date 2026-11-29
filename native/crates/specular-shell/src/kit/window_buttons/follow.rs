@@ -24,6 +24,12 @@ const FULL_SCREEN: usize = 1 << 14;
 /// `NSViewFrameDidChangeNotification`, whose value is its name.
 const FRAME_CHANGED: &str = "NSViewFrameDidChangeNotification";
 
+/// `NSWindowDidUpdateNotification`, whose value is its name: posted as the
+/// window is brought up to date each turn of the event loop, after its
+/// layout. `AppKit` can move the buttons again later in the same layout
+/// pass a frame change was answered in, so they are checked here too.
+const DID_UPDATE: &str = "NSWindowDidUpdateNotification";
+
 /// `NSWindowWillCloseNotification`, whose value is its name.
 const WILL_CLOSE: &str = "NSWindowWillCloseNotification";
 
@@ -116,11 +122,14 @@ fn watch(ns_window: *mut AnyObject) {
     let closing = RcBlock::new(|_: NonNull<AnyObject>| unwatch());
     let changed = NSString::from_str(FRAME_CHANGED);
     let will_close = NSString::from_str(WILL_CLOSE);
-    let mut tokens = Vec::with_capacity(3);
+    let did_update = NSString::from_str(DID_UPDATE);
+    let updated = RcBlock::new(|_: NonNull<AnyObject>| place(std::ptr::null_mut()));
+    let mut tokens = Vec::with_capacity(4);
     let center = center();
     for (name, object, block) in [
         (&*changed, close, &*moved),
         (&*changed, container, &*moved),
+        (&*did_update, ns_window, &*updated),
         (&*will_close, ns_window, &*closing),
     ] {
         // SAFETY: a documented call on the default centre, on the main
@@ -149,6 +158,11 @@ fn watch(ns_window: *mut AnyObject) {
         container,
         tokens,
     }));
+    place(std::ptr::null_mut());
+}
+
+/// Puts the buttons where they are wanted, if they are not there.
+pub(super) fn settle() {
     place(std::ptr::null_mut());
 }
 
