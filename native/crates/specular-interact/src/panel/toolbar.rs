@@ -265,7 +265,7 @@ pub fn toolbar(app: &App) -> ToolbarModel {
         }
     });
     let holds = app.sidebar_holds_title();
-    let lights = !holds && app.layout().look.traffic_lights.is_native();
+    let lights = !holds && crate::traffic_lights_at(app.layout().look.traffic_lights).is_some();
     let sidebar = (app.regions().sidebar && !holds).then(|| crate::sidebar::sidebar_toggle(app));
     ToolbarModel {
         theme: theme_button(app),

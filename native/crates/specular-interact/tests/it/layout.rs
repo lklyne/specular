@@ -7,8 +7,9 @@ use std::collections::BTreeMap;
 
 use serde_json::json;
 use specular_interact::{
-    Appearance, Content, Frame, HiddenWord, Layout, LayoutFile, Material, Overlay, Region,
-    SHIPPED_THEMES, Shown, ThemeFile, Toggles, TrafficLights, place, traffic_lights_at,
+    Appearance, Content, Frame, HiddenWord, LIGHTS_INSET, Layout, LayoutFile, Material, NodeKind,
+    Overlay, Region, SHIPPED_THEMES, Shown, ThemeFile, Toggles, TrafficLights, place,
+    traffic_lights_at,
 };
 
 #[test]
@@ -280,9 +281,9 @@ fn a_rounded_node_rounds_the_corners_it_shares_and_cuts_the_canvas() {
         (
             shown(),
             Frame {
-                x: 260.0,
+                x: 264.0,
                 y: 4.0,
-                width: 636.0,
+                width: 632.0,
                 height: 792.0,
             },
             vec![
@@ -416,51 +417,43 @@ fn the_sidebar_is_dragged_wider_within_its_limits() {
 }
 
 #[test]
-fn the_traffic_lights_sit_beside_the_top_left_block() {
+fn the_traffic_lights_stay_put_and_the_top_left_row_meets_them() {
     let theme = |name: &str| {
         let theme = (SHIPPED_THEMES.iter())
             .find(|theme| theme.name == name)
             .unwrap_or_else(|| panic!("no {name} theme"));
         Layout::parse(theme.layout).expect("a layout")
     };
-    let at = Layout::parse(
-        r#"{ "type": "column", "traffic_lights": { "x": 10, "y": 6 }, "padding": 4,
-             "children": [{ "id": "canvas", "type": "block", "content": "canvas" }] }"#,
-    )
-    .expect("a layout");
     let closed = Shown {
         sidebar: false,
         ..shown()
     };
     let window = Frame::sized(1200.0, 800.0);
-    for (name, layout, shown, want) in [
-        (
-            "glass, sidebar open",
-            theme("default"),
-            shown(),
-            Some((14.0, 13.0)),
-        ),
-        (
-            "glass, sidebar hidden",
-            theme("default"),
-            closed,
-            Some((18.0, 17.0)),
-        ),
-        ("full bleed", theme("classic"), shown(), Some((14.0, 13.0))),
-        (
-            "full bleed, sidebar hidden",
-            theme("classic"),
-            closed,
-            Some((14.0, 13.0)),
-        ),
-        ("put by the layout", at, closed, Some((10.0, 6.0))),
-        ("hidden", theme("retro"), shown(), None),
+    for (name, lights) in [
+        ("default", Some((16.0, 15.0))),
+        ("classic", Some(LIGHTS_INSET)),
+        ("studio", Some(LIGHTS_INSET)),
+        ("retro", None),
     ] {
-        let placed = place(&layout, &Toggles::default(), shown, window);
+        let layout = theme(name);
         assert_eq!(
-            traffic_lights_at(layout.look.traffic_lights, &placed),
-            want,
+            traffic_lights_at(layout.look.traffic_lights),
+            lights,
             "{name}"
         );
+        let Some((x, y)) = lights else { continue };
+        for (state, shown) in [("sidebar open", shown()), ("sidebar hidden", closed)] {
+            let placed = place(&layout, &Toggles::default(), shown, window);
+            let corner = (placed.iter())
+                .filter(|placed| placed.node.kind == NodeKind::Block && placed.frame.width > 0.0)
+                .map(|placed| (placed.frame.x, placed.frame.y))
+                .min_by(|a, b| a.1.total_cmp(&b.1).then(a.0.total_cmp(&b.0)))
+                .expect("a block");
+            assert_eq!(
+                corner,
+                (x - LIGHTS_INSET.0, y - LIGHTS_INSET.1),
+                "{name}, {state}: the top-left row sits where the lights centre on it"
+            );
+        }
     }
 }

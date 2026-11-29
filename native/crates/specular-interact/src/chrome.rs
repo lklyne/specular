@@ -231,6 +231,21 @@ impl App {
 
     /// Where the sidebar is drawn in the window, while it is.
     pub fn sidebar_frame(&self) -> Option<solve::Frame> {
+        let placed = self.solved_blocks();
+        sidebar_in(&placed)
+    }
+
+    /// Whether the sidebar is shown with no block above it, so it, not the
+    /// tab row, holds the traffic lights and its own toggle.
+    pub fn sidebar_holds_title(&self) -> bool {
+        let placed = self.solved_blocks();
+        sidebar_in(&placed)
+            .is_some_and(|sidebar| (placed.iter()).all(|(_, frame)| frame.y >= sidebar.y))
+    }
+
+    /// Every block shown with a box, and whether it is the sidebar, in the
+    /// window, or in a 1200 by 800 one before the window has a size.
+    fn solved_blocks(&self) -> Vec<(bool, solve::Frame)> {
         let shown = Shown::of(self);
         let size = self.session.viewport;
         let (width, height) = if size.x > 0.0 && size.y > 0.0 {
@@ -240,18 +255,13 @@ impl App {
         };
         let window = solve::Frame::sized(width, height);
         (self.chrome.solve(window, shown).into_iter())
-            .find(|placed| {
-                placed.node.is(Region::Sidebar.name())
+            .filter(|placed| {
+                placed.node.kind == NodeKind::Block
                     && placed.frame.width > 0.0
                     && placed.frame.height > 0.0
             })
-            .map(|placed| placed.frame)
-    }
-
-    /// Whether the sidebar is shown up to the window's top edge, so it, not
-    /// the tab row, holds the traffic lights and its own toggle.
-    pub fn sidebar_holds_title(&self) -> bool {
-        self.sidebar_frame().is_some_and(|frame| frame.y <= 0.0)
+            .map(|placed| (placed.node.is(Region::Sidebar.name()), placed.frame))
+            .collect()
     }
 
     /// The layout in force.
@@ -287,4 +297,9 @@ impl App {
     pub fn look(&self) -> Resolved {
         (self.layout().look).resolve(self.theme.appearance(), &self.chrome.themes)
     }
+}
+
+/// The sidebar's box among the blocks `App::solved_blocks` answers.
+fn sidebar_in(placed: &[(bool, solve::Frame)]) -> Option<solve::Frame> {
+    (placed.iter()).find_map(|&(sidebar, frame)| sidebar.then_some(frame))
 }

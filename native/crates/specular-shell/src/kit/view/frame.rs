@@ -44,7 +44,7 @@ fn boxes(models: &Models, size: (f32, f32), radius: f32) -> Boxes {
     let corners = specular_interact::corners(&placed, window, radius);
     Boxes {
         cut: specular_interact::canvas_clip(&placed, window, radius),
-        lights: specular_interact::traffic_lights_at(models.layout.look.traffic_lights, &placed),
+        lights: specular_interact::traffic_lights_at(models.layout.look.traffic_lights),
         shown: (placed.iter().zip(corners))
             .map(|(placed, corners)| (placed.node.clone(), placed.frame, corners))
             .collect(),

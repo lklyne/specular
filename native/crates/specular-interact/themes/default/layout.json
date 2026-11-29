@@ -3,6 +3,9 @@
   "id": "root",
   "type": "row",
   "material": "sidebar",
+  "traffic_lights": { "x": 16, "y": 15 },
+  "padding": 2,
+  "gap": 2,
   "share": { "mod": "share" },
   "toast": { "mod": "toast", "props": { "hidden": [] } },
   "menu": { "mod": "menu" },
@@ -14,7 +17,6 @@
     {
       "id": "main",
       "type": "column",
-      "padding": 4,
       "children": [
         {
           "id": "card",
