@@ -20,6 +20,20 @@ function stripes(k) {
   return v_flex().flex_1().gap(1).children(lines);
 }
 
+// A stretch of bare bar to drag by, drawn over by `face`. The bar goes
+// beside the boxes, never under them: a press on a box reaches whatever is
+// beneath it too, and two on the bar zoom the window.
+function bare(id, face, grow) {
+  return div()
+    .relative()
+    .when(grow, (el) => el.flex_1())
+    .h_full()
+    .flex()
+    .items_center()
+    .child(face)
+    .child(div().absolute().inset_0().child(WindowDrag.new(id, {})));
+}
+
 // A square title-bar box; `inner` draws the zoom box's smaller square.
 function box(id, command, k, inner) {
   return Button.new(id)
@@ -61,7 +75,6 @@ export default class Title extends View {
       .bg(k.toolbar)
       .border_b_1()
       .border_color(k.text)
-      .child(div().absolute().inset_0().child(WindowDrag.new("title.drag", {})))
       .child(
         h_flex()
           .relative()
@@ -71,9 +84,9 @@ export default class Title extends View {
           .items_center()
           .text_color(k.text)
           .child(box("title.close", "window.close", k, false))
-          .child(stripes(k))
-          .child(div().px(8).whitespace_nowrap().child(info.name || "Untitled"))
-          .child(stripes(k))
+          .child(bare("title.drag.left", stripes(k), true))
+          .child(bare("title.drag.name", div().px(8).whitespace_nowrap().child(info.name || "Untitled"), false))
+          .child(bare("title.drag.right", stripes(k), true))
           .child(box("title.zoom", "window.zoom", k, true))
           .child(collapse("title.collapse", k)),
       );

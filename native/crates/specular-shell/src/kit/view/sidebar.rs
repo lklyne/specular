@@ -239,28 +239,29 @@ impl ShellView {
 
 /// The sidebar's top while it reaches the window's top edge: bare title
 /// bar to drag the window by, with the traffic lights and then the
-/// sidebar's own toggle on it.
+/// sidebar's own toggle on it. The bare bar sits beside the toggle, not
+/// under it: a press reaches every hitbox under the pointer, and two
+/// presses on the toggle would zoom the window.
 fn title_bar(toggle: &SidebarButton) -> impl IntoElement {
-    div()
-        .relative()
+    h_flex()
         .h(px(TITLE))
         .flex_shrink_0()
+        .items_center()
         .child(
             div()
-                .absolute()
-                .top_0()
-                .left_0()
-                .size_full()
+                .id("sidebar-title-lights")
+                .w(px(TRAFFIC_LIGHTS))
+                .h_full()
+                .flex_shrink_0()
                 .child(super::tabs::window_drag()),
         )
+        .child(title_toggle(toggle))
         .child(
-            h_flex()
-                .absolute()
-                .top_0()
-                .left(px(TRAFFIC_LIGHTS))
-                .h(px(TITLE))
-                .items_center()
-                .child(title_toggle(toggle)),
+            div()
+                .id("sidebar-title-bare")
+                .flex_1()
+                .h_full()
+                .child(super::tabs::window_drag()),
         )
 }
 
@@ -387,11 +388,7 @@ fn project_head(project: &ProjectSection) -> impl IntoElement {
         .gap(crate::theme::space(1.0))
         .items_center()
         .cursor_pointer()
-        .text_color(if project.active {
-            theme::tinted(theme::text())
-        } else {
-            muted()
-        })
+        .text_color(muted())
         .child(
             div()
                 .flex_1()

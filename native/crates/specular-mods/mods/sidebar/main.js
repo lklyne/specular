@@ -176,7 +176,7 @@ function projectHead(section, k) {
     .flex()
     .items_center()
     .gap(4)
-    .text_color(section.active ? k.text : k.textMuted)
+    .text_color(k.textMuted)
     .on_click(() => press(section.id))
     .on_mouse_down("right", projectCard(section))
     .child(div().flex_1().min_w(0).truncate().child(title))
@@ -283,26 +283,23 @@ export default class Sidebar extends View {
     if (!hidden.has(PALETTE)) buttons.child(titleButton(PALETTE, "command", "Command palette", k, () => run("app.command-palette", {})));
     if (!hidden.has(model.open)) buttons.child(titleButton(model.open, "circle-plus", "Open a folder or a repo as a project", k, () => press(model.open)));
     // While the sidebar reaches the window's top it is the title bar there:
-    // the traffic lights, then its own toggle, over bare bar to drag by, and
-    // the palette and Open project at the right. Else those two head it.
+    // the traffic lights, then its own toggle, bare bar to drag by, and the
+    // palette and Open project at the right. Else those two head it. The
+    // bare bar sits beside the buttons, never under them: a press on a
+    // button reaches whatever is beneath it too, and two on the bar zoom
+    // the window.
     const title =
       model.title == null
         ? h_flex().flex_shrink_0().h(TITLE).px(HEAD_PAD).justify_end().child(buttons)
-        : div()
-            .relative()
+        : h_flex()
             .flex_shrink_0()
             .h(TITLE)
-            .child(div().absolute().top(0).left(0).size_full().child(WindowDrag.new("sidebar.drag", {})))
-            .child(
-              h_flex()
-                .absolute()
-                .top(0)
-                .left(TRAFFIC_LIGHTS)
-                .h(TITLE)
-                .items_center()
-                .child(titleButton(model.title.id, model.title.icon, model.title.label, k, () => press(model.title.id), k.toolbarText)),
-            )
-            .child(h_flex().absolute().top(0).right(HEAD_PAD).h(TITLE).items_center().child(buttons));
+            .items_center()
+            .child(div().w(TRAFFIC_LIGHTS).h_full().flex_shrink_0().child(WindowDrag.new("sidebar.drag.lights", {})))
+            .child(titleButton(model.title.id, model.title.icon, model.title.label, k, () => press(model.title.id), k.toolbarText))
+            .child(div().flex_1().h_full().child(WindowDrag.new("sidebar.drag", {})))
+            .child(buttons)
+            .child(div().w(HEAD_PAD).h_full().flex_shrink_0().child(WindowDrag.new("sidebar.drag.end", {})));
     return v_flex()
       .id("sidebar")
       .size_full()
