@@ -29,10 +29,14 @@ control page.size.0
 expect effects lacks set-page-viewport
 run edit.undo
 
+# the eye keeps its place in Fill, greyed out
+expect controls has view.others disabled
+
 # Device: the page at its own size, the camera held on it; what is hooked
 # to it is seen, the eye shut
 control view.lens.device
 expect tabs has lens device
+expect controls lacks view.others disabled
 expect effects has set-page-viewport { page: EntityId("p1"), viewport: CssSize { width: 400, height: 300 } }
 expect tabs has seen on
 expect tabs has seen placed
