@@ -8514,7 +8514,7 @@ dependencies = [
 
 [[package]]
 name = "specular-agent"
-version = "0.11.2"
+version = "0.12.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -8523,7 +8523,7 @@ dependencies = [
 
 [[package]]
 name = "specular-api"
-version = "0.11.2"
+version = "0.12.0"
 dependencies = [
  "glam",
  "serde",
@@ -8536,7 +8536,7 @@ dependencies = [
 
 [[package]]
 name = "specular-bench"
-version = "0.11.2"
+version = "0.12.0"
 dependencies = [
  "anyhow",
  "glam",
@@ -8549,7 +8549,7 @@ dependencies = [
 
 [[package]]
 name = "specular-cef"
-version = "0.11.2"
+version = "0.12.0"
 dependencies = [
  "cef",
  "glam",
@@ -8565,14 +8565,14 @@ dependencies = [
 
 [[package]]
 name = "specular-cef-helper"
-version = "0.11.2"
+version = "0.12.0"
 dependencies = [
  "cef",
 ]
 
 [[package]]
 name = "specular-cli"
-version = "0.11.2"
+version = "0.12.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -8583,7 +8583,7 @@ dependencies = [
 
 [[package]]
 name = "specular-compositor"
-version = "0.11.2"
+version = "0.12.0"
 dependencies = [
  "bytemuck",
  "glam",
@@ -8607,7 +8607,7 @@ dependencies = [
 
 [[package]]
 name = "specular-core"
-version = "0.11.2"
+version = "0.12.0"
 dependencies = [
  "glam",
  "serde",
@@ -8618,7 +8618,7 @@ dependencies = [
 
 [[package]]
 name = "specular-doc"
-version = "0.11.2"
+version = "0.12.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -8627,7 +8627,7 @@ dependencies = [
 
 [[package]]
 name = "specular-interact"
-version = "0.11.2"
+version = "0.12.0"
 dependencies = [
  "base64 0.23.1",
  "glam",
@@ -8646,7 +8646,7 @@ dependencies = [
 
 [[package]]
 name = "specular-mod-check"
-version = "0.11.2"
+version = "0.12.0"
 dependencies = [
  "anyhow",
  "gpui-pre",
@@ -8657,7 +8657,7 @@ dependencies = [
 
 [[package]]
 name = "specular-mods"
-version = "0.11.2"
+version = "0.12.0"
 dependencies = [
  "anyhow",
  "glam",
@@ -8676,7 +8676,7 @@ dependencies = [
 
 [[package]]
 name = "specular-prism"
-version = "0.11.2"
+version = "0.12.0"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -8687,7 +8687,7 @@ dependencies = [
 
 [[package]]
 name = "specular-scene"
-version = "0.11.2"
+version = "0.12.0"
 dependencies = [
  "glam",
  "pulldown-cmark",
@@ -8700,7 +8700,7 @@ dependencies = [
 
 [[package]]
 name = "specular-shell"
-version = "0.11.2"
+version = "0.12.0"
 dependencies = [
  "anyhow",
  "arboard",
@@ -8745,7 +8745,7 @@ dependencies = [
 
 [[package]]
 name = "specular-sync"
-version = "0.11.2"
+version = "0.12.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -8758,7 +8758,7 @@ dependencies = [
 
 [[package]]
 name = "specular-testkit"
-version = "0.11.2"
+version = "0.12.0"
 dependencies = [
  "glam",
  "insta",
@@ -8772,7 +8772,7 @@ dependencies = [
 
 [[package]]
 name = "specular-web"
-version = "0.11.2"
+version = "0.12.0"
 dependencies = [
  "console_error_panic_hook",
  "glam",
