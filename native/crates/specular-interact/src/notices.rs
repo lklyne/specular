@@ -87,10 +87,10 @@ pub fn notices(app: &App) -> Vec<AppNotice> {
         out.push(AppNotice {
             id: "share.failed".to_owned(),
             level: "error",
-            text: format!("Not shared: {reason}"),
+            text: reason.clone(),
             action: Some(NoticeAction {
                 label: "Try again",
-                run: "share.copy-link",
+                run: "share.generate",
                 args: Value::Null,
             }),
             dismiss: false,

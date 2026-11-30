@@ -98,14 +98,23 @@ fn a_published_canvas_goes_live_and_a_peer_joins_it() {
     let file = folder.join("Shared.canvas");
     let canvas = r#"{"nodes":[{"id":"t1","type":"text","x":0,"y":0,"width":200,"height":60,"text":"hi"}],"edges":[]}"#;
     std::fs::write(&file, canvas).expect("the canvas");
-    let links = publish::start(Publish {
+    let told = publish::start(Publish {
         file,
         title: "Shared".to_owned(),
         server,
-    })
-    .recv_timeout(Duration::from_secs(30))
-    .expect("an answer")
-    .expect("published");
+        page_count: 0,
+        pages: std::sync::mpsc::channel().1,
+    });
+    let links = loop {
+        match told
+            .recv_timeout(Duration::from_secs(30))
+            .expect("an answer")
+        {
+            publish::Note::Done(links) => break links,
+            publish::Note::Failed(reason) => panic!("not published: {reason}"),
+            publish::Note::Links(_) | publish::Note::Progress { .. } => {}
+        }
+    };
     assert!(links.view.contains("/c/") && links.view != links.edit);
 
     let second = Duration::from_secs(1);

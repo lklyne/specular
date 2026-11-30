@@ -201,7 +201,7 @@ app's log. The commands:
 - **chat**: `chat.toggle`, `chat.new-thread` `{id?: thread id, open?: bool}`, `chat.select` `{id: thread id}`, `chat.back`, `chat.close` `{id?: thread id}`, `chat.send` `{text: message, images?: [{type, data}], thread?: thread id}`, `chat.drop-draft`, `chat.stop` `{thread?: thread id}`, `chat.model` `{name: model name}`
 - **notice**: `notice.dismiss` `{id: notice id}`
 - **mods**: `mods.install`
-- **share**: `share.copy-link`, `share.access` `{scope: edit|comment|view|none}`, `share.join` `{link: url, fresh?: bool}`, `share.stop`
+- **share**: `share.generate`, `share.copy-link`, `share.access` `{scope: edit|comment|view|none}`, `share.join` `{link: url, fresh?: bool}`, `share.stop`
 - **control**: `control.press` `{id: control name}`
 
 ## The whole window (API 1.2)
@@ -705,6 +705,7 @@ Elements a mod places but cannot draw itself, imported from `specular`:
 - `Pattern`, `Pattern.new(id, { paint, width, height })`: a box filling
   its parent, painted with a paint (see "Patterns"): pinstripes, hatching,
   checks. Put it first in a `relative()` box and the content after it.
+- `Spinner`, `Spinner.new(id, { size, color })`: the app's spinning loading glyph, for work in progress (the share mod shows it while a link is made and its uploads go). Headless it is an empty box.
 - `Tip`, `Tip.new(id, { text, keys })` (1.11): the tooltip the app's own
   panels show, `text` under the pointer after a moment, with `keys` (`"⌘B"`,
   optional) in a chip at its right. The `keys` key has each command's. It covers its parent, so

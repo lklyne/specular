@@ -81,13 +81,22 @@ pub struct SidebarButton {
 pub struct ShareButton {
     /// Its name.
     pub id: ControlId,
-    /// Who the link lets in: only you, or anyone with it, to view, comment
-    /// or edit.
+    /// Which link it shows and copies: the one to view, comment or edit.
     pub access: Dropdown,
-    /// Copies the link, sharing the canvas first when it is not shared.
-    pub copy: Button,
-    /// Why the last share failed, under the button.
+    /// Generate link, until the canvas has links: off while they are made.
+    pub generate: Option<Button>,
+    /// The link for the access picked, once there is one.
+    pub link: Option<Label>,
+    /// Copies the link, beside it.
+    pub copy: Option<Button>,
+    /// How the publish goes ("Uploading 3 of 7…", "Up to date"), or why it
+    /// failed.
     pub note: Option<Label>,
+    /// Whether a publish is running: the links being made or the uploads
+    /// going, shown with a spinner.
+    pub busy: bool,
+    /// Stop sharing, while the canvas is shared: its links stop working.
+    pub stop: Option<Button>,
 }
 
 /// The toolbar's theme button, which flips the theme between light and

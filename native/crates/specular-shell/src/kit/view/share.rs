@@ -1,12 +1,15 @@
 //! The Share button at the right end of the tab row (ADR 0050), and its
-//! popover: who the link lets in, and Copy link. The popover's content is
-//! looked up in the models each frame, as an open dropdown's is.
+//! popover: which link to share, then Generate link; once made, the link
+//! with Copy beside it, how the uploads go, and Stop sharing. The popover's
+//! content is looked up in the models each frame, as an open dropdown's is.
 //!
 //! The access choices open in place, under their row, rather than in a
 //! popover of their own: a second popover's press would land outside the
 //! first and close it.
 
 use std::cell::Cell;
+
+use gpui_kit::prelude::FluentBuilder as _;
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::popover::Popover;
@@ -30,8 +33,8 @@ const ROW: f32 = 34.0;
 thread_local! {
     /// Whether the access choices are open under their row.
     static CHOOSING: Cell<bool> = const { Cell::new(false) };
-    /// Whether Copy link was pressed since the popover opened or the access
-    /// last changed: it reads "Link copied" then.
+    /// Whether Copy was pressed since the popover opened or the access last
+    /// changed: it reads "Copied" then.
     static COPIED: Cell<bool> = const { Cell::new(false) };
 }
 
@@ -98,42 +101,93 @@ fn content(model: &ShareButton) -> AnyElement {
                 })
         }))
     });
-    let copy = copy_button(model);
     v_flex()
         .w(px(WIDTH))
         .p(crate::theme::space(1.0))
         .gap(crate::theme::space(2.0))
         .child(trigger)
         .children(choices)
-        .child(copy)
+        .children(model.generate.as_ref().map(generate_button))
+        .children(link_row(model))
         .children(model.note.as_ref().map(|note| {
-            div()
-                .text_xs()
-                .text_color(theme::tinted(theme::text_muted()))
-                .child(SharedString::from(note.to_string()))
+            h_flex()
+                .gap_1p5()
+                .items_center()
+                .when(model.busy, |row| {
+                    row.child(
+                        gpui_kit::component::spinner::Spinner::new()
+                            .xsmall()
+                            .color(theme::tinted(theme::text_muted())),
+                    )
+                })
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(theme::tinted(theme::text_muted()))
+                        .child(SharedString::from(note.to_string())),
+                )
         }))
+        .children(model.stop.as_ref().map(stop_button))
         .into_any_element()
 }
 
-/// Copy link, which reads "Link copied" once it has.
-fn copy_button(model: &ShareButton) -> Button {
-    let action = model.copy.action.clone();
-    // Publishing first, or failed, it has not copied yet.
-    let copied = COPIED.get() && model.copy.enabled && model.note.is_none();
-    let label = if copied {
-        "Link copied".to_owned()
-    } else {
-        model.copy.label.to_string()
-    };
-    Button::new(element_id(&model.copy.id))
+/// Generate link, the popover's first step.
+fn generate_button(button: &specular_interact::Button) -> Button {
+    let action = button.action.clone();
+    Button::new(element_id(&button.id))
         .primary()
         .w_full()
         .h(px(ROW))
         .rounded(crate::theme::corner(RADIUS))
-        .disabled(!model.copy.enabled)
+        .disabled(!button.enabled)
+        .loading(!button.enabled)
+        .child(text(button.label.to_string()))
+        .child(mark(&button.id))
+        .on_click(move |_, window, cx| run(&action, window, cx))
+}
+
+/// The link in a box, cut short at its end, with Copy beside it.
+fn link_row(model: &ShareButton) -> Option<gpui_kit::Div> {
+    let (link, copy) = (model.link.as_ref()?, model.copy.as_ref()?);
+    let field = div()
+        .flex_1()
+        .min_w_0()
+        .h(px(ROW))
+        .px(crate::theme::space(2.5))
+        .flex()
+        .items_center()
+        .rounded(crate::theme::corner(RADIUS))
+        .border_1()
+        .border_color(theme::tinted(theme::chrome_border()))
+        .text_xs()
+        .text_color(theme::tinted(theme::text_muted()))
+        .child(div().truncate().child(SharedString::from(link.to_string())));
+    Some(
+        h_flex()
+            .w_full()
+            .gap(crate::theme::space(1.5))
+            .child(field)
+            .child(copy_button(copy)),
+    )
+}
+
+/// Copy, which reads "Copied" once it has.
+fn copy_button(copy: &specular_interact::Button) -> Button {
+    let action = copy.action.clone();
+    let copied = COPIED.get();
+    let label = if copied {
+        "Copied".to_owned()
+    } else {
+        copy.label.to_string()
+    };
+    Button::new(element_id(&copy.id))
+        .primary()
+        .h(px(ROW))
+        .px(crate::theme::space(3.0))
+        .rounded(crate::theme::corner(RADIUS))
         .child(
             h_flex()
-                .gap_1p5()
+                .gap_1()
                 .items_center()
                 .children(copied.then(|| {
                     glyph(
@@ -146,9 +200,28 @@ fn copy_button(model: &ShareButton) -> Button {
                 }))
                 .child(text(label)),
         )
-        .child(mark(&model.copy.id))
+        .child(mark(&copy.id))
         .on_click(move |_, window, cx| {
             COPIED.set(true);
+            run(&action, window, cx);
+        })
+}
+
+/// Stop sharing, quiet under the rest.
+fn stop_button(stop: &specular_interact::Button) -> Button {
+    let action = stop.action.clone();
+    Button::new(element_id(&stop.id))
+        .ghost()
+        .small()
+        .child(
+            div()
+                .text_xs()
+                .text_color(theme::tinted(theme::text_muted()))
+                .child(SharedString::from(stop.label.to_string())),
+        )
+        .child(mark(&stop.id))
+        .on_click(move |_, window, cx| {
+            COPIED.set(false);
             run(&action, window, cx);
         })
 }

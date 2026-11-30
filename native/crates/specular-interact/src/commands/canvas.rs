@@ -180,10 +180,18 @@ pub(super) const CANVAS: &[CommandSpec] = &[
 /// Sharing the active canvas.
 pub(super) const SHARE: &[CommandSpec] = &[
     CommandSpec {
+        name: "share.generate",
+        label: "",
+        args: "",
+        about: "Make the active canvas's links and publish it, with a snapshot of each page.",
+        enabled: idle,
+        build: |_| act(Action::Share(ShareAction::Generate)),
+    },
+    CommandSpec {
         name: "share.copy-link",
         label: "",
         args: "",
-        about: "Copy the active canvas's link, publishing it first when it is not shared.",
+        about: "Copy the active canvas's link for the access picked, generating it first when there is none.",
         enabled: idle,
         build: |_| act(Action::Share(ShareAction::CopyLink)),
     },
@@ -191,7 +199,7 @@ pub(super) const SHARE: &[CommandSpec] = &[
         name: "share.access",
         label: "",
         args: "{scope: edit|comment|view|none}",
-        about: "Choose who the active canvas's link lets in; none stops sharing it.",
+        about: "Choose which link the active canvas's Share popover shows and copies; none stops sharing it.",
         enabled: idle,
         build: |args| {
             let scope = choice(
@@ -228,9 +236,9 @@ pub(super) const SHARE: &[CommandSpec] = &[
         name: "share.stop",
         label: "",
         args: "",
-        about: "Stop sharing the active canvas, keeping its document as it is.",
+        about: "Stop sharing the active canvas: its links stop working. Its document stays as it is.",
         enabled: idle,
-        build: |_| Ok(Run::Api(ApiRun::Unshare)),
+        build: |_| act(Action::Share(ShareAction::Stop)),
     },
 ];
 
