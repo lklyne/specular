@@ -15,7 +15,7 @@
 #     Frameworks/Sparkle.framework                  the updater (scripts/fetch-sparkle.sh)
 #     Resources/Assets.car, AppIcon.icns            the icon, compiled from assets/AppIcon.icon
 #     Resources/starter-space/                      what a new space starts with
-#     Resources/bin/agent-browser                   the CLI's browse verbs (scripts/build-agent-browser.sh)
+#     Resources/bin/agent-browser                   the CLI's browse verbs (scripts/fetch-agent-browser.sh)
 #     Resources/skills/                             the specular skill, and the ones agent-browser reads
 #
 # The name, the bundle id (`com.lyleklyne.specular`) and the data folder
@@ -97,12 +97,12 @@ if [[ "$build" == 1 ]]; then
   (cd "$native_dir" && cargo build ${flag[@]+"${flag[@]}"} -p specular-cli -p specular-mod-check)
   (cd "$native_dir/helper" && bun install --frozen-lockfile && bun run build)
 fi
-# Built whatever --no-build says: its own cache makes a second run quick.
-agent_browser="${AGENT_BROWSER_BIN:-$("$native_dir/scripts/build-agent-browser.sh" | tail -n 1)}"
+# Fetched whatever --no-build says: its own cache makes a second run quick.
+agent_browser="${AGENT_BROWSER_BIN:-$("$native_dir/scripts/fetch-agent-browser.sh" | tail -n 1)}"
 [[ -x "$agent_browser" ]] || { echo "missing agent-browser at $agent_browser" >&2; exit 1; }
-# The source tree the binary was built in holds the skill it reads.
-core_skill="${AGENT_BROWSER_CORE_SKILL:-${agent_browser%/cli/target/release/agent-browser}/skill-data/core}"
-[[ -f "$core_skill/SKILL.md" ]] || { echo "missing agent-browser's core skill at $core_skill" >&2; exit 1; }
+# The release's core skill sits beside the binary it came with.
+core_skill="${AGENT_BROWSER_CORE_SKILL:-$(dirname "$agent_browser")/../skill-data/core}"
+[[ -f "$core_skill/SKILL.md" ]] || { echo "missing agent-browser's core skill at $core_skill; set AGENT_BROWSER_CORE_SKILL" >&2; exit 1; }
 for built in "$bin" "$cef_helper_bin" "$cli_bin" "$mod_check_bin"; do
   [[ -x "$built" ]] || { echo "missing $built; build it, or drop --no-build" >&2; exit 1; }
 done
