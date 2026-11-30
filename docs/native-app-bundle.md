@@ -40,8 +40,8 @@ Specular.app/Contents/
   Frameworks/Sparkle.framework                      the updater
   Resources/Assets.car, AppIcon.icns                compiled from specular-shell/assets/AppIcon.icon
   Resources/starter-space/                          resources/starter-space
-  Resources/bin/agent-browser                       the CLI's browse verbs, from native/scripts/build-agent-browser.sh
-  Resources/skills/specular, skills/core            the specular skill, and the one agent-browser reads
+  Resources/bin/agent-browser                       the CLI's browse verbs, from native/scripts/fetch-agent-browser.sh
+  Resources/skills/specular, skills/core            the specular skill, and agent-browser's own (the CLI names the folder to it)
 ```
 
 Each Chromium helper holds `specular-cef-helper`. Chromium starts it with a

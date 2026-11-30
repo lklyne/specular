@@ -61,6 +61,30 @@ manual and skills in this repo in their own commit before the changelog;
 put website changes up as a PR on `lklyne/specular-web` and give its link
 in the report. If nothing user-facing changed, say so and go on.
 
+### Step 2c: Check the pinned browsers
+
+The app ships two browsers at pinned versions, and it loads live sites, so
+each release should carry current ones:
+
+- **CEF**, the Chromium that draws pages: `cef` under
+  `[workspace.dependencies]` in `native/Cargo.toml`. Compare it with
+  `cargo search cef --limit 1`.
+- **agent-browser**, which the CLI's browse verbs run: `VERSION` in
+  `native/scripts/fetch-agent-browser.sh`. Compare it with
+  `gh release view --repo vercel-labs/agent-browser --json tagName`.
+
+If both are current, say so and go on. If either is behind, tell the user
+how far and ask whether to bump before this release. A bump is its own PR,
+merged before the release starts, never part of the release commits:
+
+- CEF: set the version, `cargo update -p cef --precise <version>`, fix what
+  the new bindings changed in `specular-cef`, then bundle and run
+  `fixtures/scenarios/run.sh --cef` and the bench in a release build. The
+  user looks at real pages before it merges.
+- agent-browser: set the version and the three checksums in the fetch
+  script, add any new value-taking flags to `VALUE_FLAGS`
+  (`specular-cli/src/args.rs`), and run `fixtures/scenarios/cef/cli-pages.sh`.
+
 ### Step 3: Infer version bump, ask user to confirm
 
 Infer the bump from commits — don't present it as an open question. Read the actual changes, not just prefixes:

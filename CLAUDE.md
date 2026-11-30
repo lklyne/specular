@@ -186,7 +186,8 @@ merging a feature branch that changes what mod authors or agents meet),
 bring the mod manual (`native/crates/specular-mods/mods/README.md`,
 `specular.d.ts`), the skills (`resources/skills/` and `.claude/skills/`)
 and the website docs (`lklyne/specular-web`, `src/pages/docs/`) up to date.
-The `release` skill's step 2b walks it.
+The `release` skill's step 2b walks it. Its step 2c checks the pinned
+browsers (CEF and agent-browser) against upstream.
 
 ## Agent skills
 
