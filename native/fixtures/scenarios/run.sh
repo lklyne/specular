@@ -18,10 +18,10 @@
 #           the window floats above the others. KIT_APP names another build
 #           (a bundle's inner binary), KIT_ARGS adds arguments
 #           (`--source cef`), KIT_WRAP wraps each run (`lockf /tmp/w.lock`).
-# --cef     cef/*.txt on real pages, then cef/cli-pages.sh when the
-#           `specular` CLI is installed. It needs a bundled debug CEF build
-#           (see native/README.md); CEF_APP names its inner binary. `{site}`
-#           in a script is the address cef/ is served at.
+# --cef     cef/*.txt on real pages, then cef/cli-pages.sh and
+#           cef/presence.sh when the `specular` CLI is installed. It needs a
+#           bundled debug CEF build (see native/README.md); CEF_APP names its
+#           inner binary. `{site}` in a script is the address cef/ is served at.
 # --cli     cli/run.sh: every `specular` CLI verb against the Kit app on a
 #           scratch space, one case a line (cli/cases.py).
 #
@@ -129,13 +129,15 @@ for name in "$@"; do
 done
 
 if [ "$mode" = cef ] && command -v specular >/dev/null; then
-    if "$here/cef/cli-pages.sh" "$app" "$out/cli-pages" >"$out/cli-pages.log" 2>&1; then
-        passed=$((passed + 1))
-        echo "pass cli-pages"
-    else
-        failed="$failed cli-pages"
-        echo "FAIL cli-pages (see $out/cli-pages.log)"
-    fi
+    for verbs in cli-pages presence; do
+        if "$here/cef/$verbs.sh" "$app" "$out/$verbs" >"$out/$verbs.log" 2>&1; then
+            passed=$((passed + 1))
+            echo "pass $verbs"
+        else
+            failed="$failed $verbs"
+            echo "FAIL $verbs (see $out/$verbs.log)"
+        fi
+    done
 fi
 
 echo "$passed passed${failed:+, failed:$failed}"

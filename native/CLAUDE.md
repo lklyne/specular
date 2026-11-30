@@ -302,7 +302,9 @@ logs the port it took and the `SPECULAR_DISCOVERY_FILE=` to pass the CLI.
   CDP websocket, which `GET /pages/<id>/cdp-target` names. The routing is
   `specular_api::cdp::PageProxy`, the sockets are `specular-shell/src/cdp/`,
   and `fixtures/scenarios/cef/cli-pages.sh` runs every verb against a
-  bundled debug CEF app on a scratch space (`CLI=` names the CLI binary).
+  bundled debug CEF app on a scratch space (`CLI=` names the CLI binary);
+  `cef/presence.sh` checks that each verb's input moves the agent's cursor
+  and waits for it (ADR 0064).
   `fixtures/scenarios/run.sh --cef` runs it with `cef/sync.txt`, a sync
   set of two widths, on the same bundle.
 - The CLI runs agent-browser as upstream ships it, at the release pinned
