@@ -355,7 +355,7 @@ fn the_sidebar_renders_on_change_only_and_inside_a_frame(cx: &mut TestAppContext
     let mut loaded = timed_load(&app, "sidebar", json!({}), SIZE, cx);
     assert_eq!(
         loaded.reads("sidebar"),
-        ["look", "mods/sidebar/props", "panels/sidebar"]
+        ["keys", "look", "mods/sidebar/props", "panels/sidebar"]
     );
     assert_eq!(loaded.idle_renders(), 0, "no script render while idle");
     assert_eq!(

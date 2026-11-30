@@ -12,7 +12,7 @@ wait 50
 
 # nothing has a tab until it is opened in one, and only one page or one
 # Document selected can be
-expect tabs is view.canvas "Canvas" File active
+expect tabs is view.canvas "Canvas" Canvas active
 expect controls lacks view.open
 select s
 expect controls lacks view.open
@@ -122,7 +122,7 @@ control view.item.p1.close
 expect showing p2
 control view.item.p2.close
 expect showing canvas
-expect tabs is view.canvas "Canvas" File active
+expect tabs is view.canvas "Canvas" Canvas active
 
 # an item view whose item goes falls back to the canvas
 select p1

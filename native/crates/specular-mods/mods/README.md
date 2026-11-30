@@ -606,8 +606,7 @@ in `mods/lib/chat.css`), which a page may set. The app rewrites
 `mod.json` is a button in the agent panel's header while a thread is open,
 the app's panel and the `chat` mod alike, run with `{thread}`: the open
 thread's id. `panels/chat` lists them as `actions: [{command, title,
-args}]`. The shipped `thread` mod's `place` is one ("Put this thread on
-the canvas").
+args}]`.
 
 **Threads on the canvas.** The shipped `thread` mod makes each thread a
 canvas item: `thread/new` (the palette's "Add a chat thread block") starts
@@ -661,7 +660,8 @@ mods are the canvas's Notes and Pages, drawn from the `kind: "notes"` and
 
 `"starts_off": true` keeps a mod off until a person turns it on in
 Settings > Mods (`modsOn` in the preferences file). `notes` and `pages`
-start off, so the sidebar is just the projects until one is turned on.
+start off, so the sidebar is just the projects until one is turned on;
+so does `watercolor`, so its brush is not in the toolbar until it is.
 With no section on, the app's own sidebar drops its Canvases head and shows
 each project's head.
 
@@ -703,8 +703,9 @@ Elements a mod places but cannot draw itself, imported from `specular`:
 - `Pattern`, `Pattern.new(id, { paint, width, height })`: a box filling
   its parent, painted with a paint (see "Patterns"): pinstripes, hatching,
   checks. Put it first in a `relative()` box and the content after it.
-- `Tip`, `Tip.new(id, { text })` (1.11): the tooltip the app's own panels
-  show, `text` under the pointer after a moment. It covers its parent, so
+- `Tip`, `Tip.new(id, { text, keys })` (1.11): the tooltip the app's own
+  panels show, `text` under the pointer after a moment, with `keys` (`"⌘B"`,
+  optional) in a chip at its right. The `keys` key has each command's. It covers its parent, so
   put it in the button's `relative()` box; presses pass through it to the
   button. gpui-shell's `.tooltip(text)` shows nothing in the app's window
   (its layer belongs to a window root the app does not use): write `Tip`.
@@ -772,7 +773,7 @@ Elements a mod places but cannot draw itself, imported from `specular`:
 | `star` | a star among the shape tool's shapes | `tool`, `canvas/mod_items`, `call` | always (a canvas mod) |
 | `thread` | a chat thread as a canvas item, live, with a composer | `canvas/mod_items`, `chat/thread/<id>`, `call` | always (a canvas mod) |
 | `feed` | image-feed canvas items, a palette entry and a Shuffle command | `canvas/mod_items`, `call` | always (a canvas mod) |
-| `watercolor` | a brush the app draws, its strokes as items, a colour command | `tool`, `canvas/mod_items`, `call` | always (a canvas mod) |
+| `watercolor` | a brush the app draws, its strokes as items, a colour command | `tool`, `canvas/mod_items`, `call` | off until turned on (`starts_off`) |
 
 The menu mod leaves the keys with the canvas: Escape closes it, but the
 arrows and Return do not move through it as the app's own menu's do.

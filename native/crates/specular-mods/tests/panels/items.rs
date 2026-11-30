@@ -11,7 +11,7 @@ use std::path::Path;
 use serde_json::{Value, json};
 use specular_doc::{Color, ColorPreset, Kind, ShapeKind};
 use specular_interact::mods::{InstalledMod, ModCatalog, ModManifest};
-use specular_interact::{Event, run_named};
+use specular_interact::{Action, Event, SettingAction, run_named};
 use specular_mods::shipped;
 use specular_testkit::TestApp;
 
@@ -38,6 +38,10 @@ fn installed(name: &str) -> InstalledMod {
 /// An app with the shipped canvas mods installed.
 fn app_with_mods() -> TestApp {
     let mut app = window_app();
+    app.act(Action::Setting(SettingAction::Mod(
+        "watercolor".into(),
+        true,
+    )));
     let mods = ["feed", "watercolor"].map(installed).to_vec();
     app.send(Event::ModCatalog(ModCatalog { mods }));
     app

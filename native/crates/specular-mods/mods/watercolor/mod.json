@@ -1,6 +1,7 @@
 {
   "api": "1.6",
   "title": "Watercolor",
+  "starts_off": true,
   "tools": [{
     "name": "brush", "title": "Watercolor brush", "icon": "brush-highlighter",
     "stroke": [

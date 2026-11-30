@@ -22,18 +22,28 @@ import { state, props, run, colors, corner, openOverlay, Field, Icon, SidebarSec
 
 // The sizes are the app's own sidebar's (`kit/view/sidebar.rs`).
 const ROW = 28;
-const ROW_LEFT = 22;
+// A canvas row's glyph starts where a project head's name does.
+const ROW_LEFT = 12;
 const ROW_RIGHT = 16;
+const PILL_INSET = 4;
+const CLEAR = "#00000000";
 const HEAD = 36;
 const HEAD_PAD = 12;
 const HEAD_BUTTON = 22;
 const ADD = 26;
 const ICON = 14;
+const CANVAS_ICON = 16;
 const FOLD = 12;
 const HOVERED = "project-head";
 const TITLE = 38;
 const TRAFFIC_LIGHTS = 86;
 const PALETTE = "sidebar.palette";
+// A `Button` sets a line height of 1.25, too short for descenders once a
+// label clips to its box, so a label sets its own.
+const LABEL_LINE = 18;
+const HEAD_TEXT = 11;
+
+const label = (text) => div().min_w(0).truncate().line_height(LABEL_LINE).child(text);
 
 const press = (id) => run("control.press", { id });
 
@@ -76,13 +86,25 @@ const headMove = (section) => (event) => {
 // A glyph button's name under the pointer, over the whole button. Its box
 // must be `relative()`. Not gpui-shell's `tooltip`, which shows nothing in
 // the app's window.
-const tip = (id, text) => Tip.new(`${id}.tip`, { text });
+const tip = (id, text, keys) => Tip.new(`${id}.tip`, { text, keys });
+
+// The key that runs `command`, as the menus write it (`⌘B`): a person's
+// own from keys.json first, else the app's, unless they took it away.
+function keysFor(command) {
+  const rows = state("keys") ?? [];
+  const row = rows.find((each) => each.command === command && each.args == null);
+  if (row == null) return undefined;
+  const taken = rows.some(
+    (each) => each.from === "keys.json" && each.command == null && each.keys === row.keys && each.context === row.context,
+  );
+  return taken ? undefined : row.keys;
+}
 
 // A glyph button in the title row, muted. The bar to drag the window by is
 // under it: a second press must not reach it as a double click, which
 // zooms the window. With `hoverColor` the glyph turns that under the
 // pointer.
-function titleButton(id, icon, text, k, onPress, hoverColor = undefined) {
+function titleButton(id, icon, text, keys, k, onPress, hoverColor = undefined) {
   return Button.new(id)
     .group(id)
     .relative()
@@ -97,7 +119,7 @@ function titleButton(id, icon, text, k, onPress, hoverColor = undefined) {
       onPress();
     })
     .child(Icon.new(`${id}.glyph`, { control: id, name: icon, size: ICON, color: k.textMuted, hoverColor, group: id }))
-    .child(tip(id, text));
+    .child(tip(id, text, keys));
 }
 
 function rename(row) {
@@ -114,31 +136,41 @@ function rename(row) {
   });
 }
 
-// A canvas: its glyph, its name, and a check while it is the one shown.
+// A canvas: its glyph and its name, muted until the pointer is on it or it
+// is the one shown, which sits in a filled pill. The rim is there on every
+// row, clear until active, so the pill does not shift the row by its width.
 function canvasRow(row, k) {
+  const active = row.active && !row.renaming;
   return Button.new(row.id)
+    .group(row.id)
     .h(ROW)
     .flex_shrink_0()
-    .pl(ROW_LEFT)
-    .pr(ROW_RIGHT)
+    .mx(PILL_INSET)
+    .pl(ROW_LEFT - PILL_INSET - 1)
+    .pr(ROW_RIGHT - PILL_INSET)
     .flex()
     .items_center()
     .gap(8)
-    .hover((el) => el.bg(k.interactiveHover))
+    .rounded(corner(ROW / 2))
+    .font_weight(500)
+    .border_1()
+    .border_color(active ? k.divider : CLEAR)
+    .text_color(active ? k.text : k.textMuted)
+    .when(active, (el) => el.bg(k.on))
+    .when(!active, (el) => el.hover((el) => el.text_color(k.text)))
     .on_click((event) => {
       if (row.renaming) return;
       if (event.click_count >= 2) rename(row);
       else press(row.id);
     })
     .on_mouse_down("right", canvasMenu(row))
-    .child(Icon.new(`${row.id}.glyph`, { name: "file", size: ICON, color: k.textMuted }))
+    .child(
+      Icon.new(`${row.id}.glyph`, { name: "canvas", size: CANVAS_ICON, color: active ? k.text : k.textMuted, hoverColor: k.text, group: row.id }),
+    )
     .child(
       row.renaming
         ? div().flex_1().min_w(0).child(Field.new(row.rename, { control: row.rename }))
-        : div().flex_1().min_w(0).truncate().child(row.label),
-    )
-    .when(row.active && !row.renaming, (el) =>
-      el.child(Icon.new(`${row.id}.check`, { name: "check", size: ICON, color: k.text })),
+        : label(row.label).flex_1(),
     );
 }
 
@@ -176,10 +208,12 @@ function projectHead(section, k) {
     .flex()
     .items_center()
     .gap(4)
+    .text_size(HEAD_TEXT)
+    .font_weight(500)
     .text_color(k.textMuted)
     .on_click(() => press(section.id))
     .on_mouse_down("right", projectCard(section))
-    .child(div().flex_1().min_w(0).truncate().child(title))
+    .child(label(title).flex_1())
     .child(
       h_flex()
         .flex_shrink_0()
@@ -227,7 +261,7 @@ function canvases(section, model, hidden, k) {
         .gap(6)
         .font_weight(500)
         .on_click(() => press(section.id))
-        .child(div().min_w(0).truncate().child(section.title))
+        .child(label(section.title))
         .child(Icon.new(`${section.id}.glyph`, { name: section.folded ? "chevron-right" : "chevron-down", size: FOLD, color: k.text })),
     )
     .when(!hidden.has(model.add), (el) =>
@@ -280,8 +314,8 @@ export default class Sidebar extends View {
       )
       .child(SidebarSections.new("sidebar.sections", {}));
     const buttons = h_flex().gap(2).items_center();
-    if (!hidden.has(PALETTE)) buttons.child(titleButton(PALETTE, "command", "Command palette", k, () => run("app.command-palette", {})));
-    if (!hidden.has(model.open)) buttons.child(titleButton(model.open, "circle-plus", "Open a folder or a repo as a project", k, () => press(model.open)));
+    if (!hidden.has(PALETTE)) buttons.child(titleButton(PALETTE, "command", "Command palette", keysFor("app.command-palette"), k, () => run("app.command-palette", {})));
+    if (!hidden.has(model.open)) buttons.child(titleButton(model.open, "circle-plus", "Open a folder or a repo as a project", keysFor("project.open"), k, () => press(model.open)));
     // While the sidebar reaches the window's top it is the title bar there:
     // the traffic lights, then its own toggle, bare bar to drag by, and the
     // palette and Open project at the right. Else those two head it. The
@@ -296,7 +330,7 @@ export default class Sidebar extends View {
             .h(TITLE)
             .items_center()
             .child(div().w(TRAFFIC_LIGHTS).h_full().flex_shrink_0().child(WindowDrag.new("sidebar.drag.lights", {})))
-            .child(titleButton(model.title.id, model.title.icon, model.title.label, k, () => press(model.title.id), k.toolbarText))
+            .child(titleButton(model.title.id, model.title.icon, model.title.label, keysFor("view.toggle-sidebar"), k, () => press(model.title.id), k.toolbarText))
             .child(div().flex_1().h_full().child(WindowDrag.new("sidebar.drag", {})))
             .child(buttons)
             .child(div().w(HEAD_PAD).h_full().flex_shrink_0().child(WindowDrag.new("sidebar.drag.end", {})));
