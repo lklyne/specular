@@ -6,31 +6,36 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
-## [0.12.0] - 2026-11-29 — Themes, Mods, Projects in the Sidebar
+## [0.12.0] - 2026-11-30 — Themes, Mods, Projects in the Sidebar
 
 ### New
 
 - **Themes.** Settings has an Appearance page with a tile for each theme. Three ship: the default macOS look (a rounded card on the window's glass), Full bleed (the look Specular had before) and Retro (System 7, title bar and all). A theme is a folder of a layout, its colours and its own mods in `themes/` in the app's folder, so you can copy one and make it yours.
 - **Mods.** The toolbar, tabs, sidebar, dock, palette, Share, notices and the right-click menu are drawn by mods: small folders of JavaScript you can read, copy and change. `specular mod clone toolbar --use` gives you a copy that reloads as you save it. Edit a shipped mod in place and the app keeps your edit as `<name>-edited` instead of writing over it. Turn mods on and off in Settings > Mods.
-- **Mods on the canvas.** A mod can add its own canvas items, tools, shapes and commands. Feed, Watercolor and Star ship as examples, and a mod's shapes show up in the shape tool beside the built-in ones.
+- **Mods on the canvas.** A mod can add its own canvas items, tools, shapes and commands. Feed, Watercolor and Star ship as examples (Watercolor starts off), and a mod's shapes show up in the shape tool beside the built-in ones.
 - **Your own layout.** `layouts/custom.json` is a layout the app never rewrites, and `specular mod clone --use` starts it for you. Hide a region, move the sidebar, round the corners. Command+Shift+L steps through layouts, and Control+Option+Shift+Escape puts the shipped one back. `keys.json` rebinds keys.
-- **Projects in the sidebar.** The sidebar lists projects, and a repo is a project. A project's details open as a card from its head, and that card replaces Settings > Repos. Notes and Pages are sidebar sections you can turn on in Settings > Mods.
+- **Projects in the sidebar.** The sidebar lists projects, and a repo is a project. A project's details open as a card from its head, and which repo a site writes to is set there too. Notes and Pages are sidebar sections you can turn on in Settings > Mods.
 - **Threads on the canvas.** Put an agent thread on the canvas as a block and keep working in it there, with the same composer as the panel, pasted images included. A comment you send from a thread block goes into that thread.
-- **See what agents are doing.** An agent cursor moves for everything an agent does, on pages and on the canvas. Agents on the canvas show as badges beside Share. Click one to follow it, and move the camera or press Escape to stop.
-- **Share links.** Publish a canvas and share a link to it. People open it in a browser, look around and leave comments.
+- **See what agents are doing.** An agent cursor moves for everything an agent does, on pages and on the canvas, and a click or keystroke waits until the cursor gets there. Two agents on one page no longer lose each other's clicks or type into each other's fields. Agents on the canvas show as badges beside Share. Click one to follow it, and move the camera or press Escape to stop.
+- **Share links.** Publish a canvas and share a link to it. People open it in a browser, look around and leave comments. Generate link hands you the link straight away while pages and files upload behind it, and Stop sharing turns every link off.
 - **Command palette.** Press Command+K to find and run any command. The menus, the right-click menu and the CLI read the same list: `specular commands` lists them, `specular run <name>` runs one and `specular state` reads what the app is showing.
 - **Pages from your space can talk to the app.** A page whose file is inside the space folder gets `window.specular`, to read state and run commands.
 
 ### Improvements
 
-- The sidebar runs to the top of the window, with a toggle of its own, the palette and Open project in its title row. Drag its edge to make it wider.
-- The tools float over the canvas while the sidebar is hidden.
+- The sidebar runs to the top of the window and slides open and shut, with a toggle of its own, the palette and Open project in its title row. The canvas you're on sits in a filled pill, and tooltips show their keyboard shortcuts. Drag its edge to make it wider.
+- The tools float at the bottom of the canvas by default. Settings > Tools docks them again.
+- The lenses are tabs in one track.
+- Right-click a page for its Device, Frame and Frame color.
+- Copy link says Link copied once it has.
 - The palette closes on a press outside it.
 - Tick a task in a Document without going into editing.
 - A notice names the page it is about and offers Show.
 - Agents add to the open canvas, and make a new canvas only when asked.
+- Agents get agent-browser's modern web guidance skill, bundled with the app.
 - `specular shot` saves the canvas as a PNG.
 - Setup also installs the `specular-mods` skill, which tells an agent how to write a mod. If you already installed the `specular` skill, you get it the next time the app starts.
+- Pages run on Chromium 158.
 
 ### Fixes
 
@@ -43,10 +48,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 - The layout you chose is kept across restarts.
 - A thinking agent cursor wanders a few pixels, not a dozen, and its label sits closer to its tip.
 - Scrolling a long Document while you edit it is smooth.
+- Sidebar labels no longer clip their descenders.
 
 ### Removed
 
-- Settings > Repos. Each project's card has what it held.
+- Settings > Repos, and the dock's repo picker. Each project's card has what they held.
 
 ## [0.11.2] - 2026-10-29 — Bug Fixes
 
