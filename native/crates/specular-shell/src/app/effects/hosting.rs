@@ -22,7 +22,7 @@ impl<W: ShellWindow> Runtime<W> {
         }
     }
 
-    /// Lets the agent whose cursor has arrived carry out its act.
+    /// Sends on the agent's input whose cursor has arrived.
     pub(super) fn agent_go(&self, ticket: u64) {
         tracing::debug!(ticket, "the agent's cursor is there");
         if let Some(cdp) = &self.cdp {

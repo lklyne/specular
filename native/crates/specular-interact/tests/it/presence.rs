@@ -10,7 +10,7 @@ use glam::DVec2;
 use specular_core::Modifiers;
 use specular_doc::{Command, Rect};
 use specular_interact::{
-    Action, AgentAct, ApiCall, ApiRun, App, Effect, Event, Key, ThreadId, WheelInput,
+    Action, AgentAct, AgentInput, ApiCall, ApiRun, App, Effect, Event, Key, ThreadId, WheelInput,
 };
 use specular_testkit::{TestApp, page, sticky};
 
@@ -159,8 +159,8 @@ fn a_click_waits_for_the_cursor_and_lands_with_a_ripple() {
     app.send(Event::AgentAct(AgentAct {
         ticket: Some(7),
         page: "p1".into(),
-        session: "claude-1:p1".to_owned(),
-        action: "click".to_owned(),
+        agent: "claude-1".to_owned(),
+        input: AgentInput::Press,
         at: DVec2::new(400.0, 300.0),
     }));
     let go = |effects: Vec<Effect>| effects.contains(&Effect::AgentGo { ticket: 7 });

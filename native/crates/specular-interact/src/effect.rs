@@ -33,9 +33,8 @@ pub enum Effect {
         /// How it went.
         outcome: ApiOutcome,
     },
-    /// Tell agent-browser to carry out the act an
-    /// [`Event::AgentAct`](crate::Event::AgentAct) announced: its cursor is
-    /// where the act lands.
+    /// Send on the input an [`Event::AgentAct`](crate::Event::AgentAct)
+    /// held: its cursor is where the input lands.
     AgentGo {
         /// The act's ticket.
         ticket: u64,

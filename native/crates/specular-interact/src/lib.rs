@@ -206,7 +206,7 @@ pub use panel::{
 pub use physical_key::{PhysicalKey, mac_key_input};
 pub use place::{PlaceDrag, PlacePreview};
 pub use placement::PagePlacement;
-pub use presence::{AGENT_COLORS, AgentAct, AgentBadge, AgentCursor, agent_color};
+pub use presence::{AGENT_COLORS, AgentAct, AgentBadge, AgentCursor, AgentInput, agent_color};
 pub use property::{Orientation, PageStep, Property};
 pub use repos::RepoAction;
 pub use resize_drag::ResizeDrag;
