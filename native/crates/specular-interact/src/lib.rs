@@ -163,8 +163,8 @@ pub use edge_drag::{EdgeDrag, EdgePreview};
 pub use edge_path::EdgeCurve;
 pub use edit::{
     CaretStop, EDGE_LABEL_SIZE, EditMarks, Format, LayoutLine, NOTE_PADDING, SourceRow, SourceSpan,
-    SourceStyle, StackCache, TITLE_GAP, TITLE_LINE, TITLE_SIZE, TextEdit, TextFrame, TextLayout,
-    TextMeasure, TextSelectDrag, TextSpec, source_rows,
+    SourceStyle, TITLE_GAP, TITLE_LINE, TITLE_SIZE, TextEdit, TextFrame, TextLayout, TextMeasure,
+    TextSelectDrag, TextSpec,
 };
 pub use effect::Effect;
 pub use event::{

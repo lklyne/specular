@@ -8,7 +8,13 @@ use crate::saved::LoadedFits;
 
 /// The working text changed. A text entity is resized to fit it, with no
 /// undo step: the session's end makes one. A Document is owed a write.
+/// Either way the text is laid out again.
 pub(super) fn refit(app: &mut App) {
+    fit(app);
+    super::relayout(app);
+}
+
+fn fit(app: &mut App) {
     let Some(edit) = &app.session.editing else {
         return;
     };

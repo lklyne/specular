@@ -67,7 +67,7 @@ pub use pointer::TextSelectDrag;
 pub(crate) use pointer::{autoscroll, drag, is_over_text, press};
 pub use read::EditMarks;
 pub use source::{SourceSpan, SourceStyle};
-pub use stack::{SourceRow, StackCache, source_rows};
+pub use stack::SourceRow;
 pub use title::{TITLE_GAP, TITLE_LINE, TITLE_SIZE};
 pub(crate) use title::{is_editing as is_editing_title, on_key};
 
@@ -100,7 +100,7 @@ fn with_text(kind: &Kind, text: String) -> Kind {
 }
 
 /// Where `edit`'s text sits and how it is set. Nothing is measured.
-fn frame_of(app: &App, edit: &TextEdit) -> Option<TextFrame> {
+pub(super) fn frame_of(app: &App, edit: &TextEdit) -> Option<TextFrame> {
     match edit.target {
         Target::EdgeLabel => edge_label::frame(app, &edit.entity),
         Target::Comment => comment::frame(app),
@@ -120,29 +120,26 @@ fn frame_of(app: &App, edit: &TextEdit) -> Option<TextFrame> {
     }
 }
 
-/// Where `edit`'s text sits and how its lines fall, as it stands now. A
-/// Document's rows are looked up in `stacks` before they are measured.
-fn geometry_in(
-    app: &App,
-    edit: &TextEdit,
-    stacks: &StackCache,
-) -> Option<(TextFrame, Arc<TextLayout>)> {
-    let frame = frame_of(app, edit)?;
-    let layout = match edit.target {
-        Target::Note => stack::layout(&edit.text, &frame.spec, &app.measure.0, stacks),
-        Target::Text
-        | Target::Label
-        | Target::Title
-        | Target::EdgeLabel
-        | Target::Comment
-        | Target::Field => Arc::new(app.measure.0.layout(&edit.text, &frame.spec)),
+/// Lays the text being edited out again where its text or its frame has
+/// changed since it was last laid out, so what reads it finds it current.
+pub(crate) fn relayout(app: &mut App) {
+    let Some(edit) = &app.session.editing else {
+        return;
     };
-    Some((frame, layout))
+    let Some(frame) = frame_of(app, edit) else {
+        return;
+    };
+    let measure = Arc::clone(&app.measure.0);
+    if let Some(edit) = &mut app.session.editing {
+        edit.relayout(&frame.spec, &measure);
+    }
 }
 
-/// [`geometry_in`] with nothing kept, which is how `update` asks.
+/// Where `edit`'s text sits and how its lines fall, as it stands now.
 fn geometry(app: &App, edit: &TextEdit) -> Option<(TextFrame, Arc<TextLayout>)> {
-    geometry_in(app, edit, &StackCache::default())
+    let frame = frame_of(app, edit)?;
+    let layout = edit.layout(&frame.spec, &app.measure.0).whole;
+    Some((frame, layout))
 }
 
 fn layout_of(app: &App, edit: &TextEdit) -> Option<Arc<TextLayout>> {

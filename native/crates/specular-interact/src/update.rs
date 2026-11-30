@@ -155,6 +155,7 @@ pub fn update(app: &mut App, event: Event) -> Vec<Effect> {
     inspect::settle(app, switched);
     groups::keep_entered_valid(app);
     crate::panel::tidy(app);
+    edit::relayout(app);
     if edit::restart_blink(app, &caret) {
         notes::reveal_caret(app);
     }

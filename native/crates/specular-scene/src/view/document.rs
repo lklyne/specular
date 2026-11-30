@@ -16,7 +16,7 @@
 use std::sync::Arc;
 
 use specular_doc::{Entity, EntityId};
-use specular_interact::{NOTE_PADDING, NoteState, source_rows};
+use specular_interact::{NOTE_PADDING, NoteState};
 
 use super::frame::{Frame, canvas_rect};
 use super::{editing, palette};
@@ -126,13 +126,14 @@ pub(crate) fn draw(frame: &Frame<'_>, entity: &Entity, note: &NoteState, scene: 
 fn edited(frame: &Frame<'_>, entity: &Entity, source: &str, scene: &mut Scene) {
     let rect = canvas_rect(entity.rect);
     let id = &entity.id;
-    let Some(text_frame) = frame.app.text_frame(id) else {
+    let (Some(text_frame), Some(source_rows)) =
+        (frame.app.text_frame(id), frame.app.editing_rows(id))
+    else {
         return;
     };
     let tones = Tones::of(frame.colors);
     editing::selection(frame, id, Some(rect), scene);
-    let rows = source_rows(source, &text_frame.spec)
-        .into_iter()
+    let rows = (source_rows.iter())
         .map(|row| {
             let text = &source[row.range.clone()];
             let cell = TextRun::source(
