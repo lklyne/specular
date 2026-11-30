@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::layout::Layout;
 use super::look::ThemeFile;
-use super::node::{Content, Node};
+use super::node::{Content, Node, Size};
 use super::solve::{Frame, Gate, solve};
 use super::theme::{SHIPPED_THEMES, ThemeBundle};
 use super::{Insets, Overlay, Region, Regions, Toggles};
@@ -36,6 +36,9 @@ pub struct Shown {
     pub chat: Option<f32>,
     /// The width the sidebar was dragged to, or none for the layout's.
     pub sidebar_width: Option<f32>,
+    /// The share of its width the sidebar's block takes while the window
+    /// slides it open or shut, or none at rest.
+    pub sidebar_slide: Option<f32>,
 }
 
 impl Shown {
@@ -49,6 +52,7 @@ impl Shown {
             item_dock: app.lens().is_some(),
             chat: chat.shown().then(|| chat.width()),
             sidebar_width: app.session.sidebar.width(),
+            sidebar_slide: None,
         }
     }
 }
@@ -66,12 +70,29 @@ pub fn gate(node: &Node, shown: Shown, hidden: &dyn Fn(&Node) -> bool) -> Gate {
         return Gate::Hidden;
     }
     match node.id.as_deref() {
-        Some("sidebar") if !shown.sidebar => Gate::Hidden,
-        Some("sidebar") => shown.sidebar_width.map_or(Gate::AsIs, Gate::Px),
+        Some("sidebar") => sidebar_gate(node, shown),
         Some("toolbar") if !shown.tools_docked => Gate::Hidden,
         Some("chat") => shown.chat.map_or(Gate::Hidden, Gate::Px),
         _ => Gate::AsIs,
     }
+}
+
+/// The room the sidebar's `node` takes: the width it was dragged to, else
+/// the layout's, and the share of it a slide has reached.
+fn sidebar_gate(node: &Node, shown: Shown) -> Gate {
+    match shown.sidebar_slide {
+        Some(open) => Gate::Px(sidebar_width(node, shown) * open),
+        None if !shown.sidebar => Gate::Hidden,
+        None => shown.sidebar_width.map_or(Gate::AsIs, Gate::Px),
+    }
+}
+
+/// The width of the sidebar's `node` when it is wholly open.
+pub fn sidebar_width(node: &Node, shown: Shown) -> f32 {
+    shown.sidebar_width.unwrap_or(match node.size {
+        Some(Size::Px(px)) => px,
+        Some(Size::Weight(_)) | None => super::SIDEBAR_WIDTH,
+    })
 }
 
 /// Whether `node` is hidden by its id's toggle in `toggles`, else by its

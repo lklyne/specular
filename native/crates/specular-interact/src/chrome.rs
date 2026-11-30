@@ -30,7 +30,7 @@ pub use self::look::{HiddenWord, Look, Resolved, ThemeChoice, ThemeFile, Traffic
 pub use self::node::{Border, Content, Material, Node, NodeKind, Padding, Size};
 pub use self::solve::{Frame, Gate, Placed, solve};
 pub(crate) use self::state::ChromeState;
-pub use self::state::{LayoutsRead, Shown, gate, place};
+pub use self::state::{LayoutsRead, Shown, gate, place, sidebar_width};
 pub use self::theme::{
     SHIPPED_THEMES, ShippedTheme, ShippedThemeMod, ThemeBundle, private_mod, split_private,
 };

@@ -51,6 +51,7 @@ mod raised;
 mod share;
 mod sidebar;
 mod sidebar_resize;
+mod sidebar_slide;
 mod slot;
 mod squircle;
 mod tabs;
@@ -246,6 +247,8 @@ pub(crate) struct ShellView {
     menu: Option<canvas_menu::CanvasMenu>,
     /// The mods the layout names, drawn in place of the app's own panels.
     mods: crate::mods::Mods,
+    /// The sidebar's slide open or shut, while one runs.
+    slide: sidebar_slide::SidebarSlide,
 }
 
 impl ShellView {
@@ -266,6 +269,7 @@ impl ShellView {
             hero: None,
             menu: None,
             mods: crate::mods::Mods::default(),
+            slide: sidebar_slide::SidebarSlide::default(),
         }
     }
 }
@@ -320,11 +324,26 @@ impl ShellView {
     }
 }
 
+impl ShellView {
+    /// The models, with the sidebar's block where its slide has it now.
+    /// While one runs GPUI is asked for the next frame.
+    fn models_now(&mut self, window: &Window) -> Option<Models> {
+        let mut models = canvas::models()?;
+        let still = crate::motion::reduced() || crate::debug_input::scripted();
+        let now = std::time::Instant::now();
+        models.shown.sidebar_slide = self.slide.step(models.shown.sidebar, still, now);
+        if models.shown.sidebar_slide.is_some() {
+            window.request_animation_frame();
+        }
+        Some(models)
+    }
+}
+
 impl Render for ShellView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         self.apply_asks(window, cx);
         named::begin_frame();
-        let models = canvas::models();
+        let models = self.models_now(window);
         let size = window.viewport_size();
         let size = (f32::from(size.width), f32::from(size.height));
         let corner = crate::window_buttons::corner_radius(window);
