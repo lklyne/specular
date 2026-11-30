@@ -1,7 +1,9 @@
+# The tools float at the bottom by default; this run docks them first.
 # Docked tools float while the sidebar is hidden: the canvas takes their
 # column and the tools are a panel over its left edge. Opening the sidebar
 # docks them again beside it. The setting is not changed by either.
 given page p1 400 100 400 300
+control settings.tools.docked
 wait 50
 
 # the sidebar hidden: the tools float down the left, the canvas starts 4

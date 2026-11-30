@@ -64,8 +64,9 @@ undo-to-start
 - Start with a `camera x,y,zoom` step, so the positions that follow mean
   something. Positions are screen pixels in a 1600x1000 viewport, laid out
   as the Kit window lays it out in both runners: the tab row covers the top
-  38, the docked tools the left 36 (the sidebar 256 more while it is
-  shown), and fits, zoom steps and a tab's lens see what is left. A
+  38, the sidebar the left 256 while it is shown, the tools float over the
+  canvas's bottom (`control settings.tools.docked` docks them in the left
+  36), and fits, zoom steps and a tab's lens see what is left. A
   pointer step that would land on the Kit's chrome fails headless with
   what is there: the tab row, the docked tools, the armed tool's options
   beside them, the dock's bar (38 to 74, while something is selected),

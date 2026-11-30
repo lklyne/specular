@@ -19,7 +19,10 @@ use std::time::{Duration, Instant};
 use glam::Vec2;
 use gpui::{AnyView, ParentElement as _, Styled as _, TestAppContext, VisualTestContext, div, px};
 use serde_json::{Value, json};
-use specular_interact::{Action, Event, SidebarAction, Tool, WheelInput, publish_state, state};
+use specular_interact::{
+    Action, Event, SettingAction, SidebarAction, Tool, ToolsSetting, WheelInput, publish_state,
+    state,
+};
 use specular_mods::{Hosting, Mod, ModHost, RunError, shipped};
 use specular_testkit::TestApp;
 
@@ -47,9 +50,11 @@ fn window_app() -> TestApp {
     app
 }
 
-/// The same app with the sidebar hidden: the tools float down the left.
+/// The same app with the tools docked and the sidebar hidden: the tools
+/// float down the left.
 fn floating_app() -> TestApp {
     let mut app = TestApp::with_pages(1);
+    app.act(Action::Setting(SettingAction::Tools(ToolsSetting::Docked)));
     app.send(Event::ShellChrome);
     app.send(Event::ChatPanel(true));
     assert_eq!(state(app.app())["panels/toolbar"]["tools"], "left");
