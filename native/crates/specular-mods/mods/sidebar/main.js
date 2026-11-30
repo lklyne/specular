@@ -40,7 +40,7 @@ const TRAFFIC_LIGHTS = 86;
 const PALETTE = "sidebar.palette";
 // A `Button` sets a line height of 1.25, too short for descenders once a
 // label clips to its box, so a label sets its own.
-const LABEL_LINE = 18;
+const LABEL_LINE = "18px";
 const HEAD_TEXT = 11;
 
 const label = (text) => div().min_w(0).truncate().line_height(LABEL_LINE).child(text);

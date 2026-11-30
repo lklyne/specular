@@ -52,7 +52,7 @@ export default class Welcome extends View {
     const buttons = choices.slice(0, BUTTONS);
     const links = choices.slice(BUTTONS);
     const body = model.body.map((line) =>
-      div().text_size(15).line_height(22).text_center().text_color(k.textMuted).child(line),
+      div().text_size(15).line_height("22px").text_center().text_color(k.textMuted).child(line),
     );
     return div()
       .id("welcome")
@@ -73,7 +73,7 @@ export default class Welcome extends View {
           .child(h_flex().mt(12).gap(8).justify_center().children(links.map((c) => link(c, k))))
           .when(model.note != null, (el) =>
             el.child(
-              div().mt(12).text_size(12).line_height(17).text_center().text_color(k.textMuted).child(model.note),
+              div().mt(12).text_size(12).line_height("17px").text_center().text_color(k.textMuted).child(model.note),
             ),
           ),
       );
