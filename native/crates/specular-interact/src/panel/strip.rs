@@ -79,7 +79,7 @@ pub fn view_strip(app: &App) -> ViewStrip {
     let canvas = ViewTab {
         id: ControlId::new("view.canvas"),
         label: "Canvas".into(),
-        icon: Icon::File,
+        icon: Icon::Canvas,
         favicon: None,
         active: app.shown_item().is_none(),
         action: Action::Show(Showing::Canvas),

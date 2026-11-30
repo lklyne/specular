@@ -244,9 +244,9 @@ pub enum Event {
     /// The connected repos were read from `repos.json`. Replaces the ones
     /// held and asks for no save.
     ReposLoaded(Box<Repos>),
-    /// agent-browser is about to act on a page and waits for its cursor. It
-    /// is answered with an [`Effect::AgentGo`](crate::Effect::AgentGo)
-    /// carrying its ticket.
+    /// An agent's input to a page, held for its cursor or already sent. A
+    /// held one is answered with an
+    /// [`Effect::AgentGo`](crate::Effect::AgentGo) carrying its ticket.
     AgentAct(crate::AgentAct),
     /// Sharing a canvas with peers, and what they send (ADR 0048).
     Share(crate::ShareEvent),

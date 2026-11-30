@@ -21,11 +21,11 @@ pub use self::themes::{ThemeTile, ThemesPane, TileBlock, TilePreview};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ToolsSetting {
     /// Down the canvas's left edge, taking that room from it.
-    #[default]
     Docked,
     /// Over the top of the canvas.
     FloatTop,
     /// Over the bottom of the canvas.
+    #[default]
     FloatBottom,
 }
 
@@ -52,6 +52,15 @@ impl ToolsSetting {
     /// The place named `name`.
     pub fn named(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|place| place.name() == name)
+    }
+
+    /// The control that chooses it in Settings and in a script.
+    pub(crate) const fn control(self) -> &'static str {
+        match self {
+            Self::Docked => "settings.tools.docked",
+            Self::FloatTop => "settings.tools.top",
+            Self::FloatBottom => "settings.tools.bottom",
+        }
     }
 
     /// What the setting calls it.
@@ -246,24 +255,29 @@ pub fn settings(app: &App) -> SettingsModel {
             space,
             change: Action::Space(SpaceAction::Choose { create: true }),
             toggles,
-            tools: SettingChoice {
-                label: "Tools",
-                detail: "Docked, the tools take a strip beside the canvas. Floating, they sit over it.",
-                options: (ToolsSetting::ALL.into_iter())
-                    .map(|place| SettingOption {
-                        name: place.name(),
-                        label: place.label(),
-                        on: app.settings.tools == place,
-                        action: Action::Setting(SettingAction::Tools(place)),
-                    })
-                    .collect(),
-            },
+            tools: tools_choice(app),
             cursors,
         },
         themes: themes::themes_pane(app),
         mods: crate::mods::mods_pane(app),
         shortcuts: shortcuts(app),
         about: app.about.clone(),
+    }
+}
+
+/// Where the tools' ribbon goes, in the General pane.
+pub(crate) fn tools_choice(app: &App) -> SettingChoice {
+    SettingChoice {
+        label: "Tools",
+        detail: "Docked, the tools take a strip beside the canvas. Floating, they sit over it.",
+        options: (ToolsSetting::ALL.into_iter())
+            .map(|place| SettingOption {
+                name: place.control(),
+                label: place.label(),
+                on: app.settings.tools == place,
+                action: Action::Setting(SettingAction::Tools(place)),
+            })
+            .collect(),
     }
 }
 

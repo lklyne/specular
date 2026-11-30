@@ -293,7 +293,8 @@ fn named(app: &App) -> Vec<Named> {
     for tile in &themes.tiles {
         out.push(run(&tile.control, &tile.action, true, true, &plain));
     }
-    for option in &themes.appearance.options {
+    let tools = crate::settings::tools_choice(app);
+    for option in themes.appearance.options.iter().chain(&tools.options) {
         out.push(run(
             &ControlId::new(option.name),
             &option.action,

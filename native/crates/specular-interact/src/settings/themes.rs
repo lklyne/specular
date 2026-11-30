@@ -138,6 +138,7 @@ fn blocks(layout: &Layout) -> Vec<TileBlock> {
         item_dock: false,
         chat: None,
         sidebar_width: None,
+        sidebar_slide: None,
     };
     let (width, height) = (TILE_WINDOW.width, TILE_WINDOW.height);
     (place(layout, &Toggles::default(), shown, TILE_WINDOW).into_iter())

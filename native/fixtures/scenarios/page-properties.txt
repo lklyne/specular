@@ -163,4 +163,23 @@ key cmd+alt+shift+f
 expect saved /nodes/phone/metadata/deviceFrameColor = light
 run edit.undo
 expect controls has page.frame-color.dark on
+
+# a right press on a page offers the device and the frame as lists of
+# their own, and a choice from one runs on the page and closes the menu
+key escape
+right-click 100 150
+expect menu open
+expect selection p1
+expect controls has menu.device
+expect controls has menu.frame.simple on
+expect controls has menu.frame-color.light on
+control menu.device.2
+expect menu closed
+expect entity p1 size 932 430
+right-click 100 150
+control menu.frame.none
+right-click 100 150
+expect controls has menu.frame.none on
+expect controls lacks menu.frame-color
+key escape
 undo-to-start

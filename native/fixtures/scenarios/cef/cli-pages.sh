@@ -58,7 +58,11 @@ open(sys.argv[1], "wb").write(png)
 PY
 
 export SPECULAR_DISCOVERY_FILE="$work/discovery.json"
-SPECULAR_NATIVE_CONFIG_DIR="$work/config" SPECULAR_PORT=0 RUST_LOG=info \
+# A session of this run's own: the app holds input only for a caller that
+# names itself, and an agent-browser daemon left by an earlier run under the
+# same name would answer with that run's refs.
+export SPECULAR_SESSION_ID="cli-pages-$$"
+SPECULAR_NATIVE_CONFIG_DIR="$work/config" SPECULAR_PORT=0 RUST_LOG="${RUST_LOG:-info}" \
   "$app" --source cef "$work/space/Pages.canvas" > "$out/app.log" 2>&1 &
 pids+=($!)
 for _ in $(seq 1 100); do [[ -s "$SPECULAR_DISCOVERY_FILE" ]] && break; sleep 0.2; done

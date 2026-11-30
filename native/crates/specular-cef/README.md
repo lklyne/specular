@@ -130,7 +130,7 @@ cargo clippy -p specular-cef --all-targets --features cef-dox \
 ## macOS setup (Apple Silicon), the representative configuration
 
 1. **CEF binaries.** The first `--features cef` build downloads the CEF
-   distribution (~300 MB) for cef crate 154.3 (CEF 154.0.32) from
+   distribution (~300 MB) for cef crate 158.0 (CEF 158.0.6, Chromium 158.0.8127.89) from
    `cef-builds.spotifycdn.com`. Pin the location so builds and bundling
    share it:
 
@@ -177,7 +177,7 @@ cargo clippy -p specular-cef --all-targets --features cef-dox \
 
 ## CEF calls in use
 
-Every CEF call below is type-checked against the cef 154.3 bindings
+Every CEF call below is type-checked against the cef 158.0 bindings
 (`cef-dox`, Linux and `aarch64-apple-darwin`). A debug build has run them on
 Apple Silicon, windowed and headless: startup and shutdown, shared-texture
 paints, resize and rescale, pointer and wheel input, title, address, load and

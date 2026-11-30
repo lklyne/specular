@@ -121,6 +121,7 @@ macro_rules! panel_colors {
                 $($key => Some($name()),)*
                 "raisedFill" => Some(raised_fill()),
                 "tabHover" => Some(tab_hover()),
+                "cardShadow" => Some(card_shadow()),
                 "primary" => Some(primary()),
                 "primaryHover" => Some(primary_hover()),
                 "primaryForeground" => Some(primary_foreground()),
@@ -208,6 +209,12 @@ pub(crate) fn raised_fill() -> u32 {
 /// A hovered tab that is not showing, opaque over the tab row.
 pub(crate) fn tab_hover() -> u32 {
     crate::look::over("tabHover").unwrap_or_else(|| pick(0xdfdc_daff, 0x4b47_42ff))
+}
+
+/// The faint shadow round the canvas's card, in light mode only: on a dark
+/// window it would read as a smudge.
+pub(crate) fn card_shadow() -> u32 {
+    crate::look::over("cardShadow").unwrap_or_else(|| pick(0x0000_001f, 0x0000_0000))
 }
 
 /// The rim of a raised control, from its top to its bottom: lit above and

@@ -279,7 +279,7 @@ impl Api {
             (Post, ["layout", "find-placement"]) => Ok(placement::find(app, &request.body)),
             (Post, ["layout", "batch-placement"]) => placement::batch(app, &request.body),
             (Post, ["layout", "apply-directive"]) => placement::directive(app, &request.body),
-            (Get, ["pages", id, "cdp-target"]) => pages::cdp_target(app, id),
+            (Get, ["pages", id, "cdp-target"]) => pages::cdp_target(app, request, id),
             (Post, ["pages", id, "snapshot-seen"]) => pages::snapshot_seen(app, id),
             (Post, ["pages", "snapshot"]) => {
                 page_script::snapshot(app, request, SnapshotKind::Outline)

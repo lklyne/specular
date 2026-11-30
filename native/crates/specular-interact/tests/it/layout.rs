@@ -173,6 +173,7 @@ fn shown() -> Shown {
         item_dock: false,
         chat: Some(300.0),
         sidebar_width: None,
+        sidebar_slide: None,
     }
 }
 
@@ -479,4 +480,33 @@ fn a_layout_chosen_is_kept_even_before_the_kept_choice_is_read() {
         "default",
         "the choice of this run stands"
     );
+}
+
+#[test]
+fn a_sliding_sidebar_takes_a_share_of_its_width() {
+    let layout = Layout::classic();
+    let window = Frame::sized(1200.0, 800.0);
+    let left = |shown: Shown| {
+        (place(&layout, &Toggles::default(), shown, window).into_iter())
+            .find(|placed| placed.node.is("sidebar"))
+            .map(|placed| placed.frame.width)
+    };
+    let closed = Shown {
+        sidebar: false,
+        ..shown()
+    };
+    assert_eq!(left(closed), None);
+    for (open, shown) in [(true, shown()), (false, closed)] {
+        let half = Shown {
+            sidebar_slide: Some(0.5),
+            ..shown
+        };
+        assert_eq!(left(half), Some(128.0), "sidebar open: {open}");
+    }
+    let dragged = Shown {
+        sidebar_width: Some(400.0),
+        sidebar_slide: Some(0.25),
+        ..shown()
+    };
+    assert_eq!(left(dragged), Some(100.0));
 }

@@ -1,6 +1,6 @@
 # ADR 0064: The CDP proxy holds an agent's input until its cursor arrives
 
-**Status:** Accepted, not built. Supersedes [ADR 0046](./0046-agent-browser-announces-its-acts.md) once it lands.
+**Status:** Accepted, built. Supersedes [ADR 0046](./0046-agent-browser-announces-its-acts.md).
 **Date:** 2026-11-29
 **Related:** [ADR 0029](./0029-presence-acts-anchored-to-truth.md), the rule this keeps: the cursor arrives before the page reacts. [ADR 0046](./0046-agent-browser-announces-its-acts.md), the patch this removes.
 
@@ -46,3 +46,15 @@ Specular runs agent-browser as upstream ships it. The proxy holds the input that
 - The proxy reads `Input.*` messages and runs scripts of its own on the page. Both stay in `specular-api/src/cdp/` and the hub, with no I/O in `specular-api`.
 - `Specular.willAct`, `WillAct`, `Out::Act` and the held replies in `hub.rs` go.
 - To check when built: a click inside a cross-origin iframe, two agents on one page, the one-second ceiling, a drag, a long `type`, and a stock binary against a plain Chrome (unaffected, since nothing is sent to it).
+
+## As built
+
+Choices the decision left open, settled in the build (2026-11-29):
+
+- **Every hold asks the page once.** A pointer hold reads the page's scroll, and a key hold reads the focused element's centre in the same script, so a click costs one round trip before its cursor sets off. The questions use ids from `LOOK_ID_BASE`, the top half of the app's range, and are asked and answered inside `PageProxy`.
+- **A pause is 250 ms** (`PAUSE_MS`). A move or press while a button or finger is down never starts a gesture.
+- **A connection that names no session is never held** and has no cursor, as with the canvas verbs. The agent id is the whole `x-specular-session-id`.
+- **The kinds of input are press, drag and key.** Pointer against touch had no reader. A hover reads "clicking".
+- **A frame session** is known from `Target.attachedToTarget`, and its offset is read with `DOM.getFrameOwner` and `DOM.getBoxModel`, then kept for the rest of the gesture.
+- **The ceiling** is a thread of the hub that sleeps until the oldest hold is a second old.
+- **agent-browser v0.45 needed more of the CLI than the decision lists.** A daemon's session name may hold no colon and must keep its socket path short, so each is `specular-<hash>` of the session and page. The binary finds its skill only through `AGENT_BROWSER_SKILLS_DIR`, which the CLI sets. `snapshot --format` is gone.

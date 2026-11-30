@@ -35,8 +35,6 @@ pub enum Icon {
     CommentTool,
     /// The inspect tool. `shared/icons/toolbar/inspect.svg`.
     InspectTool,
-    /// A page's repo binding. Lucide `FolderCode`.
-    Repo,
     /// A shape silhouette: the path of that kind's row in
     /// `git show bc5253fa:src/shared/shapes.ts`, drawn by `shared/ShapeGlyph.tsx`.
     Shape(ShapeKind),
@@ -130,7 +128,9 @@ pub enum Icon {
     Minimize,
     /// Close a tab. Lucide `X`.
     Close,
-    /// A canvas, and a file of no known kind. Lucide `File`.
+    /// A canvas: a wide card holding the outlines of two items.
+    Canvas,
+    /// A file of no known kind. Lucide `File`.
     File,
     /// A markdown document. Lucide `FileText`.
     FileText,

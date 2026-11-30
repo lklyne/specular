@@ -10,9 +10,6 @@ use crate::{App, Effect};
 /// A change to the connected repos.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RepoAction {
-    /// Ask the user for a folder to bind `origin` to, or with no origin, a
-    /// folder to connect.
-    Pick(Option<String>),
     /// Connect the folder at this path with no origin bound.
     Connect(String),
     /// Bind an origin to the folder at `path`, connecting it first.
@@ -54,10 +51,6 @@ impl App {
 pub(crate) fn run(app: &mut App, action: RepoAction, effects: &mut Vec<Effect>) {
     let before = app.repos.clone();
     match action {
-        RepoAction::Pick(origin) => {
-            effects.push(Effect::PickRepoFolder { origin });
-            return;
-        }
         // A folder connected for a site's source is a project too (ADR
         // 0062), so the sidebar lists it and its canvases.
         RepoAction::Connect(path) => {

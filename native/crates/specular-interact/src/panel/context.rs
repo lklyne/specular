@@ -6,6 +6,7 @@
 //! a page, duplicate, the four stack-order moves and delete, with the labels
 //! and keys the bindings give them. The edit and group items round it out
 //! to what the menu bar's Edit and Arrange menus offer for the same target.
+//! Pages also get lists that open beside the menu: the device and the frame.
 
 use glam::Vec2;
 use specular_doc::ItemId;
@@ -223,17 +224,35 @@ fn selection(app: &App) -> Vec<Section> {
     sections
 }
 
+/// Whether everything selected is a page.
+fn only_pages(app: &App) -> bool {
+    let selection = &app.session.selection;
+    let pages = (selection.entities())
+        .filter_map(|id| app.document.entity(id))
+        .filter(|entity| crate::app::is_page(app, entity))
+        .count();
+    pages > 0 && pages == selection.items().len()
+}
+
 /// The menu for `target`, or `None` once the
 /// target has changed or gone: a selection that is no longer the one the menu
 /// was opened on, a canvas that was removed.
 pub fn context_menu(app: &App, target: &MenuTarget) -> Option<ControlsModel> {
-    let content = sections(app, target)?
+    let mut content: Vec<DropdownSection> = sections(app, target)?
         .into_iter()
         .map(|items| DropdownSection::Options {
             layout: OptionLayout::List,
             options: items.into_iter().map(option).collect(),
         })
         .collect();
+    if matches!(target, MenuTarget::Selection(_)) && only_pages(app) {
+        // Under the page's own section when the menu has one.
+        let at = usize::from(app.session.selection.single_entity().is_some());
+        content.insert(
+            at.min(content.len()),
+            DropdownSection::Controls(super::dock::page_lists(app)),
+        );
+    }
     let id = ControlId::new("menu");
     Some(ControlsModel {
         controls: vec![Control::Choices(Choices {

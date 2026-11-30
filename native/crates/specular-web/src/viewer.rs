@@ -767,7 +767,6 @@ impl Viewer {
             | Effect::CreateNote { .. }
             | Effect::InspectAt { .. }
             | Effect::SaveRepos
-            | Effect::PickRepoFolder { .. }
             | Effect::ChooseSpace { .. }
             | Effect::OpenSpace(_)
             | Effect::RevealSpace

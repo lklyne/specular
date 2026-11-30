@@ -73,6 +73,18 @@ fn origin_mismatch(output: &str, expected: &str) -> Option<String> {
     })
 }
 
+/// The agent-browser session for `session` on `page`. agent-browser takes
+/// only letters, digits, `-` and `_` in a session name, and names a socket
+/// after it, which macOS caps at 104 bytes, so the name is a hash of the
+/// pair: FNV-1a, stable across runs and builds.
+fn daemon_session(session: &str, page: &str) -> String {
+    let hash = (session.bytes().chain([0]).chain(page.bytes()))
+        .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+        });
+    format!("specular-{hash:016x}")
+}
+
 /// One page's agent-browser.
 struct Driver {
     prefix: Vec<String>,
@@ -81,7 +93,7 @@ struct Driver {
 impl Driver {
     fn new(session: &str, page: &str, cdp: &str) -> Self {
         let mut prefix: Vec<String> = GLOBAL_FLAGS.iter().map(|flag| (*flag).to_owned()).collect();
-        prefix.extend(["--session".to_owned(), format!("{session}:{page}")]);
+        prefix.extend(["--session".to_owned(), daemon_session(session, page)]);
         prefix.extend(["--cdp".to_owned(), cdp.to_owned()]);
         Self { prefix }
     }
@@ -114,30 +126,8 @@ fn screenshot_block(stdout: &str) -> Option<Block> {
     Some(Block::Image { data, jpeg })
 }
 
-/// Tells the app's cursor what is about to happen on `page`, so it can
-/// move there first.
-fn tell_cursor(client: &Client, page: &str, parsed: &Parsed) {
-    let Some(label) = parsed.label() else { return };
-    let intent = parsed.effective();
-    let editing = matches!(intent, Some("fill" | "type"));
-    client.notify(
-        "/session/presence/intent",
-        &json!({
-            "sessionId": client.session(),
-            "clientName": client.name(),
-            "command": intent,
-            "labelKey": label,
-            "pageId": page,
-            "labelHint": if editing { json!("editing control") } else { Value::Null },
-            "targetRef": parsed.target_ref,
-            "targetRefSource": parsed.target_ref.as_ref().map(|_| "agent-browser"),
-            "targetQuery": parsed.target_ref.is_none().then(|| parsed.target_query()).flatten(),
-        }),
-    );
-}
-
-/// Runs `argv` against `page` (or the selected entity), with the cursor
-/// told first. `echo` snapshots the page again after a mutation.
+/// Runs `argv` against `page` (or the selected entity). `echo` snapshots
+/// the page again after a mutation.
 fn drive(
     client: &Client,
     page: Option<&str>,
@@ -157,16 +147,11 @@ fn drive(
     let page_url = target["url"].as_str().unwrap_or_default();
     let driver = Driver::new(client.session(), &page, cdp);
 
-    tell_cursor(client, &page, &parsed);
     let verb = parsed.verb.as_deref().unwrap_or_default();
     let mutation = parsed.mutation().is_some();
     let warning = mutation
         .then(|| generation_warning(&page, &target))
         .flatten();
-    if let Some(scroll) = parsed.scroll_target() {
-        // Best effort: the click scrolls on its own anyway.
-        let _ = driver.run(&["scrollintoview", scroll], SHORT);
-    }
     let timeout = Duration::from_secs(if verb == "wait" { 60 } else { 30 });
     let mut args: Vec<&str> = Vec::new();
     if verb == "screenshot" {
@@ -271,7 +256,7 @@ fn words(verb: &str, rest: &[&str]) -> Vec<String> {
         .collect()
 }
 
-/// `snapshot [-i] [-c] [-u] [-s SEL] [-d N] [--format F]`.
+/// `snapshot [-i] [-c] [-u] [-s SEL] [-d N] [--json]`.
 pub(crate) fn snapshot(client: &Client, args: &Args) -> anyhow::Result<i32> {
     let mut argv = words("snapshot", &[]);
     for (short, long) in [("i", "interactive"), ("c", "compact"), ("u", "urls")] {
@@ -279,12 +264,14 @@ pub(crate) fn snapshot(client: &Client, args: &Args) -> anyhow::Result<i32> {
             argv.push(format!("-{short}"));
         }
     }
+    if args.switch("json") {
+        argv.push("--json".to_owned());
+    }
     for (flag, as_flag) in [
         ("s", "-s"),
         ("selector", "-s"),
         ("d", "-d"),
         ("depth", "-d"),
-        ("format", "--format"),
     ] {
         if let Some(value) = args.flag(flag) {
             argv.extend([as_flag.to_owned(), value.to_owned()]);
@@ -293,8 +280,8 @@ pub(crate) fn snapshot(client: &Client, args: &Args) -> anyhow::Result<i32> {
     run(client, args, argv)
 }
 
-/// `click`, `fill`, `type` and `select`: a target, and text for all but
-/// `click`.
+/// `click`, `fill`, `type` and `select`: a target, text for all but
+/// `click`, and the options agent-browser gives each.
 pub(crate) fn target(client: &Client, args: &Args) -> anyhow::Result<i32> {
     let verb = args.verb.as_str();
     let text = args.words(1);
@@ -307,8 +294,25 @@ pub(crate) fn target(client: &Client, args: &Args) -> anyhow::Result<i32> {
         return usage(&format!("specular {verb} <ref>{what} [--echo]"));
     };
     let mut argv = words(verb, &[target]);
+    let (values, switches): (&[&str], &[&str]) = match verb {
+        "click" => (&["button", "modifiers"], &["new-tab"]),
+        "type" => (&["delay"], &["clear"]),
+        "select" => (&["by"], &[]),
+        _ => (&[], &[]),
+    };
+    for flag in values {
+        if let Some(value) = args.flag(flag) {
+            argv.extend([format!("--{flag}"), value.to_owned()]);
+        }
+    }
+    argv.extend(
+        (switches.iter())
+            .filter(|flag| args.switch(flag))
+            .map(|flag| format!("--{flag}")),
+    );
     if needs_text {
-        argv.push(text);
+        // Text that starts with a dash is still text.
+        argv.extend(["--".to_owned(), text]);
     }
     run(client, args, argv)
 }
@@ -332,14 +336,14 @@ pub(crate) fn scroll(client: &Client, args: &Args) -> anyhow::Result<i32> {
     run(client, args, argv)
 }
 
-/// `wait [ms|selector] [--load S] [--timeout N] [--text T] [--url U]`.
+/// `wait [ms|selector] [--load S] [--timeout N] [--text T] [--url U] [--fn JS]`.
 pub(crate) fn wait(client: &Client, args: &Args) -> anyhow::Result<i32> {
     let mut argv = words("wait", &[]);
     if let Some(load) = args.flag("load") {
         argv.extend(["--load".to_owned(), load.to_owned()]);
     }
     argv.extend(args.nth(0).map(str::to_owned));
-    for flag in ["timeout", "text", "url"] {
+    for flag in ["timeout", "text", "url", "fn"] {
         if let Some(value) = args.flag(flag) {
             argv.extend([format!("--{flag}"), value.to_owned()]);
         }

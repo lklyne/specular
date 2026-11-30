@@ -16,6 +16,21 @@ pub(super) const PANEL_RIGHT: Glyph = lucide(&[
     Layer::stroke(Shape::Rect(3.0, 3.0, 18.0, 18.0, 2.0), Paint::Current, 2.0),
     line("M15 3v18"),
 ]);
+/// A canvas: a wide card holding the outlines of two items of different
+/// sizes.
+pub(super) const CANVAS: Glyph = lucide(&[
+    Layer::stroke(
+        Shape::Rect(1.25, 3.25, 21.5, 17.5, 4.5),
+        Paint::Current,
+        1.5,
+    ),
+    Layer::stroke(Shape::Rect(5.75, 7.75, 5.5, 8.5, 1.25), Paint::Current, 1.5),
+    Layer::stroke(
+        Shape::Rect(14.25, 7.75, 4.0, 4.5, 1.25),
+        Paint::Current,
+        1.5,
+    ),
+]);
 /// `file`.
 pub(super) const FILE: Glyph = lucide(&[line(FILE_BODY), line("M14 2v5a1 1 0 0 0 1 1h5")]);
 /// `file-text`.

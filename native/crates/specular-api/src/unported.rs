@@ -32,13 +32,9 @@ fn verbs(method: Method, segments: &[&str]) -> Option<(&'static str, &'static st
 
 pub(crate) fn answer(request: &Request, segments: &[&str]) -> Result<Step, Response> {
     match (request.method, segments) {
-        // The cursor a browse verb aims is told by agent-browser itself
-        // (ADR 0046), so the CLI's head start for it is not needed, and an
-        // MCP heartbeat has nothing to keep alive.
+        // An MCP heartbeat has nothing to keep alive.
         (Method::Get, ["session", "presence"]) => Ok(Step::Answer(json!({ "cursors": [] }))),
-        (Method::Post, ["session", "presence", "intent"] | ["mcp", "session", "ping"]) => {
-            Ok(Step::Answer(json!({ "ok": true })))
-        }
+        (Method::Post, ["mcp", "session", "ping"]) => Ok(Step::Answer(json!({ "ok": true }))),
         _ => Err(match verbs(request.method, segments) {
             Some((what, why)) => Response::error(
                 501,

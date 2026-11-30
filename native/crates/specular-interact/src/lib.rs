@@ -144,7 +144,7 @@ pub use chrome::{
     LayoutFile, LayoutsRead, Look, Material, Node, NodeKind, Overlay, Padding, Placed, Region,
     RegionNode, Regions, Resolved, SHIPPED_THEMES, SIDEBAR_WIDTH, ShippedTheme, ShippedThemeMod,
     Shown, Size, TOOLS_DOCK_WIDTH, ThemeBundle, ThemeChoice, ThemeFile, Toggles, ToolsPlace,
-    TrafficLights, gate, place, solve,
+    TrafficLights, gate, place, sidebar_width, solve,
 };
 pub use chrome::{Corners, Radius, canvas_clip, corners};
 pub use chrome::{LIGHTS_INSET, traffic_lights_at};
@@ -206,7 +206,7 @@ pub use panel::{
 pub use physical_key::{PhysicalKey, mac_key_input};
 pub use place::{PlaceDrag, PlacePreview};
 pub use placement::PagePlacement;
-pub use presence::{AGENT_COLORS, AgentAct, AgentBadge, AgentCursor, agent_color};
+pub use presence::{AGENT_COLORS, AgentAct, AgentBadge, AgentCursor, AgentInput, agent_color};
 pub use property::{Orientation, PageStep, Property};
 pub use repos::RepoAction;
 pub use resize_drag::ResizeDrag;

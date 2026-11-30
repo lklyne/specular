@@ -14,12 +14,14 @@
 //! paints its `background` rounded there (`specular_interact::corners`),
 //! and a mod in a block with a `background` leaves its own fill off.
 
+mod shadow;
+
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
     SharedString, Styled as _, Window, div, px,
 };
-use specular_interact::{Content, Corners, Frame, Node, Region, place};
+use specular_interact::{Content, Corners, Frame, Node, Region, Shown, place};
 
 use super::{ShellView, material, tabs, toolbar};
 use crate::canvas::Models;
@@ -34,6 +36,8 @@ pub(super) struct Boxes {
     pub(super) cut: Option<(Frame, Corners)>,
     /// The first window button's corner, or none while they are hidden.
     pub(super) lights: Option<(f32, f32)>,
+    /// Where the tab row comes to rest, while the sidebar slides.
+    pub(super) tabs_at_rest: Option<Frame>,
 }
 
 /// Every node shown in a window `size` points across, and where, with the
@@ -42,7 +46,17 @@ fn boxes(models: &Models, size: (f32, f32), radius: f32) -> Boxes {
     let window = Frame::sized(size.0, size.1);
     let placed = place(&models.layout, &models.toggles, models.shown, window);
     let corners = specular_interact::corners(&placed, window, radius);
+    let tabs_at_rest = models.shown.sidebar_slide.and_then(|_| {
+        let at_rest = Shown {
+            sidebar_slide: None,
+            ..models.shown
+        };
+        (place(&models.layout, &models.toggles, at_rest, window).into_iter())
+            .find(|placed| placed.node.is(Region::Tabs.name()))
+            .map(|placed| placed.frame)
+    });
     Boxes {
+        tabs_at_rest,
         cut: specular_interact::canvas_clip(&placed, window, radius),
         lights: specular_interact::traffic_lights_at(models.layout.look.traffic_lights),
         shown: (placed.iter().zip(corners))
@@ -219,6 +233,7 @@ impl ShellView {
         let mut rims = Vec::new();
         for (at, (node, frame, corners)) in boxes.shown.iter().enumerate() {
             rims.extend(rim(node, *frame, *corners).map(gpui_kit::IntoElement::into_any_element));
+            out.extend(shadow::outside(node, *frame, *corners));
             // The root's material is the window's, behind the canvas.
             let material = node.material.filter(|_| at > 0);
             let content = match &node.content {
@@ -242,6 +257,23 @@ impl ShellView {
                     })
                 }
             };
+            let sliding = models.shown.sidebar_slide.is_some();
+            let content = if sliding && node.is(Region::Sidebar.name()) {
+                let width = specular_interact::sidebar_width(node, models.shown);
+                // Shutting, the tab row is already drawn where the sidebar's
+                // title was.
+                let cut = (boxes.tabs_at_rest)
+                    .filter(|_| !models.shown.sidebar)
+                    .map_or(0.0, |tabs| (tabs.bottom() - frame.y).max(0.0));
+                content.map(|content| uncovered(content, (width, frame.height), cut))
+            } else {
+                content
+            };
+            let held = (boxes.tabs_at_rest).filter(|_| node.is(Region::Tabs.name()));
+            let (content, held) = match held {
+                Some(rest) => (None, content.map(|content| at_rest(content, rest))),
+                None => (content, None),
+            };
             let name = node.id.as_deref().unwrap_or("anonymous");
             let surface = material
                 .map(|kind| material::material(format!("material-{name}"), kind, corners.top_left));
@@ -259,6 +291,7 @@ impl ShellView {
             if node.is("tabs") {
                 out.push(hairline(*frame).into_any_element());
             }
+            out.extend(held);
         }
         out.extend(rims);
         out
@@ -295,6 +328,47 @@ impl ShellView {
             Region::Dock => None,
         }
     }
+}
+
+/// The sidebar's `content` while its block slides open or shut: at the
+/// `size` it has wholly open and held to the block's left edge, so nothing
+/// in it moves and the card's edge uncovers it. The top `cut` points of it
+/// are left out.
+fn uncovered(content: AnyElement, (width, height): (f32, f32), cut: f32) -> AnyElement {
+    let whole = div()
+        .absolute()
+        .left_0()
+        .top(px(-cut))
+        .w(px(width))
+        .h(px(height))
+        .child(content);
+    let below_cut = div()
+        .absolute()
+        .left_0()
+        .top(px(cut))
+        .w(px(width))
+        .h(px((height - cut).max(0.0)))
+        .overflow_hidden()
+        .child(whole);
+    div()
+        .size_full()
+        .overflow_hidden()
+        .child(below_cut)
+        .into_any_element()
+}
+
+/// The tab row's `content` while the sidebar slides: where it comes to
+/// `rest`, so the window buttons' room and the sidebar's toggle in it hold
+/// still while the card's edge moves under them.
+fn at_rest(content: AnyElement, rest: Frame) -> AnyElement {
+    div()
+        .absolute()
+        .left(px(rest.x))
+        .top(px(rest.y))
+        .w(px(rest.width))
+        .h(px(rest.height))
+        .child(content)
+        .into_any_element()
 }
 
 /// The hairline under the tab row's box, drawn over what lies under it.

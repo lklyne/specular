@@ -4,6 +4,7 @@
 //! client  --Target.*-->  PageProxy              answered here: one target
 //! client  --session-->   PageProxy  --> page    id rewritten, session dropped
 //! client  <--session--   PageProxy  <-- page    id restored, session put back
+//! client  --Input.*-->   PageProxy  ..held..    until the agent's cursor is there
 //! ```
 //!
 //! A client such as agent-browser connects to what it takes for a browser:
@@ -15,23 +16,37 @@
 //! which no other page shares. So a client cannot see or drive another page
 //! however many there are.
 //!
-//! One method is this app's own. A client that is about to act on the page
-//! sends [`WILL_ACT`] with the point and waits, and the answer is held
-//! ([`Out::Act`]) until the agent cursor is drawn there.
+//! A client an agent's cursor stands for has the input that begins each of
+//! its gestures held until the cursor is drawn where the input lands
+//! (the `hold` module): [`Out::Held`] names the point, [`PageProxy::release`] sends
+//! the input on.
 //!
-//! Nothing here opens a socket or touches a page: messages come in as text
-//! and go out as [`Out`].
+//! Nothing here opens a socket, touches a page or reads a clock: messages
+//! come in as text with the time they arrived and go out as [`Out`].
 
 mod browser;
+mod focus;
+mod go;
+mod hold;
+mod inner;
+mod input;
+mod look;
 mod target;
+mod turns;
 
 use self::browser::{refused_on_page, reply_error};
+use self::hold::InputState;
+pub use self::hold::{HOLD_CEILING_MS, HoldId};
+pub use self::input::PAUSE_MS;
+use self::look::Look;
 pub use self::target::Target;
 
 use std::collections::HashMap;
 
+use glam::DVec2;
 use serde_json::{Map, Value, json};
 use specular_core::DEVTOOLS_CLIENT_ID_BASE;
+use specular_interact::AgentInput;
 
 /// One connected client of a [`PageProxy`].
 pub type ClientId = u64;
@@ -46,27 +61,10 @@ const INVALID_PARAMS: i32 = -32602;
 /// never taken for the other's.
 pub const APP_ID_BASE: i32 = i32::MAX - (1 << 24);
 
-/// The method a client announces an act with before it dispatches input.
-pub(crate) const WILL_ACT: &str = "Specular.willAct";
-
-/// What a client is about to do to the page.
-#[derive(Debug, Clone, PartialEq)]
-pub struct WillAct {
-    /// The verb, as the CLI spells it.
-    pub action: String,
-    /// Where, in the page's viewport CSS pixels.
-    pub x: f64,
-    /// See `x`.
-    pub y: f64,
-    /// The client's own name for its session.
-    pub session: String,
-    /// Whether the client holds the act until it is answered. A read does
-    /// not: it is answered at once and the cursor follows.
-    pub wait: bool,
-    /// How far the page was scrolled when the point was measured, in CSS
-    /// pixels, when the client says.
-    pub scroll: Option<(f64, f64)>,
-}
+/// The first id of the questions a [`PageProxy`] asks a page while it holds
+/// an input. The shell's own scripts keep their ids between
+/// [`APP_ID_BASE`] and this.
+pub const LOOK_ID_BASE: i32 = APP_ID_BASE + (1 << 23);
 
 /// Where a message goes next.
 #[derive(Debug, Clone, PartialEq)]
@@ -81,15 +79,29 @@ pub enum Out {
         /// The message.
         message: String,
     },
-    /// `client` announced an act. Send it `reply` once its cursor has
-    /// arrived, or at once when the act does not wait.
-    Act {
-        /// The client waiting.
+    /// `client`'s input is held. Call [`PageProxy::release`] with `hold`
+    /// once its cursor is at `at`.
+    Held {
+        /// The client whose input it is.
         client: ClientId,
-        /// What it is about to do.
-        act: WillAct,
-        /// The answer that lets it.
-        reply: String,
+        /// What to release it by.
+        hold: HoldId,
+        /// What kind of input it is.
+        input: AgentInput,
+        /// Where it lands, in the page's viewport CSS pixels.
+        at: DVec2,
+        /// How far the page is scrolled, in CSS pixels, when it said.
+        scroll: Option<DVec2>,
+    },
+    /// `client`'s input went to the page at `at`, in the page's viewport
+    /// CSS pixels: its cursor follows.
+    Passed {
+        /// The client whose input it is.
+        client: ClientId,
+        /// What kind of input it is.
+        input: AgentInput,
+        /// Where it landed.
+        at: DVec2,
     },
 }
 
@@ -109,6 +121,16 @@ struct Waiting {
 struct Client {
     /// The sessions this client holds on the page, made here.
     sessions: Vec<String>,
+    input: InputState,
+}
+
+/// A frame the page attached a session for.
+#[derive(Debug)]
+struct Frame {
+    /// Its target id, which is its frame id.
+    target: String,
+    /// Where it sits in the page's viewport, as last read.
+    offset: Option<DVec2>,
 }
 
 /// The browser one page's clients talk to. See the module docs.
@@ -119,6 +141,16 @@ pub struct PageProxy {
     next_session: u64,
     waiting: HashMap<i32, Waiting>,
     clients: HashMap<ClientId, Client>,
+    /// The frames the page has sessions for, by session.
+    frames: HashMap<String, Frame>,
+    /// The questions asked about held inputs, by message id.
+    looks: HashMap<i32, Look>,
+    next_look: i32,
+    next_hold: HoldId,
+    /// The client whose mouse button or finger is down on the page.
+    pointer: Option<ClientId>,
+    /// The client whose keys are going in.
+    keys: Option<ClientId>,
 }
 
 impl PageProxy {
@@ -130,6 +162,12 @@ impl PageProxy {
             next_session: 0,
             waiting: HashMap::new(),
             clients: HashMap::new(),
+            frames: HashMap::new(),
+            looks: HashMap::new(),
+            next_look: LOOK_ID_BASE,
+            next_hold: 0,
+            pointer: None,
+            keys: None,
         }
     }
 
@@ -149,23 +187,45 @@ impl PageProxy {
         !self.clients.is_empty()
     }
 
-    /// A client connected.
-    pub fn connect(&mut self, client: ClientId) {
-        self.clients.entry(client).or_default();
+    /// A client connected. With `holds`, an agent's cursor stands for it
+    /// and its input is held for the cursor.
+    pub fn connect(&mut self, client: ClientId, holds: bool) {
+        self.clients.entry(client).or_default().input.holds = holds;
     }
 
-    /// A client went away. What it asked and was not answered is forgotten,
-    /// so a late answer goes nowhere.
-    pub fn disconnect(&mut self, client: ClientId) {
+    /// A client went away at `now_ms`. What it asked and was not answered
+    /// is forgotten, so a late answer goes nowhere, and what it held is
+    /// dropped. Input that waited for its turn goes on.
+    pub fn disconnect(&mut self, client: ClientId, now_ms: u64) -> Vec<Out> {
         self.clients.remove(&client);
         self.waiting.retain(|_, waiting| waiting.client != client);
+        self.looks.retain(|_, look| look.client != client);
+        if self.pointer == Some(client) {
+            self.pointer = None;
+        }
+        if self.keys == Some(client) {
+            self.keys = None;
+        }
+        let mut out = Vec::new();
+        self.wake(now_ms, &mut out);
+        out
     }
 
-    /// Routes one message from `client`.
-    pub fn from_client(&mut self, client: ClientId, text: &str) -> Vec<Out> {
-        let Ok(Value::Object(mut message)) = serde_json::from_str::<Value>(text) else {
+    /// Takes one message from `client`, arrived at `now_ms` on the
+    /// shell's clock.
+    pub fn from_client(&mut self, client: ClientId, text: &str, now_ms: u64) -> Vec<Out> {
+        let Ok(Value::Object(message)) = serde_json::from_str::<Value>(text) else {
             return Vec::new();
         };
+        let mut out = Vec::new();
+        self.take(client, message, now_ms, &mut out);
+        self.wake(now_ms, &mut out);
+        out
+    }
+
+    /// Routes one message from `client`: answered here, refused, or sent on
+    /// to the page.
+    fn route(&mut self, client: ClientId, mut message: Map<String, Value>, out: &mut Vec<Out>) {
         let id = message.get("id").cloned().unwrap_or(Value::Null);
         let method = (message.get("method").and_then(Value::as_str))
             .unwrap_or_default()
@@ -174,34 +234,27 @@ impl PageProxy {
         let held = (self.clients.get(&client))
             .is_some_and(|c| session.as_ref().is_some_and(|s| c.sessions.contains(s)));
 
-        if method == WILL_ACT {
-            let params = &message["params"];
-            let act = WillAct {
-                action: params["action"].as_str().unwrap_or_default().to_owned(),
-                x: params["x"].as_f64().unwrap_or_default(),
-                y: params["y"].as_f64().unwrap_or_default(),
-                session: params["session"].as_str().unwrap_or_default().to_owned(),
-                wait: params["wait"].as_bool().unwrap_or(true),
-                scroll: (params["scrollX"].as_f64()).zip(params["scrollY"].as_f64()),
-            };
-            let mut reply = Map::new();
-            reply.insert("id".to_owned(), id);
-            reply.insert("result".to_owned(), json!({}));
-            if let Some(session) = session {
-                reply.insert("sessionId".to_owned(), json!(session));
-            }
-            let reply = Value::Object(reply).to_string();
-            return vec![Out::Act { client, act, reply }];
+        // A session made here stands for the one target clients are shown.
+        // The page would name itself by its own id, which nothing here
+        // attaches by.
+        let names_target = (message.get("params")).is_some_and(|p| !p["targetId"].is_null());
+        if held && method == "Target.getTargetInfo" && !names_target {
+            let reply = json!({ "id": id, "sessionId": session,
+                "result": { "targetInfo": self.target.info(true) } });
+            out.push(Out::ToClient(client, reply.to_string()));
+            return;
         }
         if session.is_none() {
             let params = message.get("params").cloned().unwrap_or(Value::Null);
-            if let Some(out) = self.browser_level(client, &id, &method, &params) {
-                return out;
+            if let Some(answered) = self.browser_level(client, &id, &method, &params) {
+                out.extend(answered);
+                return;
             }
         }
         if let Some(reason) = refused_on_page(&method) {
             let reply = reply_error(&id, session.as_deref(), SERVER_ERROR, reason);
-            return vec![Out::ToClient(client, reply)];
+            out.push(Out::ToClient(client, reply));
+            return;
         }
         // The page has one session, so the one made here is not named to it.
         if held {
@@ -218,23 +271,30 @@ impl PageProxy {
                 session,
             },
         );
-        vec![Out::ToPage {
+        out.push(Out::ToPage {
             id: upstream,
             message: Value::Object(message).to_string(),
-        }]
+        });
     }
 
-    /// Routes one message from the page: an answer to the client that
-    /// asked, an event to every session on the page.
-    pub fn from_page(&mut self, text: &str) -> Vec<Out> {
+    /// Routes one message from the page, arrived at `now_ms`: an answer
+    /// to the client that asked or to the proxy's own question, an event to
+    /// every session on the page.
+    pub fn from_page(&mut self, text: &str, now_ms: u64) -> Vec<Out> {
         let Ok(Value::Object(mut message)) = serde_json::from_str::<Value>(text) else {
             return Vec::new();
         };
         if let Some(id) = message.get("id") {
-            let Some(waiting) = (id.as_i64())
-                .and_then(|id| i32::try_from(id).ok())
-                .and_then(|id| self.waiting.remove(&id))
-            else {
+            let Some(id) = id.as_i64().and_then(|id| i32::try_from(id).ok()) else {
+                return Vec::new();
+            };
+            if id >= LOOK_ID_BASE {
+                let mut out = Vec::new();
+                self.looked(id, Some(&Value::Object(message)), now_ms, &mut out);
+                self.wake(now_ms, &mut out);
+                return out;
+            }
+            let Some(waiting) = self.waiting.remove(&id) else {
                 return Vec::new();
             };
             message.insert("id".to_owned(), waiting.id);
@@ -246,6 +306,7 @@ impl PageProxy {
                 Value::Object(message).to_string(),
             )];
         }
+        self.follow_frames(&message);
         // An event of a session the page made itself already names it.
         if message.contains_key("sessionId") {
             let text = Value::Object(message).to_string();
@@ -267,17 +328,56 @@ impl PageProxy {
         out
     }
 
-    /// The error a client gets for the message `id` that could not be sent
-    /// to the page.
-    pub fn refuse(&mut self, id: i32, reason: &str) -> Option<Out> {
-        let waiting = self.waiting.remove(&id)?;
+    /// The message `id` could not be sent to the page at `now_ms`: its
+    /// client hears why, or a held input that needed it goes at once.
+    pub fn refuse(&mut self, id: i32, reason: &str, now_ms: u64) -> Vec<Out> {
+        let mut out = Vec::new();
+        if self.looked(id, None, now_ms, &mut out) {
+            self.wake(now_ms, &mut out);
+            return out;
+        }
+        let Some(waiting) = self.waiting.remove(&id) else {
+            return out;
+        };
         let reply = reply_error(
             &waiting.id,
             waiting.session.as_deref(),
             SERVER_ERROR,
             reason,
         );
-        Some(Out::ToClient(waiting.client, reply))
+        out.push(Out::ToClient(waiting.client, reply));
+        out
+    }
+
+    /// Keeps the frames the page attaches sessions for, so input on one can
+    /// be placed in the page.
+    fn follow_frames(&mut self, message: &Map<String, Value>) {
+        let params = &message.get("params").unwrap_or(&Value::Null);
+        let session = params["sessionId"].as_str();
+        match (message.get("method").and_then(Value::as_str), session) {
+            (Some("Target.attachedToTarget"), Some(session))
+                if params["targetInfo"]["type"] == "iframe" =>
+            {
+                let target = params["targetInfo"]["targetId"]
+                    .as_str()
+                    .unwrap_or_default();
+                let frame = Frame {
+                    target: target.to_owned(),
+                    offset: None,
+                };
+                self.frames.insert(session.to_owned(), frame);
+            }
+            (Some("Target.detachedFromTarget"), Some(session)) => {
+                self.frames.remove(session);
+            }
+            _ => {}
+        }
+    }
+
+    pub(super) fn fresh_look(&mut self) -> i32 {
+        let id = self.next_look;
+        self.next_look = (self.next_look.checked_add(1)).unwrap_or(LOOK_ID_BASE);
+        id
     }
 
     fn fresh_id(&mut self) -> i32 {

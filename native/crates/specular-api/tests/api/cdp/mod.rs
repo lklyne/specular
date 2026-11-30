@@ -1,6 +1,9 @@
 //! The page proxy's routing, against a fake devtools channel: a page that
 //! keeps what it was sent and answers by id.
 
+mod hold;
+mod turns;
+
 use serde_json::{Value, json};
 use specular_api::cdp::{ClientId, Out, PageProxy, Target};
 use specular_core::DEVTOOLS_CLIENT_ID_BASE;
@@ -12,6 +15,10 @@ struct Wire {
     to_page: Vec<Value>,
     /// What each client was sent, in order.
     to_client: Vec<(ClientId, Value)>,
+    /// What the cursors were told: held and passed inputs, in order.
+    acts: Vec<Out>,
+    /// The shell's clock.
+    now: u64,
 }
 
 fn parse(text: &str) -> Value {
@@ -29,6 +36,8 @@ impl Wire {
             proxy: PageProxy::new(target),
             to_page: Vec::new(),
             to_client: Vec::new(),
+            acts: Vec::new(),
+            now: 10_000,
         }
     }
 
@@ -36,7 +45,7 @@ impl Wire {
         for out in out {
             match out {
                 Out::ToClient(client, text) => self.to_client.push((client, parse(&text))),
-                Out::Act { client, reply, .. } => self.to_client.push((client, parse(&reply))),
+                Out::Held { .. } | Out::Passed { .. } => self.acts.push(out),
                 Out::ToPage { id, message } => {
                     let message = parse(&message);
                     assert_eq!(message["id"], id, "the id on the wire is the one reported");
@@ -47,12 +56,14 @@ impl Wire {
     }
 
     fn client_says(&mut self, client: ClientId, message: &Value) {
-        let out = self.proxy.from_client(client, &message.to_string());
+        let out = self
+            .proxy
+            .from_client(client, &message.to_string(), self.now);
         self.deliver(out);
     }
 
     fn page_says(&mut self, message: &Value) {
-        let out = self.proxy.from_page(&message.to_string());
+        let out = self.proxy.from_page(&message.to_string(), self.now);
         self.deliver(out);
     }
 
@@ -66,7 +77,13 @@ impl Wire {
     /// Connects `client` and attaches it, as agent-browser does on
     /// connecting. Returns its session id.
     fn attach(&mut self, client: ClientId) -> String {
-        self.proxy.connect(client);
+        self.attach_as(client, false)
+    }
+
+    /// [`attach`](Self::attach), for a client an agent's cursor stands for
+    /// when `holds`.
+    fn attach_as(&mut self, client: ClientId, holds: bool) -> String {
+        self.proxy.connect(client, holds);
         let target = self.proxy.target().id.clone();
         let ask = json!({ "id": 1, "method": "Target.attachToTarget",
             "params": { "targetId": target, "flatten": true } });
@@ -81,7 +98,7 @@ impl Wire {
 #[test]
 fn a_client_sees_one_target_and_the_page_is_not_asked() {
     let mut wire = Wire::new("p2");
-    wire.proxy.connect(7);
+    wire.proxy.connect(7, false);
     wire.client_says(7, &json!({ "id": 1, "method": "Target.getTargets" }));
     wire.client_says(
         7,
@@ -107,7 +124,7 @@ fn a_client_sees_one_target_and_the_page_is_not_asked() {
 #[test]
 fn attaching_announces_a_session_and_only_this_page_can_be_attached() {
     let mut wire = Wire::new("p2");
-    wire.proxy.connect(7);
+    wire.proxy.connect(7, false);
     let attach = |target: &str| {
         json!({ "id": 5, "method": "Target.attachToTarget",
             "params": { "targetId": target, "flatten": true } })
@@ -129,6 +146,20 @@ fn attaching_announces_a_session_and_only_this_page_can_be_attached() {
         heard[1],
         json!({ "id": 5, "result": { "sessionId": session } })
     );
+
+    // A recorder asks its session which target it is on and attaches to
+    // that id again: the answer is the id an attach takes, not the page's.
+    wire.client_says(
+        7,
+        &json!({ "id": 6, "method": "Target.getTargetInfo", "sessionId": session }),
+    );
+    let heard = wire.heard(7);
+    assert_eq!(heard[0]["result"]["targetInfo"]["targetId"], "p2");
+    assert_eq!(heard[0]["sessionId"], session);
+    assert!(wire.to_page.is_empty(), "the page is not asked");
+    wire.client_says(7, &attach("p2"));
+    let second = wire.heard(7)[0]["params"]["sessionId"].clone();
+    assert_ne!(second, session);
 }
 
 #[test]
@@ -184,7 +215,7 @@ fn two_clients_using_the_same_ids_each_get_their_own_answer() {
 fn a_page_event_goes_to_every_session_and_to_no_client_without_one() {
     let mut wire = Wire::new("p1");
     let (first, second) = (wire.attach(1), wire.attach(2));
-    wire.proxy.connect(3);
+    wire.proxy.connect(3, false);
     let event = json!({ "method": "Page.loadEventFired", "params": { "timestamp": 1 } });
     wire.page_says(&event);
     for (client, session) in [(1, first), (2, second)] {
@@ -199,7 +230,7 @@ fn a_page_event_goes_to_every_session_and_to_no_client_without_one() {
 fn a_session_the_page_made_itself_is_passed_through_both_ways() {
     let mut wire = Wire::new("p1");
     wire.attach(1);
-    wire.proxy.connect(2);
+    wire.proxy.connect(2, false);
     // An iframe the page auto-attached: the page names the session.
     wire.client_says(
         1,
@@ -257,8 +288,10 @@ fn a_client_that_left_gets_nothing_and_an_unsent_message_is_an_error() {
     );
     let first = wire.to_page.pop().unwrap()["id"].as_i64().unwrap();
     // The channel would not take it: the client hears why.
-    let refused = wire.proxy.refuse(first as i32, "the page is gone").unwrap();
-    wire.deliver(vec![refused]);
+    let refused = wire
+        .proxy
+        .refuse(first as i32, "the page is gone", wire.now);
+    wire.deliver(refused);
     assert_eq!(
         wire.heard(1),
         [json!({ "id": 2, "sessionId": session,
@@ -270,7 +303,8 @@ fn a_client_that_left_gets_nothing_and_an_unsent_message_is_an_error() {
         &json!({ "id": 3, "sessionId": session, "method": "DOM.getDocument" }),
     );
     let second = wire.to_page.pop().unwrap()["id"].clone();
-    wire.proxy.disconnect(1);
+    let gone = wire.proxy.disconnect(1, wire.now);
+    wire.deliver(gone);
     wire.page_says(&json!({ "id": second, "result": {} }));
     wire.page_says(&json!({ "method": "Page.loadEventFired", "params": {} }));
     assert_eq!(wire.to_client, []);
@@ -280,7 +314,7 @@ fn a_client_that_left_gets_nothing_and_an_unsent_message_is_an_error() {
 #[test]
 fn auto_attach_at_the_browser_level_attaches_the_one_page_once() {
     let mut wire = Wire::new("p1");
-    wire.proxy.connect(1);
+    wire.proxy.connect(1, false);
     let ask = json!({ "id": 1, "method": "Target.setAutoAttach",
         "params": { "autoAttach": true, "waitForDebuggerOnStart": true, "flatten": true } });
     wire.client_says(1, &ask);
@@ -367,9 +401,8 @@ fn browser_calls_are_answered_by_the_proxy_and_session_calls_go_to_the_page() {
     let upstream = wire.to_page.pop().unwrap()["id"].as_i64().unwrap();
     let refused = wire
         .proxy
-        .refuse(i32::try_from(upstream).unwrap(), "gone")
-        .unwrap();
-    wire.deliver(vec![refused]);
+        .refuse(i32::try_from(upstream).unwrap(), "gone", wire.now);
+    wire.deliver(refused);
     wire.heard(1);
     wire.page_says(&json!({ "id": upstream, "result": {} }));
     assert_eq!(wire.heard(1), [] as [Value; 0]);

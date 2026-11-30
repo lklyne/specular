@@ -302,15 +302,18 @@ logs the port it took and the `SPECULAR_DISCOVERY_FILE=` to pass the CLI.
   CDP websocket, which `GET /pages/<id>/cdp-target` names. The routing is
   `specular_api::cdp::PageProxy`, the sockets are `specular-shell/src/cdp/`,
   and `fixtures/scenarios/cef/cli-pages.sh` runs every verb against a
-  bundled debug CEF app on a scratch space (`CLI=` names the CLI binary).
+  bundled debug CEF app on a scratch space (`CLI=` names the CLI binary);
+  `cef/presence.sh` checks that each verb's input moves the agent's cursor
+  and waits for it (ADR 0064).
   `fixtures/scenarios/run.sh --cef` runs it with `cef/sync.txt`, a sync
   set of two widths, on the same bundle.
-- An agent cursor is drawn when the CLI runs the patched agent-browser:
-  `export AGENT_BROWSER_PATH="$(scripts/build-agent-browser.sh)"`. It sends
-  `Specular.willAct` before each targeted verb, `PageProxy` holds the
-  answer, and `specular-interact/src/presence.rs` releases it when the
-  cursor is there (ADR 0046). `RUST_LOG=specular_shell::app=debug` logs each
-  act and its go.
+- The CLI runs agent-browser as upstream ships it, at the release pinned
+  in `scripts/fetch-agent-browser.sh`: `export AGENT_BROWSER_PATH="$(scripts/fetch-agent-browser.sh | tail -n 1)"`.
+  An agent cursor is drawn because `PageProxy` holds the first mouse, touch
+  or key input of a gesture (`specular-api/src/cdp/hold.rs`, `input.rs`,
+  `look.rs`), and `specular-interact/src/presence.rs` releases it when the
+  cursor is at its point, or the hub does after a second (ADR 0064).
+  `RUST_LOG=specular_shell::app=debug` logs each act and its go.
 - The canvas verbs move the same cursor: `specular-interact/src/api.rs`
   compares the document before and after a write whose caller sent a
   session id (`x-specular-session-id`) and `presence/canvas.rs` sends the

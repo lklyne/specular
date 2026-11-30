@@ -141,7 +141,7 @@ impl ShellView {
                     run(&action, window, cx);
                 }
             })
-            .child(small(Icon::File, theme::glyph_muted(), ICON))
+            .child(small(Icon::Canvas, theme::glyph_muted(), ICON))
             .child(name)
             .when(row.active && !renaming, |this| {
                 this.child(small(Icon::Check, theme::text(), ICON))

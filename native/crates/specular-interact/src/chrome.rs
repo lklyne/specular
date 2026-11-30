@@ -27,10 +27,10 @@ pub use self::corners::{Corners, Radius, canvas_clip, corners};
 pub use self::layout::{Layout, LayoutError, LayoutFile, RegionNode};
 pub use self::lights::{LIGHTS_INSET, traffic_lights_at};
 pub use self::look::{HiddenWord, Look, Resolved, ThemeChoice, ThemeFile, TrafficLights};
-pub use self::node::{Border, Content, Material, Node, NodeKind, Padding, Size};
+pub use self::node::{Border, Content, Material, Node, NodeKind, Padding, Shadow, Size};
 pub use self::solve::{Frame, Gate, Placed, solve};
 pub(crate) use self::state::ChromeState;
-pub use self::state::{LayoutsRead, Shown, gate, place};
+pub use self::state::{LayoutsRead, Shown, gate, place, sidebar_width};
 pub use self::theme::{
     SHIPPED_THEMES, ShippedTheme, ShippedThemeMod, ThemeBundle, private_mod, split_private,
 };

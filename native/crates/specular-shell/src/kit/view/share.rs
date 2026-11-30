@@ -30,6 +30,9 @@ const ROW: f32 = 34.0;
 thread_local! {
     /// Whether the access choices are open under their row.
     static CHOOSING: Cell<bool> = const { Cell::new(false) };
+    /// Whether Copy link was pressed since the popover opened or the access
+    /// last changed: it reads "Link copied" then.
+    static COPIED: Cell<bool> = const { Cell::new(false) };
 }
 
 fn text(label: String) -> impl gpui_kit::IntoElement {
@@ -90,20 +93,12 @@ fn content(model: &ShareButton) -> AnyElement {
                 .child(mark(&option.id))
                 .on_click(move |_, window, cx| {
                     CHOOSING.set(false);
+                    COPIED.set(false);
                     run(&action, window, cx);
                 })
         }))
     });
-    let action = model.copy.action.clone();
-    let copy = Button::new(element_id(&model.copy.id))
-        .primary()
-        .w_full()
-        .h(px(ROW))
-        .rounded(crate::theme::corner(RADIUS))
-        .disabled(!model.copy.enabled)
-        .child(text(model.copy.label.to_string()))
-        .child(mark(&model.copy.id))
-        .on_click(move |_, window, cx| run(&action, window, cx));
+    let copy = copy_button(model);
     v_flex()
         .w(px(WIDTH))
         .p(crate::theme::space(1.0))
@@ -118,6 +113,44 @@ fn content(model: &ShareButton) -> AnyElement {
                 .child(SharedString::from(note.to_string()))
         }))
         .into_any_element()
+}
+
+/// Copy link, which reads "Link copied" once it has.
+fn copy_button(model: &ShareButton) -> Button {
+    let action = model.copy.action.clone();
+    // Publishing first, or failed, it has not copied yet.
+    let copied = COPIED.get() && model.copy.enabled && model.note.is_none();
+    let label = if copied {
+        "Link copied".to_owned()
+    } else {
+        model.copy.label.to_string()
+    };
+    Button::new(element_id(&model.copy.id))
+        .primary()
+        .w_full()
+        .h(px(ROW))
+        .rounded(crate::theme::corner(RADIUS))
+        .disabled(!model.copy.enabled)
+        .child(
+            h_flex()
+                .gap_1p5()
+                .items_center()
+                .children(copied.then(|| {
+                    glyph(
+                        Icon::Check,
+                        ink(theme::primary_foreground()),
+                        None,
+                        false,
+                        14.0,
+                    )
+                }))
+                .child(text(label)),
+        )
+        .child(mark(&model.copy.id))
+        .on_click(move |_, window, cx| {
+            COPIED.set(true);
+            run(&action, window, cx);
+        })
 }
 
 /// What the Share slot holds this frame, for a tab row mod's `Share`: a
@@ -141,7 +174,10 @@ pub(super) fn share(model: &ShareButton) -> AnyElement {
     Popover::new(element_id(&model.id))
         .p(crate::theme::space(2.0))
         .trigger(trigger)
-        .on_open_change(|_, _, _| CHOOSING.set(false))
+        .on_open_change(|_, _, _| {
+            CHOOSING.set(false);
+            COPIED.set(false);
+        })
         .content(move |_, _, _| {
             canvas::models().map_or_else(
                 || div().into_any_element(),

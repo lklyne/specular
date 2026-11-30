@@ -16,6 +16,7 @@ mod tool;
 
 use specular_doc::{Entity, ItemId, Kind};
 
+pub(super) use self::page::page_lists;
 use super::ControlsModel;
 use crate::{App, Tool};
 

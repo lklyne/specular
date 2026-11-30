@@ -1,19 +1,18 @@
-//! Agent cursors: where each agent session points, and the hold that lets a
-//! cursor arrive before its page reacts (ADR 0029).
+//! Agent cursors: where each agent points, and the hold that lets a cursor
+//! arrive before its page reacts (ADR 0029, ADR 0064).
 //!
 //! ```text
-//! agent-browser --Specular.willAct--> Event::AgentAct --> the cursor travels
-//! agent-browser <------reply--------- Effect::AgentGo <-- it has arrived
+//! agent-browser --input--> PageProxy holds it --> Event::AgentAct --> the cursor travels
+//! page <--------------- the input, forwarded <--- Effect::AgentGo <-- it has arrived
 //! ```
 //!
-//! agent-browser resolves its target, says where it is about to act and
-//! waits for the answer. The answer is sent when the cursor is drawn at
-//! that point, so the act never lands with the cursor still on its way and
-//! nothing here guesses how long a travel takes to show.
-//!
-//! A read is announced the same way and answered at once: the cursor goes
-//! to what the agent looked at and nothing waits for it, so the act that
-//! often follows on the same element starts with the cursor there.
+//! The page's CDP proxy holds the first input of a gesture (a press, a tap,
+//! the first key of a burst) and names its point: where the input lands, or
+//! the centre of the focused element for a key. The input goes on when the
+//! cursor is drawn at that point, so the page never reacts with the cursor
+//! still on its way and nothing here guesses how long a travel takes to
+//! show. The rest of the gesture is not held, and the cursor follows its
+//! points, so a drag traces the path the page sees.
 //!
 //! The canvas verbs move the same cursor ([`canvas`]): an API call that
 //! changes the canvas sends it to what changed, after the change.
@@ -34,20 +33,43 @@ use specular_doc::{EntityId, Rect};
 use self::cursor::{Anchor, Cursor, GLOW_MS, IDLE_MS, NEGLIGIBLE_PX, RIPPLE_MS, travel_ms};
 use crate::{App, Effect};
 
-/// agent-browser is about to act on a page and is waiting to be told to.
+/// An agent's input to a page, held until its cursor is there or already
+/// gone on to the page.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AgentAct {
-    /// What the answer, [`Effect::AgentGo`], carries back. `None` for a
-    /// read, which was answered before the cursor set off.
+    /// What the answer, [`Effect::AgentGo`], carries back. `None` for an
+    /// input that was not held, which the cursor only follows.
     pub ticket: Option<u64>,
     /// The page entity.
     pub page: EntityId,
-    /// The agent-browser session, which the CLI names `<agent>:<page>`.
-    pub session: String,
-    /// The verb, as the CLI spells it.
-    pub action: String,
-    /// Where, in the page's viewport CSS pixels.
+    /// The agent: the caller's session, as the CLI names it.
+    pub agent: String,
+    /// What kind of input it is.
+    pub input: AgentInput,
+    /// Where it lands, in the page's viewport CSS pixels.
     pub at: DVec2,
+}
+
+/// The kind of an agent's input, which is all its cursor's label knows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentInput {
+    /// A mouse or touch input aimed at a point: a move, a press, a tap.
+    Press,
+    /// A mouse or touch input moving with a button or a finger down.
+    Drag,
+    /// A key or typed text, aimed at the focused element.
+    Key,
+}
+
+impl AgentInput {
+    /// The cursor's label, as a lowercase gerund.
+    const fn label(self) -> &'static str {
+        match self {
+            Self::Press => "clicking",
+            Self::Drag => "dragging",
+            Self::Key => "typing",
+        }
+    }
 }
 
 /// One agent cursor as a frame draws it.
@@ -107,29 +129,6 @@ impl Presence {
     }
 }
 
-/// The agent a session belongs to: the CLI runs one agent-browser session
-/// for each page an agent drives, and one cursor follows the agent.
-fn agent_of(session: &str) -> &str {
-    session.rsplit_once(':').map_or(session, |(agent, _)| agent)
-}
-
-fn label_of(action: &str) -> &'static str {
-    match action {
-        "click" | "dblclick" | "tap" => "clicking",
-        "hover" => "pointing",
-        "read" => "reading",
-        "drag" | "drop" => "dragging",
-        "press" => "pressing",
-        "fill" | "type" => "typing",
-        "select" => "selecting",
-        "check" => "checking",
-        "uncheck" => "unchecking",
-        "focus" => "focusing",
-        "scrollintoview" => "scrolling",
-        _ => "working",
-    }
-}
-
 /// Starts the cursor of `act`'s agent toward its target. A target that is
 /// not on the canvas shown, or a cursor already there, is answered at once.
 pub(crate) fn on_act(app: &mut App, act: AgentAct, effects: &mut Vec<Effect>) {
@@ -140,8 +139,8 @@ pub(crate) fn on_act(app: &mut App, act: AgentAct, effects: &mut Vec<Effect>) {
         return;
     };
     let target = placement.to_canvas(act.at);
-    let agent = agent_of(&act.session);
-    let label = label_of(&act.action);
+    let agent = act.agent.as_str();
+    let label = act.input.label();
     let held = app.session.presence.held(agent);
     // A cursor already on its way to this point keeps going: the act waits
     // for what is left of that travel and no new one starts.

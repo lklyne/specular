@@ -6,12 +6,13 @@
 //! ```
 //!
 //! `GET /pages/<id>/cdp-target` answers with
-//! `ws://127.0.0.1:<port>/cdp/page/<token>`. The token names one page, and
-//! what is said on that socket goes down that page's own devtools channel
-//! ([`PageSource::devtools_send`]), so there is no shared debugging port to
-//! pick the wrong page on. The routing is `specular_api::cdp`; this module
-//! is the transport: [`socket`] and the framing under it, and [`hub`],
-//! where the threads meet.
+//! `ws://127.0.0.1:<port>/cdp/page/<token>`. The token names one page and
+//! the caller's session, and what is said on that socket goes down that
+//! page's own devtools channel ([`PageSource::devtools_send`]), so there is
+//! no shared debugging port to pick the wrong page on. The routing, and the
+//! hold that keeps an agent's input until its cursor is there, are
+//! `specular_api::cdp`; this module is the transport: [`socket`] and the
+//! framing under it, and [`hub`], where the threads meet.
 
 mod frame;
 mod handshake;
@@ -47,6 +48,10 @@ impl CdpHost {
         let (to_loop, inbox) = mpsc::channel();
         let hub = Arc::new(Hub::new(to_loop, Box::new(wake)));
         let server = WsServer::spawn(Arc::clone(&hub) as Arc<dyn socket::WsHandler>)?;
+        let watching = Arc::clone(&hub);
+        std::thread::Builder::new()
+            .name("cdp-ceiling".to_owned())
+            .spawn(move || watching.watch())?;
         tracing::info!(port = server.port(), "page CDP endpoints listening");
         Ok(Self { hub, inbox, server })
     }
@@ -58,9 +63,14 @@ impl CdpHost {
     }
 
     /// The answer to `GET /pages/<id>/cdp-target` for the page entity
-    /// `entity`, hosted as `page`.
-    pub(crate) fn target(&self, entity: &EntityId, page: PageId, target: &Target) -> Value {
-        let token = (self.hub).register(entity, page, target, crate::api::new_secret);
+    /// `entity`, hosted as `page`, asked by the caller's session `agent`.
+    pub(crate) fn target(
+        &self,
+        (entity, page): (&EntityId, PageId),
+        target: &Target,
+        agent: Option<&str>,
+    ) -> Value {
+        let token = (self.hub).register((entity, page), target, agent, crate::api::new_secret);
         let mut body = self.hub.generations(entity);
         let port = self.server.port();
         body["webSocketDebuggerUrl"] = json!(format!("ws://127.0.0.1:{port}{}{token}", hub::PATH));
@@ -98,10 +108,9 @@ impl CdpHost {
         self.hub.page_closed(entity);
     }
 
-    /// Sends every waiting client message to its page. Returns the acts
-    /// clients have announced, each to be answered with [`go`](Self::go),
-    /// with how far its page was scrolled when the client measured the
-    /// point.
+    /// Sends every waiting client message to its page. Returns the agents'
+    /// inputs for their cursors, each held one to be released with
+    /// [`go`](Self::go), with how far its page was scrolled when it said.
     pub(crate) fn serve(&mut self, source: &mut dyn PageSource) -> Vec<(AgentAct, Option<DVec2>)> {
         let mut acts = Vec::new();
         while let Ok(message) = self.inbox.try_recv() {
@@ -114,15 +123,17 @@ impl CdpHost {
                 ToLoop::Act(PendingAct {
                     ticket,
                     entity,
-                    act,
+                    agent,
+                    input,
+                    at,
+                    scroll,
                 }) => {
-                    let scroll = act.scroll.map(|(x, y)| DVec2::new(x, y));
                     let act = AgentAct {
                         ticket,
                         page: entity,
-                        session: act.session,
-                        action: act.action,
-                        at: DVec2::new(act.x, act.y),
+                        agent,
+                        input,
+                        at,
                     };
                     acts.push((act, scroll));
                 }
@@ -131,7 +142,7 @@ impl CdpHost {
         acts
     }
 
-    /// Lets the client waiting on the act `ticket` carry it out.
+    /// Sends on the input held for the cursor of `ticket`.
     pub(crate) fn go(&self, ticket: u64) {
         self.hub.go(ticket);
     }
@@ -144,6 +155,7 @@ impl CdpHost {
 
 impl Drop for CdpHost {
     fn drop(&mut self) {
+        self.hub.stop();
         self.server.stop();
     }
 }

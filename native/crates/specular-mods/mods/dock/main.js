@@ -22,6 +22,31 @@ function hint(label, chord) {
   return chord ? `${label}  ${chord}` : label;
 }
 
+// The ids of the lenses a tab looks at its item through.
+const LENS = "view.lens.";
+
+// The lenses as the tabs of one control: a track round them all, and the
+// one in use raised in it.
+function lensTabs(tabs, k) {
+  const tab = (control) =>
+    Button.new(control.id)
+      .h(CONTROL - 4)
+      .px(8)
+      .flex()
+      .items_center()
+      .relative()
+      .rounded(corner(4))
+      .text_size(12)
+      .text_color(control.on ? k.text : k.textMuted)
+      .child(Tip.new(`${control.id}.tip`, { text: hint(control.label, control.chord) }))
+      .when(control.on, (el) => raised(el, k))
+      .when(control.enabled === false, (el) => el.disabled(true).opacity(0.5))
+      .when(control.enabled !== false && !control.on, (el) =>
+        el.hover((el) => el.text_color(k.text)).on_click(() => press(control.id)))
+      .child(control.face?.text ?? control.label);
+  return h_flex().h(CONTROL).px(2).gap(2).items_center().flex_shrink_0().rounded(corner(6)).bg(k.on).children(tabs.map(tab));
+}
+
 // The surface every list that opens has.
 function surface(k) {
   return v_flex()
@@ -228,6 +253,19 @@ export default class Dock extends View {
           .overflow_hidden()
           .children(controls.map((each) => this.control(each, k))),
       )
-      .child(h_flex().flex_shrink_0().gap(4).items_center().children(lens.map((each) => this.control(each, k))));
+      .child(h_flex().flex_shrink_0().gap(4).items_center().children(this.lens(lens, k)));
+  }
+
+  // The tab's lens at the bar's far end. The lenses themselves are tabs
+  // in one track, the one in use raised; the rest are the bar's controls.
+  lens(controls, k) {
+    const isLens = (control) => control.kind === "toggle" && control.id.startsWith(LENS);
+    const tabs = controls.filter(isLens);
+    const out = [];
+    for (const control of controls) {
+      if (!isLens(control)) out.push(this.control(control, k));
+      else if (control === tabs[0]) out.push(lensTabs(tabs, k));
+    }
+    return out;
   }
 }

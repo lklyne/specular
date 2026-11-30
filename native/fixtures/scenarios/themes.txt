@@ -21,11 +21,11 @@ expect settings has settings.appearance.dark yes "Dark"
 control settings.appearance.system
 expect settings has settings.appearance.system yes "System"
 
-# full bleed: the tab row across the whole width, the sidebar and the
-# docked tools under it
+# full bleed: the tab row across the whole width, the sidebar under it,
+# and the tools floating over the canvas's bottom
 control settings.theme.classic
 sidebar on
-expect layout is insets 292 38 0 0
+expect layout is insets 256 38 0 0
 sidebar off
 
 # System 7: its own title bar over the tab row, the sidebar on the right

@@ -114,9 +114,13 @@ pub(super) fn components(revisions: Rc<RefCell<Revisions>>) -> Components {
         .with("Material", |args, _, _| material(args.props()))
         .with("Share", |_, _, _| crate::view::share_slot())
         .with("Tip", |args, _, _| {
-            match args.props().get("text").and_then(HostValue::as_str) {
+            let props = args.props();
+            let keys = (props.get("keys").and_then(HostValue::as_str))
+                .filter(|keys| !keys.is_empty())
+                .map(|keys| gpui_kit::SharedString::from(keys.to_owned()));
+            match props.get("text").and_then(HostValue::as_str) {
                 Some(text) if !text.is_empty() => {
-                    crate::tip::over(args.id(), text.to_owned()).into_any_element()
+                    crate::tip::over_with_keys(args.id(), text.to_owned(), keys).into_any_element()
                 }
                 _ => div().into_any_element(),
             }

@@ -15,7 +15,7 @@
 #     Frameworks/Sparkle.framework                  the updater (scripts/fetch-sparkle.sh)
 #     Resources/Assets.car, AppIcon.icns            the icon, compiled from assets/AppIcon.icon
 #     Resources/starter-space/                      what a new space starts with
-#     Resources/bin/agent-browser                   the CLI's browse verbs (scripts/build-agent-browser.sh)
+#     Resources/bin/agent-browser                   the CLI's browse verbs (scripts/fetch-agent-browser.sh)
 #     Resources/skills/                             the specular skill, and the ones agent-browser reads
 #
 # The name, the bundle id (`com.lyleklyne.specular`) and the data folder
@@ -97,12 +97,12 @@ if [[ "$build" == 1 ]]; then
   (cd "$native_dir" && cargo build ${flag[@]+"${flag[@]}"} -p specular-cli -p specular-mod-check)
   (cd "$native_dir/helper" && bun install --frozen-lockfile && bun run build)
 fi
-# Built whatever --no-build says: its own cache makes a second run quick.
-agent_browser="${AGENT_BROWSER_BIN:-$("$native_dir/scripts/build-agent-browser.sh" | tail -n 1)}"
+# Fetched whatever --no-build says: its own cache makes a second run quick.
+agent_browser="${AGENT_BROWSER_BIN:-$("$native_dir/scripts/fetch-agent-browser.sh" | tail -n 1)}"
 [[ -x "$agent_browser" ]] || { echo "missing agent-browser at $agent_browser" >&2; exit 1; }
-# The source tree the binary was built in holds the skill it reads.
-core_skill="${AGENT_BROWSER_CORE_SKILL:-${agent_browser%/cli/target/release/agent-browser}/skill-data/core}"
-[[ -f "$core_skill/SKILL.md" ]] || { echo "missing agent-browser's core skill at $core_skill" >&2; exit 1; }
+# The release's skills sit beside the binary they came with.
+agent_browser_skills="${AGENT_BROWSER_SKILLS:-$(dirname "$agent_browser")/../skill-data}"
+[[ -f "$agent_browser_skills/core/SKILL.md" ]] || { echo "missing agent-browser's skills at $agent_browser_skills; set AGENT_BROWSER_SKILLS" >&2; exit 1; }
 for built in "$bin" "$cef_helper_bin" "$cli_bin" "$mod_check_bin"; do
   [[ -x "$built" ]] || { echo "missing $built; build it, or drop --no-build" >&2; exit 1; }
 done
@@ -112,8 +112,12 @@ for needed in "$helper_bin" "$runtime_bin"; do
   [[ -x "$needed" ]] || { echo "missing $needed; run bun install and bun run build in native/helper" >&2; exit 1; }
 done
 
+# CEF_PATH keeps one folder for each CEF version ever built against, and
+# the binary loads only the framework of the one it was compiled with.
+cef_version="$(awk '/^name = "cef-dll-sys"$/ { getline; gsub(/^.*\+|"$/, ""); print; exit }' "$native_dir/Cargo.lock")"
+[[ -n "$cef_version" ]] || { echo "no cef-dll-sys version in $native_dir/Cargo.lock" >&2; exit 1; }
 framework=""
-for candidate in "$CEF_PATH" "$CEF_PATH"/*/cef_macos_aarch64 "$CEF_PATH"/*/cef_macos_x86_64; do
+for candidate in "$CEF_PATH" "$CEF_PATH/$cef_version/cef_macos_aarch64" "$CEF_PATH/$cef_version/cef_macos_x86_64"; do
   if [[ -d "$candidate/Chromium Embedded Framework.framework" ]]; then
     framework="$candidate/Chromium Embedded Framework.framework"
     break
@@ -210,7 +214,7 @@ mkdir -p "$app/Contents/Resources/bin" "$app/Contents/Resources/skills"
 cp "$agent_browser" "$app/Contents/Resources/bin/agent-browser"
 cp -R "$repo_dir/resources/skills/specular" "$app/Contents/Resources/skills/specular"
 cp -R "$repo_dir/resources/skills/specular-mods" "$app/Contents/Resources/skills/specular-mods"
-cp -R "$core_skill" "$app/Contents/Resources/skills/core"
+cp -R "$agent_browser_skills"/* "$app/Contents/Resources/skills/"
 mkdir -p "$app/Contents/Helpers"
 # Anthropic's own signature stays on the runtime.
 cp "$runtime_bin" "$app/Contents/Helpers/claude"
