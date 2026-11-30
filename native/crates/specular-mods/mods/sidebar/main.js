@@ -43,6 +43,11 @@ const PALETTE = "sidebar.palette";
 const LABEL_LINE = "18px";
 const HEAD_TEXT = 11;
 
+// A canvas row at rest: darker than a project head (`textMuted`), lighter
+// than the row shown (`text`). `text` at this alpha, in both themes.
+const ROW_ALPHA = "c8";
+const rowText = (k) => k.text.slice(0, 7) + ROW_ALPHA;
+
 const label = (text) => div().min_w(0).truncate().line_height(LABEL_LINE).child(text);
 
 const press = (id) => run("control.press", { id });
@@ -155,7 +160,7 @@ function canvasRow(row, k) {
     .font_weight(500)
     .border_1()
     .border_color(active ? k.divider : CLEAR)
-    .text_color(active ? k.text : k.textMuted)
+    .text_color(active ? k.text : rowText(k))
     .when(active, (el) => el.bg(k.on))
     .when(!active, (el) => el.hover((el) => el.text_color(k.text)))
     .on_click((event) => {
@@ -165,7 +170,7 @@ function canvasRow(row, k) {
     })
     .on_mouse_down("right", canvasMenu(row))
     .child(
-      Icon.new(`${row.id}.glyph`, { name: "canvas", size: CANVAS_ICON, color: active ? k.text : k.textMuted, hoverColor: k.text, group: row.id }),
+      Icon.new(`${row.id}.glyph`, { name: "canvas", size: CANVAS_ICON, color: active ? k.text : rowText(k), hoverColor: k.text, group: row.id }),
     )
     .child(
       row.renaming
