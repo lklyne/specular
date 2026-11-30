@@ -19,6 +19,11 @@
 //!
 //! An input whose point cannot be read goes at once with no cursor: a key
 //! with only the body focused, or input on a frame whose place is unknown.
+//!
+//! Two neighbours keep a hold from changing what the page does: the `focus`
+//! module gives a held key's element the focus back before the key goes,
+//! and the `turns` module keeps one client's input from landing inside
+//! another client's press or burst of keys.
 
 use std::collections::VecDeque;
 
@@ -26,6 +31,8 @@ use glam::DVec2;
 use serde_json::{Map, Value};
 use specular_interact::AgentInput;
 
+use super::focus::{self, Kept};
+use super::inner::Inner;
 use super::input::{self, Gesture, Input};
 use super::look::{self, Asked, Look};
 use super::{ClientId, Out, PageProxy};
@@ -46,14 +53,14 @@ pub(super) enum Answer<T> {
 }
 
 impl<T: Copy> Answer<T> {
-    const fn got(self) -> Option<T> {
+    pub(super) const fn got(self) -> Option<T> {
         match self {
             Self::Got(value) => Some(value),
             Self::Waiting | Self::Failed => None,
         }
     }
 
-    const fn waiting(&self) -> bool {
+    pub(super) const fn waiting(&self) -> bool {
         matches!(self, Self::Waiting)
     }
 }
@@ -64,34 +71,43 @@ pub(super) struct InputState {
     /// Whether the client's input is held at all: only a client an agent's
     /// cursor stands for.
     pub(super) holds: bool,
-    gesture: Gesture,
+    pub(super) gesture: Gesture,
     pub(super) held: Option<Hold>,
-    /// What it sent after the held input, in order.
-    behind: VecDeque<Queued>,
+    /// Since when its input has waited its turn at the page's pointer or
+    /// keyboard.
+    pub(super) blocked_since: Option<u64>,
+    /// What it sent after the held or waiting input, in order.
+    pub(super) behind: VecDeque<Queued>,
 }
 
 #[derive(Debug)]
-struct Queued {
-    message: Map<String, Value>,
-    paused: bool,
+pub(super) struct Queued {
+    pub(super) message: Map<String, Value>,
+    pub(super) paused: bool,
 }
 
 /// A held input.
 #[derive(Debug)]
 pub(super) struct Hold {
     pub(super) id: HoldId,
-    message: Map<String, Value>,
-    input: Input,
+    pub(super) message: Map<String, Value>,
+    pub(super) input: Input,
     kind: AgentInput,
-    session: Option<String>,
+    pub(super) session: Option<String>,
     /// The pointer's point, in the session's CSS pixels. `None` for a key.
     at: Option<DVec2>,
-    since_ms: u64,
+    pub(super) since_ms: u64,
     pub(super) scroll: Answer<DVec2>,
     /// The focused element's centre, for a key.
     pub(super) focus: Option<Answer<Option<DVec2>>>,
     /// Where the frame sits in the page, for a frame's session.
     pub(super) offset: Option<Answer<DVec2>>,
+    /// The frames asked where the focus is, when it is in one of another origin.
+    pub(super) inner: Option<Inner>,
+    /// The element a key on the page's own session types into.
+    pub(super) kept: Option<Kept>,
+    /// Whether its cursor has arrived while another client's keys go in.
+    pub(super) arrived: bool,
     /// Whether [`Out::Held`] has named it.
     named: bool,
 }
@@ -113,15 +129,17 @@ impl PageProxy {
             return;
         };
         let paused = input && state.input.gesture.arrive(now_ms);
-        if state.input.held.is_some() {
+        if state.input.held.is_some() || state.input.blocked_since.is_some() {
             state.input.behind.push_back(Queued { message, paused });
             return;
         }
-        self.consider(client, message, paused, now_ms, out);
+        if let Some(queued) = self.wait_turn(client, Queued { message, paused }, now_ms) {
+            self.consider(client, queued.message, queued.paused, now_ms, out);
+        }
     }
 
     /// Holds `message` when it begins a gesture and routes it otherwise.
-    fn consider(
+    pub(super) fn consider(
         &mut self,
         client: ClientId,
         message: Map<String, Value>,
@@ -171,6 +189,9 @@ impl PageProxy {
             |look| look::view(look, None, focus_here),
             out,
         );
+        if focus_here {
+            self.ask(client, id, Asked::Focused, focus::focused, out);
+        }
         if let Some(frame) = frame.map(str::to_owned) {
             if key {
                 let focus = Asked::View {
@@ -204,6 +225,9 @@ impl PageProxy {
             scroll: Answer::Waiting,
             focus: key.then_some(Answer::Waiting),
             offset: frame.map(|_| Answer::Waiting),
+            inner: None,
+            kept: focus_here.then_some(Kept::Asking),
+            arrived: false,
             session,
             named: false,
         };
@@ -214,7 +238,7 @@ impl PageProxy {
 
     /// Routes an input to the page and notes it. With `follow`, the cursor
     /// follows its point.
-    fn pass(
+    pub(super) fn pass(
         &mut self,
         client: ClientId,
         message: Map<String, Value>,
@@ -225,6 +249,7 @@ impl PageProxy {
     ) {
         let followed = (self.clients.get_mut(&client))
             .and_then(|state| state.input.gesture.forwarded(input, session));
+        self.note_turn(client, input);
         let offset = self.offset_of(client, session);
         self.route(client, message, out);
         if follow && let Some(((kind, at), offset)) = followed.zip(offset) {
@@ -283,6 +308,8 @@ impl PageProxy {
             return;
         };
         let waiting = held.scroll.waiting()
+            || held.inner.is_some()
+            || held.kept == Some(Kept::Asking)
             || held.focus.as_ref().is_some_and(Answer::waiting)
             || held.offset.as_ref().is_some_and(Answer::waiting);
         if held.named || waiting {
@@ -291,7 +318,7 @@ impl PageProxy {
         let offset = held.offset.map_or(Some(DVec2::ZERO), Answer::got);
         let point = held.focus.map_or(held.at, |focus| focus.got().flatten());
         let Some((offset, point)) = offset.zip(point) else {
-            self.forward(client, now_ms, out);
+            self.forward(client, now_ms, false, out);
             return;
         };
         held.named = true;
@@ -309,67 +336,5 @@ impl PageProxy {
         if let Some(frame) = frame.and_then(|frame| self.frames.get_mut(&frame)) {
             frame.offset = Some(offset);
         }
-    }
-
-    /// Sends `client`'s held input on, then what waited behind it, until
-    /// one of those is held in turn.
-    fn forward(&mut self, client: ClientId, now_ms: u64, out: &mut Vec<Out>) {
-        let Some(held) = (self.clients.get_mut(&client)).and_then(|state| state.input.held.take())
-        else {
-            return;
-        };
-        self.pass(
-            client,
-            held.message,
-            held.input,
-            held.session.as_deref(),
-            false,
-            out,
-        );
-        while let Some(state) = self.clients.get_mut(&client)
-            && state.input.held.is_none()
-            && let Some(next) = state.input.behind.pop_front()
-        {
-            self.consider(client, next.message, next.paused, now_ms, out);
-        }
-    }
-
-    /// The cursor of `client`'s held input `hold` has arrived: the input
-    /// goes to the page. A hold already sent on is left alone.
-    pub fn release(&mut self, client: ClientId, hold: HoldId, now_ms: u64) -> Vec<Out> {
-        let mut out = Vec::new();
-        let current = (self.clients.get(&client))
-            .and_then(|state| state.input.held.as_ref())
-            .map(|held| held.id);
-        if current == Some(hold) {
-            self.forward(client, now_ms, &mut out);
-        }
-        out
-    }
-
-    /// Sends on every input held for [`HOLD_CEILING_MS`] or longer by
-    /// `now_ms`.
-    pub fn expire(&mut self, now_ms: u64) -> Vec<Out> {
-        let due: Vec<ClientId> = (self.clients.iter())
-            .filter(|(_, state)| {
-                (state.input.held.as_ref())
-                    .is_some_and(|held| now_ms >= held.since_ms + HOLD_CEILING_MS)
-            })
-            .map(|(client, _)| *client)
-            .collect();
-        let mut out = Vec::new();
-        for client in due {
-            self.forward(client, now_ms, &mut out);
-        }
-        out
-    }
-
-    /// When the oldest held input reaches its ceiling, or `None` when
-    /// nothing is held.
-    pub fn next_ceiling(&self) -> Option<u64> {
-        (self.clients.values())
-            .filter_map(|state| state.input.held.as_ref())
-            .map(|held| held.since_ms + HOLD_CEILING_MS)
-            .min()
     }
 }

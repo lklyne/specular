@@ -36,6 +36,22 @@ pub(super) enum Input {
     Other,
 }
 
+impl Input {
+    /// Whether it is mouse or touch input, which moves the page's one
+    /// pointer.
+    pub(super) const fn is_pointer(self) -> bool {
+        match self {
+            Self::MouseMove { .. }
+            | Self::MousePress { .. }
+            | Self::MouseRelease { .. }
+            | Self::TouchStart { .. }
+            | Self::TouchMove { .. }
+            | Self::TouchEnd => true,
+            Self::Key | Self::Other => false,
+        }
+    }
+}
+
 /// The input `method` with `params` makes, or `None` for a message outside
 /// the `Input` domain.
 pub(super) fn read(method: &str, params: &Value) -> Option<Input> {
@@ -92,6 +108,18 @@ impl Gesture {
         let paused = (self.last_ms).is_none_or(|last| now_ms.saturating_sub(last) >= PAUSE_MS);
         self.last_ms = Some(now_ms);
         paused
+    }
+
+    /// When the client's last input arrived or went on.
+    pub(super) const fn last_ms(&self) -> Option<u64> {
+        self.last_ms
+    }
+
+    /// Notes a held input going on to the page at `now_ms`. A client waits
+    /// for each answer before it sends its next input, so the time the
+    /// input was held is not a pause of the client's own.
+    pub(super) const fn sent(&mut self, now_ms: u64) {
+        self.last_ms = Some(now_ms);
     }
 
     fn moved(&self, session: Option<&str>, at: DVec2) -> bool {

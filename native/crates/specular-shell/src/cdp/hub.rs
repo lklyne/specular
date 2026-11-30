@@ -176,7 +176,8 @@ impl Hub {
     }
 
     /// Delivers `out` from `entity`'s proxy under `state`, and wakes the
-    /// ceiling thread when it holds an input.
+    /// ceiling thread when the proxy has something waiting: a held input,
+    /// or input waiting its turn.
     fn deliver(
         &self,
         state: &mut State,
@@ -184,7 +185,9 @@ impl Hub {
         out: Vec<Out>,
         to_loop: &mut Vec<ToLoop>,
     ) {
-        if state.deliver(entity, out, to_loop) {
+        state.deliver(entity, out, to_loop);
+        let waiting = (state.pages.get(entity)).and_then(|entry| entry.proxy.next_ceiling());
+        if waiting.is_some() {
             self.ceiling.notify_one();
         }
     }
@@ -273,6 +276,7 @@ impl Hub {
 
     /// A message from the page `page`'s devtools agent.
     pub(super) fn page_said(&self, page: PageId, text: &str) {
+        tracing::trace!(%page, message = %text, "a page said");
         if let Some((waiting, message)) = self.script_answer(text) {
             // Called outside the lock: the reply may take its time.
             (waiting.reply)(waiting.script.answer(&message));
@@ -360,10 +364,12 @@ impl WsHandler for Hub {
         let mut to_loop = Vec::new();
         {
             let mut state = self.state();
-            let Some(entity) = (state.connections.get(&connection)).map(|c| c.entity.clone())
-            else {
+            let Some(socket) = state.connections.get(&connection) else {
                 return;
             };
+            let agent = socket.agent.as_deref().unwrap_or_default();
+            tracing::trace!(connection, agent, message = %text, "a client said");
+            let entity = socket.entity.clone();
             let Some(entry) = state.pages.get_mut(&entity) else {
                 return;
             };
@@ -374,12 +380,18 @@ impl WsHandler for Hub {
     }
 
     fn closed(&self, connection: u64) {
-        let mut state = self.state();
-        state.held.retain(|_, held| held.client != connection);
-        if let Some(gone) = state.connections.remove(&connection)
-            && let Some(entry) = state.pages.get_mut(&gone.entity)
+        let now = self.now_ms();
+        let mut to_loop = Vec::new();
         {
-            entry.proxy.disconnect(connection);
+            let mut state = self.state();
+            state.held.retain(|_, held| held.client != connection);
+            if let Some(gone) = state.connections.remove(&connection)
+                && let Some(entry) = state.pages.get_mut(&gone.entity)
+            {
+                let out = entry.proxy.disconnect(connection, now);
+                self.deliver(&mut state, &gone.entity, out, &mut to_loop);
+            }
         }
+        self.send_to_loop(to_loop);
     }
 }

@@ -2,6 +2,7 @@
 //! keeps what it was sent and answers by id.
 
 mod hold;
+mod turns;
 
 use serde_json::{Value, json};
 use specular_api::cdp::{ClientId, Out, PageProxy, Target};
@@ -288,7 +289,8 @@ fn a_client_that_left_gets_nothing_and_an_unsent_message_is_an_error() {
         &json!({ "id": 3, "sessionId": session, "method": "DOM.getDocument" }),
     );
     let second = wire.to_page.pop().unwrap()["id"].clone();
-    wire.proxy.disconnect(1);
+    let gone = wire.proxy.disconnect(1, wire.now);
+    wire.deliver(gone);
     wire.page_says(&json!({ "id": second, "result": {} }));
     wire.page_says(&json!({ "method": "Page.loadEventFired", "params": {} }));
     assert_eq!(wire.to_client, []);

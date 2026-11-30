@@ -15,6 +15,9 @@ impl Hub {
         let entities: Vec<EntityId> = state.pages.keys().cloned().collect();
         for entity in entities {
             if let Some(entry) = state.pages.get_mut(&entity) {
+                if entry.proxy.overdue(now) {
+                    tracing::debug!(page = %entity, "an input held to the ceiling went on");
+                }
                 let out = entry.proxy.expire(now);
                 self.deliver(state, &entity, out, to_loop);
             }

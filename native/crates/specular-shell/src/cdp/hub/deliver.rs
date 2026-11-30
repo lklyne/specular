@@ -8,17 +8,11 @@ use super::{Held, PendingAct, State, ToLoop, ToPage};
 
 impl State {
     /// Sends what `entity`'s proxy said: to sockets now, to the loop by
-    /// `to_loop`. Returns whether an input was held.
-    pub(super) fn deliver(
-        &mut self,
-        entity: &EntityId,
-        out: Vec<Out>,
-        to_loop: &mut Vec<ToLoop>,
-    ) -> bool {
+    /// `to_loop`.
+    pub(super) fn deliver(&mut self, entity: &EntityId, out: Vec<Out>, to_loop: &mut Vec<ToLoop>) {
         let Some(page) = self.pages.get(entity).map(|entry| entry.page) else {
-            return false;
+            return;
         };
-        let mut held = false;
         for out in out {
             match out {
                 Out::ToClient(client, text) => {
@@ -47,7 +41,6 @@ impl State {
                         hold,
                     };
                     self.held.insert(ticket, entry);
-                    held = true;
                     to_loop.push(ToLoop::Act(PendingAct {
                         ticket: Some(ticket),
                         entity: entity.clone(),
@@ -72,7 +65,6 @@ impl State {
                 }
             }
         }
-        held
     }
 
     fn agent_of(&self, client: ClientId) -> Option<String> {

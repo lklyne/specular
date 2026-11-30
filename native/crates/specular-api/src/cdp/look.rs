@@ -8,20 +8,28 @@
 use glam::DVec2;
 use serde_json::{Map, Value, json};
 
+use super::focus::{self, Kept};
 use super::hold::{Answer, HoldId};
 use super::{ClientId, Out, PageProxy};
 
 /// The script that reads the page's scroll and, when asked, the centre of
 /// the element keys would type into. It looks through shadow roots and
 /// same-origin frames, and finds nothing when only the body has focus.
+/// When the focus is in a frame of another origin, which it cannot look
+/// into, `frame` is where that frame's content starts and `focus` is the
+/// frame's centre.
 const VIEW_JS: &str = r"((focus) => {
-  const view = { sx: scrollX, sy: scrollY, focus: null };
+  const view = { sx: scrollX, sy: scrollY, focus: null, frame: null };
   if (!focus) return view;
   let el = document.activeElement, x = 0, y = 0;
   for (;;) {
     while (el && el.shadowRoot && el.shadowRoot.activeElement) el = el.shadowRoot.activeElement;
     if (!el || (el.tagName !== 'IFRAME' && el.tagName !== 'FRAME')) break;
     const doc = el.contentDocument;
+    if (!doc) {
+      const box = el.getBoundingClientRect();
+      view.frame = [x + box.left + el.clientLeft, y + box.top + el.clientTop];
+    }
     const inner = doc && doc.activeElement;
     if (!inner || inner === doc.body) break;
     const box = el.getBoundingClientRect();
@@ -46,6 +54,17 @@ pub(super) enum Asked {
     Owner,
     /// Where that element's content box is.
     FrameBox,
+    /// The focused element of the frame probed `n`th, for a key whose focus
+    /// is in a frame of another origin.
+    InnerView(usize),
+    /// Which element hosts that frame.
+    InnerOwner(usize),
+    /// Where that element's content box is.
+    InnerBox(usize),
+    /// A reference to the element a key types into.
+    Focused,
+    /// That element focused again, before the key goes on.
+    Refocus,
 }
 
 /// A question waiting for the page's answer.
@@ -61,6 +80,8 @@ pub(super) struct Look {
 pub(super) struct View {
     pub(super) scroll: DVec2,
     pub(super) focus: Option<DVec2>,
+    /// Where the frame of another origin that holds the focus starts.
+    pub(super) frame: Option<DVec2>,
 }
 
 fn message(id: i32, session: Option<&str>, method: &str, params: &Value) -> String {
@@ -100,11 +121,14 @@ pub(super) fn read_view(answer: &Value) -> Option<View> {
     }
     let value = &result["result"]["value"];
     let scroll = DVec2::new(value["sx"].as_f64()?, value["sy"].as_f64()?);
-    let focus = &value["focus"];
-    let focus = (focus[0].as_f64()).zip(focus[1].as_f64());
+    let point = |value: &Value| {
+        let (x, y) = (value[0].as_f64()).zip(value[1].as_f64())?;
+        Some(DVec2::new(x, y))
+    };
     Some(View {
         scroll,
-        focus: focus.map(|(x, y)| DVec2::new(x, y)),
+        focus: point(&value["focus"]),
+        frame: point(&value["frame"]),
     })
 }
 
@@ -156,6 +180,21 @@ impl PageProxy {
                 if focus {
                     held.focus = Some(view.map_or(Answer::Failed, |view| Answer::Got(view.focus)));
                 }
+                let inside = view.and_then(|view| view.frame.zip(Some(view.focus)));
+                if focus && let Some((frame, fallback)) = inside {
+                    self.probe_frames(client, hold, frame, fallback, out);
+                }
+            }
+            Asked::InnerView(_) | Asked::InnerOwner(_) | Asked::InnerBox(_) => {
+                self.probed(client, hold, asked, answer, out);
+            }
+            Asked::Focused => {
+                let element = answer.and_then(focus::read_focused);
+                held.kept = Some(element.map_or(Kept::Nothing, Kept::Element));
+            }
+            Asked::Refocus => {
+                self.forward(client, now_ms, false, out);
+                return true;
             }
             Asked::Owner => match answer.and_then(read_owner) {
                 Some(node) => {

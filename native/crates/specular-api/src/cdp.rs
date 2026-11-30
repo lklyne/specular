@@ -25,10 +25,14 @@
 //! come in as text with the time they arrived and go out as [`Out`].
 
 mod browser;
+mod focus;
+mod go;
 mod hold;
+mod inner;
 mod input;
 mod look;
 mod target;
+mod turns;
 
 use self::browser::{refused_on_page, reply_error};
 use self::hold::InputState;
@@ -143,6 +147,10 @@ pub struct PageProxy {
     looks: HashMap<i32, Look>,
     next_look: i32,
     next_hold: HoldId,
+    /// The client whose mouse button or finger is down on the page.
+    pointer: Option<ClientId>,
+    /// The client whose keys are going in.
+    keys: Option<ClientId>,
 }
 
 impl PageProxy {
@@ -158,6 +166,8 @@ impl PageProxy {
             looks: HashMap::new(),
             next_look: LOOK_ID_BASE,
             next_hold: 0,
+            pointer: None,
+            keys: None,
         }
     }
 
@@ -183,12 +193,22 @@ impl PageProxy {
         self.clients.entry(client).or_default().input.holds = holds;
     }
 
-    /// A client went away. What it asked and was not answered is forgotten,
-    /// so a late answer goes nowhere, and what it held is dropped.
-    pub fn disconnect(&mut self, client: ClientId) {
+    /// A client went away at `now_ms`. What it asked and was not answered
+    /// is forgotten, so a late answer goes nowhere, and what it held is
+    /// dropped. Input that waited for its turn goes on.
+    pub fn disconnect(&mut self, client: ClientId, now_ms: u64) -> Vec<Out> {
         self.clients.remove(&client);
         self.waiting.retain(|_, waiting| waiting.client != client);
         self.looks.retain(|_, look| look.client != client);
+        if self.pointer == Some(client) {
+            self.pointer = None;
+        }
+        if self.keys == Some(client) {
+            self.keys = None;
+        }
+        let mut out = Vec::new();
+        self.wake(now_ms, &mut out);
+        out
     }
 
     /// Takes one message from `client`, arrived at `now_ms` on the
@@ -199,6 +219,7 @@ impl PageProxy {
         };
         let mut out = Vec::new();
         self.take(client, message, now_ms, &mut out);
+        self.wake(now_ms, &mut out);
         out
     }
 
@@ -260,6 +281,7 @@ impl PageProxy {
             if id >= LOOK_ID_BASE {
                 let mut out = Vec::new();
                 self.looked(id, Some(&Value::Object(message)), now_ms, &mut out);
+                self.wake(now_ms, &mut out);
                 return out;
             }
             let Some(waiting) = self.waiting.remove(&id) else {
@@ -301,6 +323,7 @@ impl PageProxy {
     pub fn refuse(&mut self, id: i32, reason: &str, now_ms: u64) -> Vec<Out> {
         let mut out = Vec::new();
         if self.looked(id, None, now_ms, &mut out) {
+            self.wake(now_ms, &mut out);
             return out;
         }
         let Some(waiting) = self.waiting.remove(&id) else {
@@ -341,7 +364,7 @@ impl PageProxy {
         }
     }
 
-    fn fresh_look(&mut self) -> i32 {
+    pub(super) fn fresh_look(&mut self) -> i32 {
         let id = self.next_look;
         self.next_look = (self.next_look.checked_add(1)).unwrap_or(LOOK_ID_BASE);
         id

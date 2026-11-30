@@ -68,6 +68,7 @@ impl<W: ShellWindow> Runtime<W> {
                     input = ?act.input,
                     x = act.at.x,
                     y = act.at.y,
+                    scroll_y = scroll.map(|scroll| scroll.y),
                     "an agent's input"
                 );
                 self.dispatch(Event::AgentAct(act));
