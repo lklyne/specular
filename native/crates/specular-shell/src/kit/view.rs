@@ -190,6 +190,16 @@ fn over_slot(
     out
 }
 
+/// `models`, with what floats over the canvas starting at the `canvas`
+/// block's left edge while the sidebar slides, so the dock and a floating
+/// toolbar move with the card's edge.
+fn over_sliding_canvas(mut models: Models, canvas: Option<specular_interact::Frame>) -> Models {
+    if let (Some(_), Some(canvas)) = (models.shown.sidebar_slide, canvas) {
+        models.insets.left = canvas.x;
+    }
+    models
+}
+
 /// Gives the keys back to the canvas.
 pub(crate) fn focus_canvas(window: &mut Window, cx: &mut App) {
     if let Some(focus) = cx.try_global::<CanvasFocus>().map(|focus| focus.0.clone()) {
@@ -353,6 +363,7 @@ impl Render for ShellView {
             boxes
         });
         let canvas = boxes.as_ref().map(frame::canvas_frame);
+        let models = models.map(|models| over_sliding_canvas(models, canvas));
         theme::set_chrome_top(canvas.map_or(theme::TAB_ROW, |canvas| canvas.y));
         if let Some(model) = models
             .as_ref()
