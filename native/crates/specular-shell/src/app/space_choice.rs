@@ -10,12 +10,10 @@
 
 use std::path::{Path, PathBuf};
 
-use specular_interact::{Action, Event, RepoAction};
-
 use super::runtime::{Runtime, ShellWindow};
 
 /// A folder the app asked the user for.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FolderAsk {
     /// A space to open, or to make when `create`, which only words the
     /// dialog.
@@ -23,31 +21,24 @@ pub enum FolderAsk {
         /// Whether the dialog is worded for making a space.
         create: bool,
     },
-    /// A repo to connect, or to bind `origin` to.
-    Repo {
-        /// The origin the repo is bound to, if one is named.
-        origin: Option<String>,
-    },
     /// A folder to open as a project beside the ones open (ADR 0062).
     Project,
 }
 
 impl FolderAsk {
     /// The words on the dialog's button.
-    pub fn prompt(&self) -> &'static str {
+    pub const fn prompt(self) -> &'static str {
         match self {
             Self::Space { create: true } => "Create space",
             Self::Space { create: false } => "Open space",
-            Self::Repo { .. } => "Choose repo folder",
             Self::Project => "Open project",
         }
     }
 
     /// The variable that answers in place of the dialog, for scripted runs.
-    const fn variable(&self) -> &'static str {
+    const fn variable(self) -> &'static str {
         match self {
             Self::Space { .. } => "SPECULAR_SPACE_PICK",
-            Self::Repo { .. } => "SPECULAR_REPO_PICK",
             Self::Project => "SPECULAR_PROJECT_PICK",
         }
     }
@@ -76,14 +67,6 @@ impl<W: ShellWindow> Runtime<W> {
         match ask {
             FolderAsk::Space { .. } => self.choose_space(folder),
             FolderAsk::Project => self.open_project(folder),
-            FolderAsk::Repo { origin } => {
-                let path = folder.to_string_lossy().into_owned();
-                let action = match origin {
-                    Some(origin) => RepoAction::Bind { origin, path },
-                    None => RepoAction::Connect(path),
-                };
-                self.dispatch(Event::Action(Action::Repo(action)));
-            }
         }
     }
 

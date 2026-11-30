@@ -298,15 +298,6 @@ pub enum Effect {
     /// [`App::repos`](crate::App::repos) gives them, to this app's own
     /// `repos.json`.
     SaveRepos,
-    /// Ask the user for a folder and answer with an
-    /// [`Action::Repo`](crate::Action::Repo): a
-    /// [`RepoAction::Bind`](crate::RepoAction::Bind) of `origin` to it, or a
-    /// [`RepoAction::Connect`](crate::RepoAction::Connect) when there is no
-    /// origin. A cancelled dialog answers nothing.
-    PickRepoFolder {
-        /// The origin to bind to the folder chosen.
-        origin: Option<String>,
-    },
     /// Ask the user for a folder, open it as the space and remember it for
     /// the next launch. The space that was open is saved first and left as
     /// it is. A cancelled dialog changes nothing.

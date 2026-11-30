@@ -177,7 +177,6 @@ impl<W: ShellWindow> Runtime<W> {
             effect @ (Effect::SaveLayoutToggles(..)
             | Effect::SaveActiveLayout(_)
             | Effect::ResetLayout) => self.layout(effect),
-            Effect::PickRepoFolder { origin } => self.ask_for_folder(FolderAsk::Repo { origin }),
             Effect::QueryRegionGrab { region, pages } => self.query_region_grab(region, &pages),
             Effect::PreviewRegion { pages } => self.preview_region(&pages),
         }
@@ -206,7 +205,6 @@ const fn leaves_memory(effect: &Effect) -> bool {
             | Effect::RevealProject(_)
             | Effect::SaveProjects
             | Effect::WriteGitChoice(_)
-            | Effect::PickRepoFolder { .. }
             | Effect::SaveRepos
             | Effect::ShareConnect { .. }
             | Effect::SharePublish { .. }
