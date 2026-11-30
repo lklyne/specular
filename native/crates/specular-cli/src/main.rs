@@ -119,7 +119,8 @@ fn verb(name: &str) -> Verb {
     }
 }
 
-/// The cursor label a canvas verb shows. The browse verbs say their own.
+/// The cursor label a canvas verb shows. A browse verb's cursor follows
+/// the input it sends the page.
 fn presence(verb: &str) -> Option<&'static str> {
     Some(match verb {
         "canvas" | "workspace" | "selection" | "annotations" | "annotation" => "scan_workspace",
