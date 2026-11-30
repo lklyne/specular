@@ -1,12 +1,16 @@
-//! A Document's source laid out for editing: one row per source line,
-//! stacked top to bottom, each set in the size its syntax gives it.
+//! The layout of the text being edited, kept on the edit.
 //!
-//! [`source_rows`] is the one description of those rows. The editor measures
-//! them here into a single [`TextLayout`], so every caret and selection
-//! query works on a Document as it does on a sticky, and `view` draws the
-//! same rows, so the caret sits on the glyphs.
+//! A Document's source is laid out as one row per source line, stacked top
+//! to bottom, each set in the size its syntax gives it. [`source_rows`] is
+//! the one description of those rows: the editor measures them here into a
+//! single [`TextLayout`], so every caret and selection query works on a
+//! Document as it does on a sticky, and `view` draws the same rows, so the
+//! caret sits on the glyphs. Any other text is one layout of its own.
+//!
+//! The layout is state the edit holds, like its text: [`Laid::refresh`]
+//! brings it up to date when the text or how it is set changes, measuring
+//! only the rows that changed, and every reader reads it as it stands.
 
-use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;
@@ -30,7 +34,7 @@ pub struct SourceRow {
 }
 
 /// The rows of `text` when its body text is set as `body` says.
-pub fn source_rows(text: &str, body: &TextSpec) -> Vec<SourceRow> {
+fn source_rows(text: &str, body: &TextSpec) -> Vec<SourceRow> {
     let mut start = 0;
     (text.split('\n').zip(source::style_lines(text)))
         .map(|(line, styled)| {
@@ -53,6 +57,15 @@ pub fn source_rows(text: &str, body: &TextSpec) -> Vec<SourceRow> {
         .collect()
 }
 
+/// The text being edited, laid out.
+#[derive(Debug, Clone)]
+pub(crate) struct Layout {
+    /// Every line, with offsets into the whole text.
+    pub(crate) whole: Arc<TextLayout>,
+    /// A Document's source rows, top to bottom. Empty for other text.
+    pub(crate) rows: Arc<[SourceRow]>,
+}
+
 /// What sets one row apart from another with the same text.
 type RowKey = (String, [u32; 3]);
 
@@ -62,56 +75,116 @@ fn row_key(text: &str, spec: &TextSpec) -> RowKey {
     (text.to_owned(), bits)
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Clone)]
 struct Kept {
-    /// The measure the layouts below came from. A different one starts
-    /// again.
-    measure: Option<Arc<dyn TextMeasure>>,
-    /// The latest whole layout, with the text and body spec it is of.
-    whole: Option<(String, TextSpec, Arc<TextLayout>)>,
-    /// The rows of that layout, so a keystroke measures only the row it
-    /// changed.
-    rows: HashMap<RowKey, Arc<TextLayout>>,
+    /// What the layout is of: the measure, the text and the body's spec.
+    measure: Arc<dyn TextMeasure>,
+    text: String,
+    spec: TextSpec,
+    layout: Layout,
+    /// Each row's own layout, so a change measures only the rows it made.
+    measured: HashMap<RowKey, Arc<TextLayout>>,
 }
 
-/// The layouts of the Document being edited, kept between the many times a
-/// frame asks for them. It changes no answer. Whoever draws frames owns
-/// one; `update` works without.
-#[derive(Debug, Default)]
-pub struct StackCache(RefCell<Kept>);
+impl Kept {
+    fn is_of(&self, text: &str, spec: &TextSpec, measure: &Arc<dyn TextMeasure>) -> bool {
+        Arc::ptr_eq(&self.measure, measure) && self.spec == *spec && self.text == text
+    }
+}
+
+/// An edit's text as last laid out, and what it was laid out from.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Laid(Option<Kept>);
+
+/// The layout follows from the text and the frame, which are compared
+/// where they are held.
+impl PartialEq for Laid {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Laid {
+    /// Lays `text` out as `spec` says, as stacked source rows when
+    /// `stacked`, measuring only what differs from the layout held.
+    pub(crate) fn refresh(
+        &mut self,
+        text: &str,
+        spec: &TextSpec,
+        stacked: bool,
+        measure: &Arc<dyn TextMeasure>,
+    ) {
+        if (self.0.as_ref()).is_some_and(|kept| kept.is_of(text, spec, measure)) {
+            return;
+        }
+        let mut measured = match self.0.take() {
+            Some(kept) if Arc::ptr_eq(&kept.measure, measure) => kept.measured,
+            Some(_) | None => HashMap::new(),
+        };
+        let layout = lay_out(text, spec, stacked, measure, &mut measured);
+        self.0 = Some(Kept {
+            measure: Arc::clone(measure),
+            text: text.to_owned(),
+            spec: *spec,
+            layout,
+            measured,
+        });
+    }
+
+    /// `text` laid out as `spec` says: the layout held when it is of them.
+    /// Otherwise it is laid out from scratch and not kept, which is right
+    /// but slow; `update` refreshes the layout before anything reads it.
+    pub(crate) fn get(
+        &self,
+        text: &str,
+        spec: &TextSpec,
+        stacked: bool,
+        measure: &Arc<dyn TextMeasure>,
+    ) -> Layout {
+        match &self.0 {
+            Some(kept) if kept.is_of(text, spec, measure) => kept.layout.clone(),
+            Some(_) | None => lay_out(text, spec, stacked, measure, &mut HashMap::new()),
+        }
+    }
+}
+
+fn lay_out(
+    text: &str,
+    spec: &TextSpec,
+    stacked: bool,
+    measure: &Arc<dyn TextMeasure>,
+    measured: &mut HashMap<RowKey, Arc<TextLayout>>,
+) -> Layout {
+    if stacked {
+        return stack(text, spec, measure, measured);
+    }
+    measured.clear();
+    Layout {
+        whole: Arc::new(measure.layout(text, spec)),
+        rows: Arc::from([]),
+    }
+}
 
 /// `text` as stacked source rows, in one layout: offsets are into the whole
-/// text and tops are measured from the first row.
-pub(crate) fn layout(
+/// text and tops are measured from the first row. A row found in `measured`
+/// is not measured again, and `measured` is left holding this layout's rows.
+fn stack(
     text: &str,
     body: &TextSpec,
     measure: &Arc<dyn TextMeasure>,
-    cache: &StackCache,
-) -> Arc<TextLayout> {
-    let mut kept = cache.0.borrow_mut();
-    if !(kept.measure.as_ref()).is_some_and(|kept| Arc::ptr_eq(kept, measure)) {
-        *kept = Kept {
-            measure: Some(Arc::clone(measure)),
-            ..Kept::default()
-        };
-    }
-    if let Some((kept_text, kept_body, whole)) = &kept.whole
-        && kept_body == body
-        && kept_text == text
-    {
-        return Arc::clone(whole);
-    }
-    let mut rows = HashMap::new();
+    measured: &mut HashMap<RowKey, Arc<TextLayout>>,
+) -> Layout {
+    let rows = source_rows(text, body);
+    let mut kept = HashMap::with_capacity(rows.len());
     let mut lines = Vec::new();
     let mut top = 0.0;
-    for row in source_rows(text, body) {
+    for row in &rows {
         let line = &text[row.range.clone()];
         let key = row_key(line, &row.spec);
-        let measured = match kept.rows.remove(&key) {
-            Some(measured) => measured,
-            None => Arc::new(measure.layout_styled(line, &row.spec, &row.spans)),
-        };
-        lines.extend(measured.lines.iter().map(|line| {
+        let laid = (measured.remove(&key))
+            .or_else(|| kept.get(&key).cloned())
+            .unwrap_or_else(|| Arc::new(measure.layout_styled(line, &row.spec, &row.spans)));
+        lines.extend(laid.lines.iter().map(|line| {
             LayoutLine {
                 range: line.range.start + row.range.start..line.range.end + row.range.start,
                 top: line.top + top,
@@ -124,13 +197,14 @@ pub(crate) fn layout(
                     .collect(),
             }
         }));
-        top += row_height(&measured, &row.spec);
-        rows.insert(key, measured);
+        top += row_height(&laid, &row.spec);
+        kept.insert(key, laid);
     }
-    let whole = Arc::new(TextLayout { lines });
-    kept.rows = rows;
-    kept.whole = Some((text.to_owned(), *body, Arc::clone(&whole)));
-    whole
+    *measured = kept;
+    Layout {
+        whole: Arc::new(TextLayout { lines }),
+        rows: rows.into(),
+    }
 }
 
 /// How tall a row is: its lines, and never less than one line. The renderer

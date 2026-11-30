@@ -18,7 +18,7 @@ use crate::{output, refuse, usage};
 
 const USAGE: &str = "specular mod clone <name> [new-name] [--use]";
 /// The person's own layout, which the app never writes over.
-const MINE: &str = "mine";
+const CUSTOM: &str = "custom";
 
 /// Files a mod's runtime writes into its folder on load, which a copy
 /// gets again when it loads.
@@ -256,37 +256,40 @@ fn clone_mod(home: &Path, from: &str, to: &str, use_it: bool) -> Result<Cloned, 
     Ok(Cloned { dir, layout })
 }
 
-/// The person's own layout, `layouts/mine.json`, started from the shipped
-/// one when there is none yet. The app rewrites `themes/default/` on every
-/// start and never touches `mine.json`, so a layout pointed at a clone has
-/// to be this one.
+/// The person's own layout, `layouts/custom.json`, started from the shipped
+/// one under the title "Custom" when there is none yet. The app rewrites
+/// `themes/default/` on every start and never touches `custom.json`, so a
+/// layout pointed at a clone has to be this one.
 fn own_layout(home: &std::path::Path) -> Result<PathBuf, String> {
     let folder = home.join("layouts");
-    let mine = folder.join(format!("{MINE}.json"));
-    if !mine.exists() {
+    let custom = folder.join(format!("{CUSTOM}.json"));
+    if !custom.exists() {
         let shipped = home.join("themes").join("default").join("layout.json");
-        std::fs::copy(shipped, &mine).map_err(|error| {
+        let started = std::fs::read_to_string(shipped)
+            .map(|layout| layout.replacen("\"title\": \"Specular\"", "\"title\": \"Custom\"", 1))
+            .and_then(|layout| std::fs::write(&custom, layout));
+        started.map_err(|error| {
             format!(
                 "{} not started from the shipped layout: {error}",
-                mine.display()
+                custom.display()
             )
         })?;
     }
-    Ok(mine)
+    Ok(custom)
 }
 
-/// Asks a running app to show `mine`, and says what came of it. A home
+/// Asks a running app to show `custom`, and says what came of it. A home
 /// named by `SPECULAR_NATIVE_CONFIG_DIR` may not be the running app's, so
 /// that app is left alone.
-fn show_mine(named_home: bool) -> String {
-    let how = format!("`specular run layout.switch '{{\"name\":\"{MINE}\"}}'` shows it");
+fn show_custom(named_home: bool) -> String {
+    let how = format!("`specular run layout.switch '{{\"name\":\"{CUSTOM}\"}}'` shows it");
     if named_home {
         return format!("in the app that uses this folder, {how}");
     }
     let client = crate::client::Client::new(None);
-    let body = serde_json::json!({ "name": "layout.switch", "args": { "name": MINE } });
+    let body = serde_json::json!({ "name": "layout.switch", "args": { "name": CUSTOM } });
     match client.post("/run", &body) {
-        Ok(_) => format!("the app now shows the `{MINE}` layout"),
+        Ok(_) => format!("the app now shows the `{CUSTOM}` layout"),
         Err(_) => format!("the app is not running; once it is, {how}"),
     }
 }
@@ -312,7 +315,7 @@ pub(crate) fn clone(args: &Args) -> anyhow::Result<i32> {
                     layout.display(),
                     regions.join(", ")
                 ));
-                output::text_line(&show_mine(named));
+                output::text_line(&show_custom(named));
             }
             Ok(0)
         }

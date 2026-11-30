@@ -5,8 +5,8 @@ use std::sync::Arc;
 use specular_doc::{EntityId, Rect};
 
 use super::{
-    Measurer, StackCache, Target, TextEdit, TextFrame, TextLayout, TextMeasure, editable, frame,
-    geometry, geometry_in, layout_of,
+    Measurer, SourceRow, Target, TextEdit, TextFrame, TextLayout, TextMeasure, editable, frame,
+    frame_of, geometry, layout_of,
 };
 use crate::App;
 
@@ -86,14 +86,24 @@ impl App {
         Some(frame.rect_of(&layout, caret))
     }
 
+    /// The source rows of the Document `id` while it is edited, laid out as
+    /// the caret and the selection are.
+    pub fn editing_rows(&self, id: &EntityId) -> Option<Arc<[SourceRow]>> {
+        let edit = (self.session.editing.as_ref()).filter(|edit| edit.is_note())?;
+        if edit.entity != *id {
+            return None;
+        }
+        let frame = frame_of(self, edit)?;
+        Some(edit.layout(&frame.spec, &self.measure.0).rows)
+    }
+
     /// The selection, the composition and the caret of the text being
-    /// edited, for a frame. A Document's layout is looked up in `stacks`,
-    /// which the caller keeps from one frame to the next.
-    pub fn edit_marks(&self, stacks: &StackCache) -> EditMarks {
+    /// edited, for a frame.
+    pub fn edit_marks(&self) -> EditMarks {
         let Some(edit) = &self.session.editing else {
             return EditMarks::default();
         };
-        let Some((frame, layout)) = geometry_in(self, edit, stacks) else {
+        let Some((frame, layout)) = geometry(self, edit) else {
             return EditMarks::default();
         };
         EditMarks {

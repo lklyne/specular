@@ -8,6 +8,7 @@ mod clipboard;
 mod commands;
 mod comment_rules;
 mod context_menu;
+mod edit_measures;
 mod flick;
 mod guides;
 mod images;

@@ -1,6 +1,9 @@
 //! [`FixedAdvance`]: a text measure with no fonts in it, so a test can say
 //! where a caret is in round numbers.
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use specular_core::text::TextAlign;
 use specular_interact::{CaretStop, LayoutLine, TextLayout, TextMeasure, TextSpec};
 use unicode_segmentation::UnicodeSegmentation;
@@ -96,5 +99,21 @@ impl TextMeasure for FixedAdvance {
             paragraph_start += paragraph.len() + 1;
         }
         TextLayout { lines }
+    }
+}
+
+/// A [`FixedAdvance`] that counts its layouts, so a test can pin how much
+/// text a gesture measures.
+#[derive(Debug, Default)]
+pub(crate) struct Counted {
+    measure: FixedAdvance,
+    /// How many layouts it has made.
+    pub(crate) calls: Arc<AtomicUsize>,
+}
+
+impl TextMeasure for Counted {
+    fn layout(&self, text: &str, spec: &TextSpec) -> TextLayout {
+        self.calls.fetch_add(1, Ordering::Relaxed);
+        self.measure.layout(text, spec)
     }
 }

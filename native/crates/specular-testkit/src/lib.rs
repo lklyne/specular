@@ -43,7 +43,7 @@ pub use fixtures::{
     connected, document, drawing, file, group, inside, labelled, page, pages, plain_text, shape,
     sticky, text,
 };
-pub(crate) use measure::FixedAdvance;
+pub(crate) use measure::Counted;
 pub(crate) use scene_snapshot::scene_snapshot;
 pub(crate) use snapshot::doc_snapshot;
 pub use specular_interact::driver::{CMD, SHIFT};
