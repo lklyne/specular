@@ -146,6 +146,20 @@ fn attaching_announces_a_session_and_only_this_page_can_be_attached() {
         heard[1],
         json!({ "id": 5, "result": { "sessionId": session } })
     );
+
+    // A recorder asks its session which target it is on and attaches to
+    // that id again: the answer is the id an attach takes, not the page's.
+    wire.client_says(
+        7,
+        &json!({ "id": 6, "method": "Target.getTargetInfo", "sessionId": session }),
+    );
+    let heard = wire.heard(7);
+    assert_eq!(heard[0]["result"]["targetInfo"]["targetId"], "p2");
+    assert_eq!(heard[0]["sessionId"], session);
+    assert!(wire.to_page.is_empty(), "the page is not asked");
+    wire.client_says(7, &attach("p2"));
+    let second = wire.heard(7)[0]["params"]["sessionId"].clone();
+    assert_ne!(second, session);
 }
 
 #[test]

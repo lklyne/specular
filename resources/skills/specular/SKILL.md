@@ -415,6 +415,22 @@ the upstream driver's full command docs. Read it as: every verb there runs
 as `specular <verb> -f <pageId>`; ignore the session/launch/open lifecycle
 commands in that reference — Specular owns the browser lifecycle.
 
+## Checking a page against Chrome's guidance
+
+When building or modernizing UI on a page (layout shift, reduced motion, dark
+mode, an accessible dialog), run `specular skills get modern-web-guidance`.
+It pairs Chrome's Modern Web Guidance (`npx modern-web-guidance@latest search
+| retrieve`) with a browser check for every rule applied. Read its commands
+the same way as the core reference: each `agent-browser <verb>` runs as
+`specular <verb> -f <pageId>`, and `open` and `close` are skipped because the
+page is already on the canvas. Two things to know here:
+
+- `vitals` reloads the page, and `vitals <url>` navigates it, so client-side
+  state is lost. Run it before opening dialogs or filling forms.
+- `set media dark`, `set media reduced-motion` and `record start <file>`
+  change or capture that one page only. End with `specular set media -f
+  <pageId>` to put the preferences back.
+
 Lifecycle verbs (`launch`, `close`, `quit`, `install`, `upgrade`, `connect`)
 are blocked. Use the Specular equivalents instead: `specular delete <id>` to
 close a page, `specular add page <url>` to open one.

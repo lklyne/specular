@@ -234,6 +234,16 @@ impl PageProxy {
         let held = (self.clients.get(&client))
             .is_some_and(|c| session.as_ref().is_some_and(|s| c.sessions.contains(s)));
 
+        // A session made here stands for the one target clients are shown.
+        // The page would name itself by its own id, which nothing here
+        // attaches by.
+        let names_target = (message.get("params")).is_some_and(|p| !p["targetId"].is_null());
+        if held && method == "Target.getTargetInfo" && !names_target {
+            let reply = json!({ "id": id, "sessionId": session,
+                "result": { "targetInfo": self.target.info(true) } });
+            out.push(Out::ToClient(client, reply.to_string()));
+            return;
+        }
         if session.is_none() {
             let params = message.get("params").cloned().unwrap_or(Value::Null);
             if let Some(answered) = self.browser_level(client, &id, &method, &params) {
