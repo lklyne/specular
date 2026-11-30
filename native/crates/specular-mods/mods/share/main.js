@@ -1,7 +1,9 @@
 // The Share button at the end of the tab row, and its popover, drawn from
 // `panels/share`: who the link lets in (the choices open in place, under
 // their row) and Copy link, with why the last share failed under them.
-// A choice runs `share.access`, Copy link runs `share.copy-link`.
+// A choice runs `share.access`, Copy link runs `share.copy-link`. Once
+// pressed it reads "Link copied" until the popover closes or the access
+// changes; while the canvas publishes first it stays greyed out.
 //
 // A layout hides a piece by listing its id in this mod's props:
 //   { "mod": "share", "props": { "hidden": ["share.access"] } }
@@ -27,6 +29,7 @@ export default class Share extends View {
   init() {
     this.open = false;
     this.choosing = false;
+    this.copied = false;
   }
 
   access(model, k) {
@@ -59,6 +62,7 @@ export default class Share extends View {
         .hover((el) => el.bg(k.hover))
         .on_click((_event, cx) => {
           this.choosing = false;
+          this.copied = false;
           cx.notify();
           run("share.access", { scope: scope(option.id) });
         })
@@ -74,6 +78,7 @@ export default class Share extends View {
   }
 
   content(model, hidden, k) {
+    const copied = this.copied && model.copy.enabled && model.note == null;
     const copy = Button.new(model.copy.id)
       .w_full()
       .h(ROW)
@@ -83,12 +88,18 @@ export default class Share extends View {
       .rounded(corner(RADIUS))
       .bg(k.primary)
       .text_color(k.primaryForeground)
+      .gap(6)
       .disabled(!model.copy.enabled)
       .when(!model.copy.enabled, (el) => el.opacity(0.5))
       .when(model.copy.enabled, (el) =>
-        el.hover((el) => el.bg(k.primaryHover)).on_click(() => run("share.copy-link")),
+        el.hover((el) => el.bg(k.primaryHover)).on_click((_event, cx) => {
+          this.copied = true;
+          cx.notify();
+          run("share.copy-link");
+        }),
       )
-      .child(div().text_sm().child(model.copy.label));
+      .when(copied, (el) => el.child(Icon.new(`${model.copy.id}.check`, { name: "check", size: 14, color: k.primaryForeground })))
+      .child(div().text_sm().child(copied ? "Link copied" : model.copy.label));
     return v_flex()
       .id("share-popover")
       .w(WIDTH)
@@ -126,6 +137,7 @@ export default class Share extends View {
       .on_open_change((open, cx) => {
         this.open = open;
         this.choosing = false;
+        this.copied = false;
         cx.notify();
       })
       .trigger(trigger)
