@@ -112,8 +112,12 @@ for needed in "$helper_bin" "$runtime_bin"; do
   [[ -x "$needed" ]] || { echo "missing $needed; run bun install and bun run build in native/helper" >&2; exit 1; }
 done
 
+# CEF_PATH keeps one folder for each CEF version ever built against, and
+# the binary loads only the framework of the one it was compiled with.
+cef_version="$(awk '/^name = "cef-dll-sys"$/ { getline; gsub(/^.*\+|"$/, ""); print; exit }' "$native_dir/Cargo.lock")"
+[[ -n "$cef_version" ]] || { echo "no cef-dll-sys version in $native_dir/Cargo.lock" >&2; exit 1; }
 framework=""
-for candidate in "$CEF_PATH" "$CEF_PATH"/*/cef_macos_aarch64 "$CEF_PATH"/*/cef_macos_x86_64; do
+for candidate in "$CEF_PATH" "$CEF_PATH/$cef_version/cef_macos_aarch64" "$CEF_PATH/$cef_version/cef_macos_x86_64"; do
   if [[ -d "$candidate/Chromium Embedded Framework.framework" ]]; then
     framework="$candidate/Chromium Embedded Framework.framework"
     break
