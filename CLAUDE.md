@@ -59,8 +59,10 @@ so on a performance report check which binary is running first
 Each worktree keeps its own `native/target`. A shared `CARGO_TARGET_DIR`
 across worktrees gives false compile results: cargo names a workspace
 crate's artifacts the same in every checkout and judges freshness by
-mtime. To free disk, delete `target/` in finished worktrees and run
-`cargo sweep --time 2` in live ones.
+mtime. To free disk, run `scripts/clean-builds.sh` (sizes only), then
+`--apply`: it removes worktrees whose PR merged and that have no local
+changes, and runs `cargo sweep --time 2` in the rest. It skips any
+worktree a running process uses.
 
 ## Crash logs
 
