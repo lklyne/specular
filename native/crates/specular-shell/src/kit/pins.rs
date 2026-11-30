@@ -26,7 +26,7 @@ pub(crate) const GPUI_KIT: &str = "0.11.0";
 pub(crate) const GPUI_PRE: &str = "0.3.14";
 
 /// The `cef` crate release, whose build number is Chromium's.
-pub(crate) const CEF: &str = "154.3.0+154.0.32";
+pub(crate) const CEF: &str = "158.0.0+158.0.6";
 
 /// What the app is built from, for the settings dialog's About pane.
 /// `backend` is the page backend this run hosts pages in.

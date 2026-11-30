@@ -103,10 +103,10 @@ web-sys = "0.3.106"
 # CEF binary distribution). `accelerated_osr` is deliberately not enabled: the
 # compositor owns the IOSurface -> Metal -> wgpu import so it can cache imports
 # per surface and count outstanding textures.
-cef = { version = "154.3", default-features = false, features = ["sandbox", "build-util"] }
+cef = { version = "158.0", default-features = false, features = ["sandbox", "build-util"] }
 
 # macOS zero-copy interop (IOSurface -> MTLTexture -> wgpu-hal Metal texture).
-# Versions match what wgpu-hal 30 and cef 154 resolve to.
+# Versions match what wgpu-hal 30 and cef 158 resolve to.
 objc2 = "0.6"
 objc2-core-foundation = "0.3"
 objc2-io-surface = "0.3"

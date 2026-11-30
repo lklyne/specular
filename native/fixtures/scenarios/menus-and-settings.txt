@@ -128,8 +128,8 @@ expect settings has shortcut ⌘R Reload Page
 bind https://example.com /scratch/site
 
 expect repos has origin https://example.com auto no
-about CEF 154
-expect settings has about CEF 154
+about CEF 158
+expect settings has about CEF 158
 
 # the first-run view welcomes, offers a folder or the old space, and never
 # picks for the user
