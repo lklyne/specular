@@ -53,7 +53,7 @@ pub type Build = Rc<dyn for<'a> Fn(ComponentArgs<'a>, &mut Window, &mut App) -> 
 const PRISM: f32 = 160.0;
 
 /// The names of the host components every mod can import.
-pub const HOST_COMPONENTS: [&str; 15] = [
+pub const HOST_COMPONENTS: [&str; 16] = [
     "Composer",
     "Favicon",
     "Field",
@@ -64,6 +64,7 @@ pub const HOST_COMPONENTS: [&str; 15] = [
     "Prism",
     "Share",
     "SidebarSections",
+    "Spinner",
     "Swatch",
     "Tip",
     "ToolOptions",
@@ -118,6 +119,7 @@ impl Components {
             Rc::new(|_, _, _| div().size_full().into_any_element()),
         );
         by_name.insert("Share", placeholder("Share"));
+        by_name.insert("Spinner", placeholder(""));
         // No tooltip headless: the box it covers is all there is to see.
         by_name.insert(
             "Tip",

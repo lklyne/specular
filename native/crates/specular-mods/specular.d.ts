@@ -21,7 +21,7 @@
  * - `panels/strip`: the tab row `{tabs: [{id, label, icon, active}], add, chat, sidebar, lights, zoom}`: `chat` is the right panel's toggle or null, `sidebar` the sidebar's toggle or null while the sidebar holds it (1.8), `lights` whether the row holds the traffic lights in its left padding (false while the sidebar is shown up to the window's top, 1.8), `zoom` is `{id}` while no mod draws the tools, else null
  * - `panels/menu`: the open context menu `{at: [x, y], menu: {controls}}`, or null
  * - `panels/palette`: `[{label, group, command, chord, enabled, checked, keywords}]`
- * - `panels/share`: the Share button and its access dropdown
+ * - `panels/share`: the Share button and its popover `{id, access, generate, link, copy, note, busy, stop}`: which link to share, Generate link until there are links, then the link, Copy, how the uploads go and Stop sharing
  * - `panels/welcome`: the first-run view while no space is open `{title, body: [line], choices: [{id, label, detail, primary}], note}`, or null. A choice is pressed with `control.press {id}`
  * - `theme`: `{appearance: "light"|"dark", choice: "system"|"light"|"dark"}`
  * - `settings`: `{showSidebar, showChat, tools, hideAgentCursors, hideSyncedCursors}`
@@ -190,10 +190,11 @@ export type StateKey =
  * - `tool.preview` `{draws: [{type: rect|ellipse|path|text|image, ..}]}`: Show what the armed mod tool would make, in canvas units; an empty list clears it.
  * - `tool.stroke` `{tool?: <mod>/<tool>, draws: [{type: path, stroke, line, taper?, speed?}]}`: Set how the app draws a mod tool's live stroke, for this run: paths with no points.
  * - `mods.install`: Install the mods this canvas uses and the app does not have, from the space folder.
- * - `share.copy-link`: Copy the active canvas's link, publishing it first when it is not shared.
- * - `share.access` `{scope: edit|comment|view|none}`: Choose who the active canvas's link lets in; none stops sharing it.
+ * - `share.generate`: Make the active canvas's links and publish it, with a snapshot of each page.
+ * - `share.copy-link`: Copy the active canvas's link for the access picked, generating it first when there is none.
+ * - `share.access` `{scope: edit|comment|view|none}`: Choose which link the active canvas's Share popover shows and copies; none stops sharing it.
  * - `share.join` `{link: url, fresh?: bool}`: Share the active canvas through a link's live room, or a new canvas with fresh.
- * - `share.stop`: Stop sharing the active canvas, keeping its document as it is.
+ * - `share.stop`: Stop sharing the active canvas: its links stop working. Its document stays as it is.
  * - `control.press` `{id: control name}`: Do what a click on the control with this name does.
  * - `layout.switch` `{name?: layout name}`: Show another layout, or the next one (1.2).
  * - `overlay.open` `{mod, id?, props?, kind?: dialog|popup|drawer|window, width?, height?, at?: [x, y], edge?: left|right|top|bottom, frame?: none, dismiss?: outside}`: Open a mod above the window (1.2).
@@ -324,6 +325,7 @@ export type CommandName =
   | "tool.preview"
   | "tool.stroke"
   | "mods.install"
+  | "share.generate"
   | "share.copy-link"
   | "share.access"
   | "share.join"
@@ -429,6 +431,8 @@ export const Material: HostComponent<{ kind?: "glass" | "blur" | "sidebar"; radi
 export const Favicon: HostComponent<{ tab: string; icon: any; size?: number; color?: string; control?: string }>;
 /** `Tip` (1.11): the app's tooltip, `text` under the pointer after a moment, with `keys` (`"⌘B"`, optional) in a chip at its right. It covers its parent: put it in the button's `relative()` box; a press passes through to the button. gpui-shell's own `.tooltip(text)` shows nothing in the app's window, so write this instead. Headless it is an empty box. */
 export const Tip: HostComponent<{ text: string; keys?: string }>;
+/** `Spinner`: the app's spinning loading glyph, `size` points across (14 by default) in `color` (a colour as `colors()` names it, or `#rrggbb[aa]`; `textMuted` by default). Headless it is an empty box. */
+export const Spinner: HostComponent<{ size?: number; color?: string }>;
 /** `Popover`: a box over the rest of the window around its children, placed out of the flow at `top`/`left`/`right`/`bottom` from the `relative()` box it is in. A press on it is its children's alone: the canvas under a dropdown that hangs below its bar never sees it. Put a mod's own dropdowns and menus in one. */
 export const Popover: HostComponent<{ top?: number; left?: number; right?: number; bottom?: number }>;
 /** `WindowDrag`: bare title bar. A press that moves drags the window, and a double click does what the system says a title bar's does. It fills the box it is put in. Put it beside buttons, never under them: a press on a button reaches the bar beneath it too, so two would zoom the window. */

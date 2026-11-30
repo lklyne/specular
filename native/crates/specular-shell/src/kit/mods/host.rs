@@ -125,6 +125,19 @@ pub(super) fn components(revisions: Rc<RefCell<Revisions>>) -> Components {
                 _ => div().into_any_element(),
             }
         })
+        .with("Spinner", |args, _, _| {
+            let props = args.props();
+            let size = (props.get("size").and_then(HostValue::as_number)).unwrap_or(14.0);
+            let color = (props.get("color").and_then(HostValue::as_str))
+                .and_then(crate::paint::hsla)
+                .unwrap_or_else(|| crate::theme::tinted(crate::theme::text_muted()));
+            gpui_kit::component::Sizable::with_size(
+                gpui_kit::component::spinner::Spinner::new(),
+                gpui_kit::px(size as f32),
+            )
+            .color(color)
+            .into_any_element()
+        })
         .with("SidebarSections", |_, _, _| {
             gpui_kit::component::v_flex()
                 .children(crate::mods::sidebar_sections())

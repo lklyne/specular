@@ -217,7 +217,7 @@ fn run_call(app: &mut App, run: ApiRun, effects: &mut Vec<Effect>) -> ApiOutcome
             }
         }
         ApiRun::Share { link, fresh } => return crate::shared::connect(app, link, fresh, effects),
-        ApiRun::Unshare => crate::shared::on_event(app, crate::ShareEvent::Stop, effects),
+        ApiRun::Unshare => crate::share_button::run(app, crate::ShareAction::Stop, effects),
         // Taken before the call runs: it changes nothing but a cursor.
         ApiRun::Report { .. } => {}
     }

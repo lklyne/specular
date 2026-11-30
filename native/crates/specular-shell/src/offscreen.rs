@@ -64,6 +64,11 @@ impl Target {
 
     /// Reads the texture back as a PNG.
     pub fn png(&self, gpu: &GpuContext) -> anyhow::Result<Vec<u8>> {
+        encode_png(&self.rgba(gpu)?, self.width, self.height)
+    }
+
+    /// Reads the texture back as RGBA rows, with no padding.
+    pub fn rgba(&self, gpu: &GpuContext) -> anyhow::Result<Vec<u8>> {
         let row_bytes = self.width * 4;
         let padded = row_bytes.div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
             * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
@@ -121,16 +126,21 @@ impl Target {
                 pixel.swap(0, 2);
             }
         }
-        let mut png = Cursor::new(Vec::new());
-        image::write_buffer_with_format(
-            &mut png,
-            &rgba,
-            self.width,
-            self.height,
-            image::ExtendedColorType::Rgba8,
-            image::ImageFormat::Png,
-        )
-        .context("encoding the PNG")?;
-        Ok(png.into_inner())
+        Ok(rgba)
     }
+}
+
+/// `rgba`, `width` by `height` pixels, as a PNG.
+pub fn encode_png(rgba: &[u8], width: u32, height: u32) -> anyhow::Result<Vec<u8>> {
+    let mut png = Cursor::new(Vec::new());
+    image::write_buffer_with_format(
+        &mut png,
+        rgba,
+        width,
+        height,
+        image::ExtendedColorType::Rgba8,
+        image::ImageFormat::Png,
+    )
+    .context("encoding the PNG")?;
+    Ok(png.into_inner())
 }

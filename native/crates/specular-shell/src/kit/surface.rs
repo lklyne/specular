@@ -363,7 +363,12 @@ impl ShellWindow for CanvasSurface {
         scene: &Scene,
         page_of: PageOf<'_>,
     ) -> anyhow::Result<(Vec<u8>, u32, u32)> {
-        self.capture_area(camera, self.slot_size, scene, page_of)
+        let (rgba, width, height) = self.capture_area(camera, self.slot_size, scene, page_of)?;
+        Ok((
+            specular_shell::offscreen::encode_png(&rgba, width, height)?,
+            width,
+            height,
+        ))
     }
 
     fn capture_whole(&mut self) -> anyhow::Result<(Vec<u8>, u32, u32)> {
@@ -393,7 +398,7 @@ impl ShellWindow for CanvasSurface {
         self.compositor
             .render_scene(&target.view(), &frame_view, scene, page_of);
         let (width, height) = target.size();
-        Ok((target.png(&self.context)?, width, height))
+        Ok((target.rgba(&self.context)?, width, height))
     }
 
     fn set_ime_allowed(&self, allowed: bool) {

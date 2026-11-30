@@ -796,6 +796,7 @@ impl Viewer {
             | Effect::ShareConnect { .. }
             | Effect::ShareDisconnect(_)
             | Effect::SharePublish { .. }
+            | Effect::ShareRevoke { .. }
             | Effect::LoadThreads
             | Effect::WriteThread(_)
             | Effect::WriteThreadIndex

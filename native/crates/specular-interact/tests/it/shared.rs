@@ -250,39 +250,61 @@ fn copied(effects: &[Effect]) -> Option<&str> {
     })
 }
 
-#[test]
-fn copy_link_publishes_goes_live_and_copies_the_link_for_the_access_picked() {
-    let mut app = TestApp::from_document(document([sticky("s1", rect(0.0, 0.0), "one")]));
-    assert_eq!(access(&app), "Only you");
-    let canvas = app.app().space().active().id.clone();
+fn links() -> ShareLinks {
+    ShareLinks {
+        edit: "https://s.example/c/d#t=e".to_owned(),
+        comment: "https://s.example/c/d#t=c".to_owned(),
+        view: "https://s.example/c/d#t=v".to_owned(),
+    }
+}
 
-    let effects = press_share(&mut app, ShareAction::CopyLink);
+#[test]
+fn generate_shows_the_link_while_uploading_then_goes_live_and_stop_revokes_it() {
+    let mut app = TestApp::from_document(document([sticky("s1", rect(0.0, 0.0), "one")]));
+    let canvas = app.app().space().active().id.clone();
+    assert_eq!(access(&app), "Anyone with the link can edit");
+    assert!(share_button(&app).link.is_none());
+
+    let effects = press_share(&mut app, ShareAction::Generate);
     assert!(
         (effects.iter())
             .any(|effect| matches!(effect, Effect::SharePublish { canvas: c, .. } if *c == canvas)),
         "{effects:?}"
     );
-    assert!(
-        !share_button(&app).copy.enabled,
-        "no second publish while one runs"
-    );
-    assert_eq!(press_share(&mut app, ShareAction::CopyLink), Vec::new());
+    let generate = share_button(&app).generate.expect("Generate link");
+    assert!(!generate.enabled, "no second publish while one runs");
+    assert_eq!(press_share(&mut app, ShareAction::Generate), Vec::new());
 
-    let links = ShareLinks {
-        edit: "https://s.example/c/d#t=e".to_owned(),
-        comment: "https://s.example/c/d#t=c".to_owned(),
-        view: "https://s.example/c/d#t=v".to_owned(),
-    };
+    // The link comes before the uploads end.
+    app.send(Event::Share(ShareEvent::Links {
+        canvas: canvas.clone(),
+        links: links(),
+    }));
+    app.send(Event::Share(ShareEvent::Progress {
+        canvas: canvas.clone(),
+        sent: 1,
+        total: 3,
+    }));
+    let button = share_button(&app);
+    assert!(button.generate.is_none());
+    assert_eq!(
+        button.link.map(|l| l.to_string()).as_deref(),
+        Some("https://s.example/c/d#t=e")
+    );
+    assert_eq!(
+        button.note.map(|n| n.to_string()).as_deref(),
+        Some("Uploading 2 of 3…")
+    );
+    press_share(&mut app, ShareAction::SetAccess(Some(LinkScope::View)));
+    let effects = press_share(&mut app, ShareAction::CopyLink);
+    assert_eq!(copied(&effects), Some("https://s.example/c/d#t=v"));
+
     app.send(Event::Share(ShareEvent::Published {
         canvas: canvas.clone(),
-        links,
+        links: links(),
     }));
     let effects = app.take_effects();
-    assert_eq!(
-        copied(&effects),
-        Some("https://s.example/c/d#t=e"),
-        "edit is the default"
-    );
+    assert_eq!(copied(&effects), None, "only a Copy copies");
     assert!(
         (effects.iter()).any(
             |effect| matches!(effect, Effect::ShareConnect { link, .. } if link.ends_with("#t=e"))
@@ -292,33 +314,62 @@ fn copy_link_publishes_goes_live_and_copies_the_link_for_the_access_picked() {
     connected(&mut app, Vec::new());
     app.take_effects();
     assert!(app.app().is_shared());
-    assert_eq!(access(&app), "Anyone with the link can edit");
+    let button = share_button(&app);
+    assert_eq!(
+        button.note.map(|n| n.to_string()).as_deref(),
+        Some("Up to date")
+    );
+    assert!(button.stop.is_some());
 
-    press_share(&mut app, ShareAction::SetAccess(Some(LinkScope::View)));
-    assert_eq!(access(&app), "Anyone with the link can view");
-    let effects = press_share(&mut app, ShareAction::CopyLink);
-    assert_eq!(copied(&effects), Some("https://s.example/c/d#t=v"));
-
-    let effects = press_share(&mut app, ShareAction::SetAccess(None));
+    let effects = press_share(&mut app, ShareAction::Stop);
     assert!((effects.iter()).any(|effect| matches!(effect, Effect::ShareDisconnect(_))));
+    assert!(
+        (effects.iter())
+            .any(|effect| matches!(effect, Effect::ShareRevoke { canvas: c } if *c == canvas)),
+        "{effects:?}"
+    );
     assert!(!app.app().is_shared());
-    assert_eq!(access(&app), "Only you");
+    let button = share_button(&app);
+    assert!(button.link.is_none() && button.stop.is_none());
+    assert!(button.generate.is_some_and(|generate| generate.enabled));
 }
 
 #[test]
-fn picking_who_can_open_the_link_shares_without_copying() {
+fn copy_link_with_no_link_generates_it_and_copies_once_it_is_made() {
     let mut app = TestApp::from_document(document([sticky("s1", rect(0.0, 0.0), "one")]));
     let canvas = app.app().space().active().id.clone();
-    let effects = press_share(&mut app, ShareAction::SetAccess(Some(LinkScope::Comment)));
+    press_share(&mut app, ShareAction::SetAccess(Some(LinkScope::Comment)));
+    let effects = press_share(&mut app, ShareAction::CopyLink);
     assert!((effects.iter()).any(|effect| matches!(effect, Effect::SharePublish { .. })));
-    let links = ShareLinks {
-        edit: "https://s.example/c/d#t=e".to_owned(),
-        comment: "https://s.example/c/d#t=c".to_owned(),
-        view: "https://s.example/c/d#t=v".to_owned(),
-    };
-    app.send(Event::Share(ShareEvent::Published { canvas, links }));
-    assert_eq!(copied(&app.take_effects()), None);
-    assert_eq!(access(&app), "Anyone with the link can comment");
+    app.send(Event::Share(ShareEvent::Links {
+        canvas,
+        links: links(),
+    }));
+    assert_eq!(
+        copied(&app.take_effects()),
+        Some("https://s.example/c/d#t=c")
+    );
+}
+
+#[test]
+fn a_failed_revoke_says_the_links_may_still_work() {
+    let mut app = TestApp::from_document(document([sticky("s1", rect(0.0, 0.0), "one")]));
+    let canvas = app.app().space().active().id.clone();
+    press_share(&mut app, ShareAction::Generate);
+    app.send(Event::Share(ShareEvent::Published {
+        canvas: canvas.clone(),
+        links: links(),
+    }));
+    press_share(&mut app, ShareAction::Stop);
+    app.send(Event::Share(ShareEvent::RevokeFailed {
+        canvas,
+        reason: "the share server answered 500".to_owned(),
+    }));
+    let note = share_button(&app).note.expect("a reason").to_string();
+    assert!(
+        note.contains("may still work") && note.contains("500"),
+        "{note}"
+    );
 }
 
 #[test]
@@ -333,8 +384,7 @@ fn a_failed_publish_or_a_refused_room_says_why_and_can_be_tried_again() {
     let button = share_button(&app);
     let note = button.note.expect("a reason").to_string();
     assert!(note.contains("500"), "{note}");
-    assert!(button.copy.enabled);
-    assert_eq!(access(&app), "Only you");
+    assert!(button.generate.is_some_and(|generate| generate.enabled));
 
     share(&mut app, false);
     connected(&mut app, Vec::new());

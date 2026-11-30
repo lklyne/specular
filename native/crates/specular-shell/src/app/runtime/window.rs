@@ -26,8 +26,9 @@ pub trait ShellWindow {
     fn logical_viewport(&self) -> Vec2;
 
     /// Draws `scene` into a texture of `viewport` logical pixels at the
-    /// window's scale, whatever size the window is, and returns the PNG
-    /// with its size in device pixels.
+    /// window's scale, whatever size the window is, and returns its RGBA
+    /// rows with its size in device pixels. Encoding is the caller's, so it
+    /// can happen off the UI thread.
     fn capture_area(
         &mut self,
         camera: Camera,

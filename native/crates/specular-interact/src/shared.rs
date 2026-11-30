@@ -45,6 +45,23 @@ pub enum ShareEvent {
     },
     /// Stop sharing the active canvas. Its document stays as it is.
     Stop,
+    /// The share server made the links of a canvas being published for
+    /// [`Effect::SharePublish`]; its files are still uploading.
+    Links {
+        /// The canvas.
+        canvas: CanvasId,
+        /// Its links.
+        links: crate::ShareLinks,
+    },
+    /// `sent` of `total` uploads of a canvas being published are done.
+    Progress {
+        /// The canvas.
+        canvas: CanvasId,
+        /// How many are done.
+        sent: u32,
+        /// How many there are.
+        total: u32,
+    },
     /// The shell published a canvas for
     /// [`Effect::SharePublish`]; it goes live through the edit link.
     Published {
@@ -55,6 +72,14 @@ pub enum ShareEvent {
     },
     /// Publishing a canvas failed.
     PublishFailed {
+        /// The canvas.
+        canvas: CanvasId,
+        /// Why, for the person.
+        reason: String,
+    },
+    /// A canvas's links could not be taken away for
+    /// [`Effect::ShareRevoke`].
+    RevokeFailed {
         /// The canvas.
         canvas: CanvasId,
         /// Why, for the person.
@@ -218,13 +243,24 @@ pub(crate) fn on_event(app: &mut App, event: ShareEvent, effects: &mut Vec<Effec
                 effects.push(Effect::ShareDisconnect(app.space.active().id.clone()));
             }
         }
+        ShareEvent::Links { canvas, links } => {
+            crate::share_button::links_made(app, &canvas, links, effects);
+        }
+        ShareEvent::Progress {
+            canvas,
+            sent,
+            total,
+        } => crate::share_button::progress(app, &canvas, sent, total),
         ShareEvent::Published { canvas, links } => {
             crate::share_button::published(app, canvas, links, effects);
         }
         ShareEvent::PublishFailed { canvas, reason } => {
-            (app.shares).set(canvas, crate::share_button::Status::Failed(reason));
+            crate::share_button::failed(app, canvas, &reason);
         }
-        ShareEvent::Ended { canvas, reason } => crate::share_button::ended(app, &canvas, reason),
+        ShareEvent::RevokeFailed { canvas, reason } => {
+            crate::share_button::revoke_failed(app, canvas, &reason);
+        }
+        ShareEvent::Ended { canvas, reason } => crate::share_button::ended(app, &canvas, &reason),
     }
 }
 

@@ -9,7 +9,7 @@ use crate::support::{Loaded, timed_load, window_app};
 const SIZE: (f32, f32) = (400.0, 300.0);
 
 /// Every id the Share model lists: the button, the access dropdown and its
-/// choices, and Copy link.
+/// choices, and whichever of Generate link, Copy and Stop sharing it has.
 fn listed_ids(share: &Value) -> Vec<String> {
     let mut ids = vec![share["id"].as_str().expect("an id").to_owned()];
     ids.extend(share["access"]["id"].as_str().map(str::to_owned));
@@ -22,7 +22,9 @@ fn listed_ids(share: &Value) -> Vec<String> {
             ids.extend(option["id"].as_str().map(str::to_owned));
         }
     }
-    ids.extend(share["copy"]["id"].as_str().map(str::to_owned));
+    for piece in ["generate", "copy", "stop"] {
+        ids.extend(share[piece]["id"].as_str().map(str::to_owned));
+    }
     ids
 }
 
@@ -54,10 +56,10 @@ fn probe(loaded: &mut Loaded, mut done: impl FnMut(&mut Loaded) -> bool) {
 fn the_share_button_shows_every_control_the_model_lists_but_those_hidden(cx: &mut TestAppContext) {
     let mut app = window_app();
     let listed = listed_ids(&state(app.app())["panels/share"]);
-    assert_eq!(listed.len(), 7, "{listed:?}");
+    assert_eq!(listed.len(), 6, "{listed:?}");
     let (choices, plain): (Vec<_>, Vec<_>) =
         (listed.iter()).partition(|id| id.starts_with("share.access."));
-    for hidden in [&[][..], &["share.copy"], &["share.access"]] {
+    for hidden in [&[][..], &["share.generate"], &["share.access"]] {
         let tree = Loaded::new(&app, "share", json!({ "hidden": hidden }), SIZE, cx).tree();
         for id in &plain {
             let hide = hidden.contains(&id.as_str());
@@ -82,14 +84,14 @@ fn the_share_button_shows_every_control_the_model_lists_but_those_hidden(cx: &mu
 }
 
 #[gpui::test]
-fn copy_link_and_a_choice_run_their_commands_through_the_host(cx: &mut TestAppContext) {
+fn generate_link_and_a_choice_run_their_commands_through_the_host(cx: &mut TestAppContext) {
     let app = window_app();
     let mut loaded = Loaded::new(&app, "share", json!({}), SIZE, cx);
     probe(&mut loaded, |loaded| {
         loaded
             .runs()
             .iter()
-            .any(|run| run.starts_with("share.copy-link"))
+            .any(|run| run.starts_with("share.generate"))
     });
     probe(&mut loaded, |loaded| {
         loaded
@@ -98,10 +100,7 @@ fn copy_link_and_a_choice_run_their_commands_through_the_host(cx: &mut TestAppCo
             .any(|run| run.starts_with("share.access"))
     });
     let runs = loaded.runs();
-    assert!(
-        runs.contains(&"share.copy-link null".to_owned()),
-        "{runs:?}"
-    );
+    assert!(runs.contains(&"share.generate null".to_owned()), "{runs:?}");
     assert!(
         runs.iter()
             .any(|run| run.starts_with(r#"share.access {"scope":""#)),
