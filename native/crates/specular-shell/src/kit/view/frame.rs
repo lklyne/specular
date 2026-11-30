@@ -14,6 +14,8 @@
 //! paints its `background` rounded there (`specular_interact::corners`),
 //! and a mod in a block with a `background` leaves its own fill off.
 
+mod shadow;
+
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
@@ -231,6 +233,7 @@ impl ShellView {
         let mut rims = Vec::new();
         for (at, (node, frame, corners)) in boxes.shown.iter().enumerate() {
             rims.extend(rim(node, *frame, *corners).map(gpui_kit::IntoElement::into_any_element));
+            out.extend(shadow::outside(node, *frame, *corners));
             // The root's material is the window's, behind the canvas.
             let material = node.material.filter(|_| at > 0);
             let content = match &node.content {

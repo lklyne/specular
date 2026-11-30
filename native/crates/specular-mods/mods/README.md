@@ -214,6 +214,8 @@ look on it. A node is a `row`, a `column`, a `stack` (shows one child, its
 `{ "weight": 2 }`, the rest shared by weight), `min`, `max`, `hidden`,
 `background` (a paint: a colour, a colour name such as `"toolbar"`, a
 gradient `{ "from": ..., "to": ..., "angle": 90 }`, or a pattern, below), `border` `{width, color}`,
+`shadow` `{y, blur, color}` (drawn outside the node's edge only; `"cardShadow"`
+is faint in light mode and clear in dark),
 `radius` (points, or `"concentric"`), `padding`, `gap` and `material`. The ids `tabs`, `toolbar`, `sidebar` and
 `chat` follow the app: the sidebar block shows while the sidebar is open,
 the chat block takes the panel's width, and `ui.toggle {id}` hides any

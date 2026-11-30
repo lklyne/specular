@@ -22,7 +22,8 @@
           "id": "card",
           "type": "column",
           "radius": "concentric",
-          "border": { "width": 1, "color": "toolbarBorder" },
+          "border": { "width": 1, "color": "popupBorder" },
+          "shadow": { "y": 1, "blur": 2, "color": "cardShadow" },
           "children": [
             { "id": "tabs", "type": "block", "size": { "px": 38 }, "background": "toolbar",
               "content": { "mod": "tabs", "props": { "hidden": [] } } },

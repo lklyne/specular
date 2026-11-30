@@ -146,6 +146,9 @@ pub struct Node {
     /// A line round it: `{"width": 1, "color": "divider"}`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub border: Option<Border>,
+    /// A shadow round its edge: `{"y": 1, "blur": 2, "color": "cardShadow"}`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shadow: Option<Shadow>,
     /// Its corners' radius: points, or `"concentric"` with the window's. A
     /// row, column or stack with one rounds what it holds (`corners.rs`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -194,6 +197,21 @@ const fn one() -> f32 {
     1.0
 }
 
+/// A shadow a node casts outside its edge only, so a node with no fill
+/// (the canvas's card) does not darken what it holds.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Shadow {
+    /// How far down it falls, in points.
+    #[serde(default)]
+    pub y: f32,
+    /// Its blur, in points.
+    #[serde(default)]
+    pub blur: f32,
+    /// Its colour, by name or `#rrggbb[aa]`.
+    pub color: String,
+}
+
 /// Room inside a node's edge.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -229,6 +247,7 @@ impl Node {
             active: None,
             background: None,
             border: None,
+            shadow: None,
             radius: None,
             padding: None,
             gap: None,
