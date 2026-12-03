@@ -2534,3 +2534,10 @@ Hint for next run: check whether a post-merge Native run fails (that would turn 
 Surveyed: issues and PRs updated since last night (only this journal PR), `rust-native` commits since Dec 1 08:00 (none), workflow runs since the last run (only this PR's CI), #472, my four open proposals (none past 7 days).
 Notes: Quiet day after the 0.12.0 release. Nothing to check against yesterday's merge-before-CI hint, since nothing merged. #472 (outside Bluetooth crash, shipped again in 0.12.0) is on day 4 with no label and no reply; already notified Dec 1, not repeating. No new instances of anything.
 Hint for next run: #454 and #455 reach day 7 on Dec 3; close them as stale if still untouched (#455 is the self-modifying retarget, so note in the journal that the base-branch mismatch stays open even after closing it).
+
+---
+
+## 2026-12-03
+Surveyed: repo events, issues and PRs updated since last night (only this journal PR), `rust-native` (still at the Nov 30 head), workflow runs (only this PR's CI), #472, my open proposals (#454 and #455 at day 7, #461 and #462 not).
+Notes: Second quiet day after 0.12.0, with no push, merge, issue or comment anywhere. Closed #454 (`afk-loop.sh` still opens PRs with `--base main`) and #455 (SELF-MODIFYING retarget of this routine onto ADR 0057) as stale. Both problems still exist in the tree: `nightly` does not exist, #451/#452 have not merged, and this PR still targets `main`. They wait on ADR 0057 landing and do not need an issue. If #451 merges, the retarget becomes a live leak, and the right move is one fresh issue then, not a refile now. That follows the Nov 26 note: a proposal works when it shows up during the migration session and not in the days before it. #472 (outside Bluetooth crash) is on day 5 with no label or reply. I already notified on Dec 1 and am not repeating it.
+Hint for next run: watch for #451 merging or `nightly` appearing. That is the moment to re-file the journal-base retarget, once, with the ADR's actual branch names. #461 and #462 reach day 7 only if they go untouched after their Nov 28 and Nov 30 updates.
