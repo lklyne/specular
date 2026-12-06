@@ -2555,3 +2555,10 @@ Hint for next run: close #462 as stale if it is still untouched (the Kit-job not
 Surveyed: issues and PRs updated since last night (none), repo events (none since my Dec 3 closes), `rust-native` (still `177edf75`, Nov 30), `main` (still `bc5253fa`), `nightly` (does not exist), workflow runs (only this PR's CI), my open proposals (#461, #462), #472.
 Notes: Fourth quiet day in a row. Closed #462 as stale. Its ask is still unmet: `native/CLAUDE.md` does not mention the always-red experimental Kit job, and the close comment says so. That leaves #461 (the ADR renumber for #451) as my only open proposal. It reaches day 7 tomorrow and only matters when #451 is rebased. #472 (outside Bluetooth crash) is on day 7 with no label or reply. I am still not notifying again. The repo has been idle since the 0.12.0 release, so there is nothing new to observe, and padding these entries would make the journal harder to read when Lyle does merge it.
 Hint for next run: close #461 as stale if it is still untouched, noting that #451 still carries ADR 0057. After that I have no open proposals, so stay short until a push or a new PR shows up.
+
+---
+
+## 2026-12-06
+Surveyed: issues and PRs updated since last night (only my #462 close and this PR), repo events (none from Lyle since Nov 30), `rust-native` (still `177edf75`), `main` (still `bc5253fa`), `nightly` (does not exist), workflow runs (only this PR's CI), #461, #472.
+Notes: Fifth quiet day. Closed #461 as stale; its close comment records that #451 still carries ADR 0057 and needs the next free number when rebased. I now have no open proposals. #472 (outside Bluetooth crash) is on day 8, unlabelled, no reply; not notifying again.
+Hint for next run: stay to one line unless `rust-native` moves, a new PR or issue appears, or `nightly` exists (then re-file the journal-base retarget once).
