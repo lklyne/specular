@@ -145,6 +145,39 @@ describe("a canvas's live room", () => {
     late.close();
   });
 
+  it("closes an edit link's open sockets when it is revoked or reset", async () => {
+    const { principal, docId, editToken: ownerToken } = await ownedEditDoc(harness.url);
+    const links = `${harness.url}/docs/${docId}/links`;
+    const headers = { cookie: principal.cookie };
+    const viewLink = await createLink(harness.url, principal.cookie, docId, "view");
+    const owner = await Peer.open(harness.url, docId, ownerToken);
+    const viewer = await Peer.open(harness.url, docId, await connect(harness.url, viewLink));
+
+    const revoked = await createLink(harness.url, principal.cookie, docId, "edit");
+    const a = await Peer.open(harness.url, docId, await connect(harness.url, revoked));
+    await Promise.all([owner.until(1), viewer.until(1), a.until(1)]);
+    await fetch(`${links}/${revoked.grantId}`, { method: "DELETE", headers });
+    await a.until(99);
+    expect(a.closed?.code).toBe(4003);
+
+    // A link made after the revoke is a new grant, closed by its own reset.
+    const reset = await createLink(harness.url, principal.cookie, docId, "edit");
+    const b = await Peer.open(harness.url, docId, await connect(harness.url, reset));
+    await b.until(1);
+    await fetch(`${links}/${reset.grantId}/reset`, { method: "POST", headers });
+    await b.until(99);
+    expect(b.closed?.code).toBe(4003);
+
+    // Sockets from other grants stay and still hear edits.
+    owner.send(UPDATE, edit(new Y.Doc(), "s1", "sticky"));
+    await viewer.until(2);
+    expect(entities(viewer.frames[1].subarray(1))).toEqual({ s1: "sticky" });
+    expect(viewer.closed).toBeNull();
+    expect(owner.closed).toBeNull();
+    owner.close();
+    viewer.close();
+  });
+
   it("refuses a socket without a token for this canvas", async () => {
     const { docId } = await room();
     const other = await room();

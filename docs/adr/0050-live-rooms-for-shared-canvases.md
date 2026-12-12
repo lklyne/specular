@@ -22,5 +22,5 @@ ADR 0048 gave a canvas a yrs document beside the typed one and proved two apps c
 ## Consequences
 
 - Page snapshots are drawn by the runtime from the frames the compositor holds, before the publish thread starts, so a page that has not painted yet publishes as its card. Snapshots are as fresh as the last publish; the live room carries the canvas, not the pages.
-- A share link revoked on the server ends the live share on the next connection: the room refuses it and the popover says why under the link.
+- Revoking or resetting a share link on the server closes the room's sockets that joined through it, with 4003, and the room refuses the link on the next connection; the popover says why under the link.
 - Nothing is deployed. The deployed worker needs the `LiveRoom` Durable Object binding and its migration (`server/wrangler.jsonc`).

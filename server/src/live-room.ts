@@ -28,6 +28,8 @@ export const MAX_ROOM_BYTES = 64 * 1024 * 1024;
 
 interface Peer {
   scope: Scope;
+  /** The link the peer joined through; null for the owner. */
+  grantId: string | null;
 }
 
 export class LiveRoom extends DurableObject<Env> {
@@ -43,7 +45,10 @@ export class LiveRoom extends DurableObject<Env> {
     );
   }
 
-  /** The upgrade, already authorised by the worker, which names the scope. */
+  /**
+   * The upgrade, already authorised by the worker, which names the scope
+   * and the link it came through.
+   */
   async fetch(request: Request): Promise<Response> {
     if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") {
       return new Response("expected a websocket", { status: 426 });
@@ -53,7 +58,8 @@ export class LiveRoom extends DurableObject<Env> {
 
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ scope } satisfies Peer);
+    const grantId = request.headers.get("x-specular-grant");
+    server.serializeAttachment({ scope, grantId } satisfies Peer);
     server.send(frame(STATE, this.state()));
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -88,6 +94,15 @@ export class LiveRoom extends DurableObject<Env> {
     const out = frame(UPDATE, update);
     for (const other of this.ctx.getWebSockets()) {
       if (other !== ws) other.send(out);
+    }
+  }
+
+  /** Closes every peer that joined through `grantId`: its link was revoked or reset. */
+  kick(grantId: string): void {
+    for (const ws of this.ctx.getWebSockets()) {
+      if ((ws.deserializeAttachment() as Peer).grantId === grantId) {
+        ws.close(4003, "this link was revoked");
+      }
     }
   }
 

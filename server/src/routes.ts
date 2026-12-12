@@ -182,6 +182,7 @@ async function resetLink(
 
   const token = randomToken();
   await db.update(grants).set({ token }).where(eq(grants.grantId, grantId));
+  await kickLink(env, docId, grantId);
   return json({
     grantId,
     scope: grant.scope,
@@ -208,7 +209,13 @@ async function revokeLink(
     .where(and(eq(grants.grantId, grantId), eq(grants.docId, docId)))
     .returning();
   if (deleted.length === 0) return json({ error: "not found" }, 404);
+  await kickLink(env, docId, grantId);
   return json({ revoked: grantId });
+}
+
+/** Closes the live-room sockets a link opened, once it no longer works. */
+async function kickLink(env: Env, docId: string, grantId: string): Promise<void> {
+  await env.LIVE_ROOM.get(env.LIVE_ROOM.idFromName(docId)).kick(grantId);
 }
 
 /**
@@ -277,6 +284,7 @@ async function live(request: Request, env: Env, docId: string): Promise<Response
   const room = env.LIVE_ROOM.get(env.LIVE_ROOM.idFromName(docId));
   const upgrade = new Request(request);
   upgrade.headers.set("x-specular-scope", resolved.scope);
+  if (resolved.grantId) upgrade.headers.set("x-specular-grant", resolved.grantId);
   return room.fetch(upgrade);
 }
 
