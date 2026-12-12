@@ -3,6 +3,8 @@
 
 #![expect(clippy::expect_used, reason = "a test fails by panicking")]
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use specular_doc::{AnnotationAnchor, Command, Document, Edge, EntityId, ItemId, Kind, Rect};
 use specular_sync::CanvasSync;
 use specular_testkit::{comment, connected, document, group, inside, page, sticky, with_comment};
@@ -14,16 +16,21 @@ struct Peer {
     doc: Document,
 }
 
+/// The yrs client id of the next peer to join. Every peer has its own, as
+/// the web viewer's comes from the random seed its page passes.
+static NEXT_CLIENT: AtomicU64 = AtomicU64::new(2);
+
 impl Peer {
     fn publish(doc: Document) -> Self {
         Self {
-            sync: CanvasSync::new(&doc),
+            sync: CanvasSync::new_as(&doc, 1),
             doc,
         }
     }
 
     fn join(from: &Peer) -> Self {
-        let (sync, doc) = CanvasSync::join(&from.sync.encode_state()).expect("join");
+        let client = NEXT_CLIENT.fetch_add(1, Ordering::Relaxed);
+        let (sync, doc) = CanvasSync::join_as(&from.sync.encode_state(), client).expect("join");
         Self { sync, doc }
     }
 

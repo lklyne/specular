@@ -60,6 +60,7 @@ mod grid;
 mod group_drop;
 mod group_fit;
 mod groups;
+mod guest_comments;
 mod guides;
 mod handles;
 mod hit;

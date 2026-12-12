@@ -250,6 +250,10 @@ pub enum Event {
     AgentAct(crate::AgentAct),
     /// Sharing a canvas with peers, and what they send (ADR 0048).
     Share(crate::ShareEvent),
+    /// The comments kept elsewhere to show on the active canvas, in place
+    /// of the ones before: a web viewer's list from the share server. They
+    /// are no undo step and never reach a live room.
+    GuestComments(Vec<specular_doc::Annotation>),
     /// A change the HTTP API asked for. It is answered with an
     /// [`Effect::ApiReply`](crate::Effect::ApiReply) carrying its ticket.
     Api(ApiCall),

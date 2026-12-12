@@ -52,6 +52,11 @@ pub struct App {
     pub(crate) mods: crate::mods::ModState,
     /// The person's keys from `keys.json`, over the binding table.
     pub(crate) keymap: crate::Keymap,
+    /// Comments shown on the active canvas that are kept elsewhere.
+    pub(crate) guests: crate::guest_comments::Guests,
+    /// The yrs client id this app shares canvases as, when it is not a
+    /// random one.
+    pub(crate) share_client: Option<u64>,
 }
 
 impl App {

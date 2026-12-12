@@ -10,6 +10,7 @@ mod comment_rules;
 mod context_menu;
 mod edit_measures;
 mod flick;
+mod guest_comments;
 mod guides;
 mod images;
 mod keys;

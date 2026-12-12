@@ -29,7 +29,7 @@ use glam::Vec2;
 use specular_core::{
     Camera, CpuFrame, CssSize, Modifiers, PageId, PixelSize, PointerButton, PointerEventKind, Rect,
 };
-use specular_doc::{Annotation, AnnotationId, CanvasError, Command, Document, EntityId, Kind};
+use specular_doc::{Annotation, AnnotationId, CanvasError, Document, EntityId, Kind};
 use specular_interact::{
     Action, App, Appearance, Effect, Event, ImageKey, ImageNotice, KeyInput, NoteNotice,
     PageNotice, PointerInput, ShareEvent, TextMeasure, Tool, WheelInput, update,
@@ -174,10 +174,8 @@ pub struct Viewer {
     svgs_drawing: HashSet<ImageKey>,
     notes_waiting: Vec<String>,
     uploads: Vec<Upload>,
-    /// The comments the canvas was published with: the desktop's own.
-    published: Vec<Annotation>,
-    /// The comments the server holds. One with the id of a published
-    /// comment is the newer of the two.
+    /// The comments the server holds, shown as guests over the canvas's
+    /// own. One with the id of the canvas's own comment is the newer.
     remote: Vec<Annotation>,
     /// Comments made here that the server has yet to list.
     posted: Vec<Annotation>,
@@ -217,7 +215,6 @@ impl Viewer {
             svgs_drawing: HashSet::new(),
             notes_waiting: Vec::new(),
             uploads: Vec::new(),
-            published: document.annotations().to_vec(),
             remote: Vec::new(),
             posted: Vec::new(),
             outbox: Vec::new(),
@@ -228,6 +225,7 @@ impl Viewer {
             cursor: specular_core::Cursor::Default,
             dirty: true,
         };
+        viewer.app.set_share_client(id_seed);
         viewer.send(Event::DocumentOpened(Box::new(document)));
         viewer.accept();
         Ok(viewer)
@@ -685,23 +683,11 @@ impl Viewer {
         self.app.is_shared()
     }
 
-    /// Takes in what the room sent, as the canvas a viewer may not change,
-    /// and keeps the server's comments over it.
+    /// Takes in what the room sent, as the canvas a viewer may not change.
+    /// The server's comments stay over it as guests.
     fn live(&mut self, event: ShareEvent) {
         self.send(Event::Share(event));
-        // The desktop's own comments come with the live canvas now.
-        let ours: HashSet<&AnnotationId> = (self.remote.iter().chain(&self.posted))
-            .map(|each| &each.id)
-            .collect();
-        self.published = (self.app.document().annotations().iter())
-            .filter(|each| !ours.contains(&each.id))
-            .cloned()
-            .collect();
         self.accept();
-        self.comments_waiting = true;
-        if self.app.comment_draft().is_none() {
-            self.show_comments();
-        }
     }
 
     /// The comments made here since the last call, for the page to send.
@@ -709,31 +695,13 @@ impl Viewer {
         std::mem::take(&mut self.outbox)
     }
 
-    /// Every comment on the canvas: the ones it was published with, the
-    /// server's, and the ones made here that the server has yet to list.
-    fn comments(&self) -> Vec<Annotation> {
-        let listed: HashSet<&AnnotationId> = self.remote.iter().map(|each| &each.id).collect();
-        (self.published.iter())
-            .filter(|each| !listed.contains(&each.id))
-            .chain(&self.remote)
-            .chain(&self.posted)
-            .cloned()
-            .collect()
-    }
-
+    /// Shows the server's comments and the ones made here that it has yet
+    /// to list, as guests over the canvas's own.
     fn show_comments(&mut self) {
         self.comments_waiting = false;
-        let comments = self.comments();
-        if self.app.document().annotations() == comments.as_slice() {
-            return;
-        }
-        let focused = self.app.focused_comment().cloned();
-        let document = with_comments(self.app.document().clone(), comments);
-        self.send(Event::DocumentOpened(Box::new(document)));
+        let guests = self.remote.iter().chain(&self.posted).cloned().collect();
+        self.send(Event::GuestComments(guests));
         self.accept();
-        if focused.is_some() {
-            self.act(Action::FocusComment(focused));
-        }
     }
 
     fn act(&mut self, action: Action) {
@@ -756,8 +724,8 @@ impl Viewer {
         }
     }
 
-    /// Keeps a new comment the link allows and puts back anything else that
-    /// input changed.
+    /// Puts back whatever input changed. A new comment the link allows
+    /// goes to the server and stays shown as a guest.
     fn hold(&mut self) {
         let document = self.app.document();
         let canvas_kept = document.entities().eq(self.accepted.entities())
@@ -775,24 +743,22 @@ impl Viewer {
             .filter(|each| !before.contains_key(&each.id))
             .cloned()
             .collect();
-        if canvas_kept && kept && (new.is_empty() || self.can_comment()) {
-            if !new.is_empty() {
-                self.posted.extend(new.iter().cloned());
-                self.outbox.extend(new);
-                self.accept();
-            }
+        if canvas_kept && kept && new.is_empty() {
             return;
         }
-        tracing::debug!("put back a change a viewer cannot make");
-        let mut comments = self.comments();
+        if !(canvas_kept && kept && self.can_comment()) {
+            tracing::debug!("put back a change a viewer cannot make");
+        }
         if self.can_comment() {
             self.posted.extend(new.iter().cloned());
-            self.outbox.extend(new.iter().cloned());
-            comments.extend(new);
+            self.outbox.extend(new);
         }
-        let document = with_comments(self.accepted.clone(), comments);
-        self.send(Event::DocumentOpened(Box::new(document)));
-        self.accept();
+        let focused = self.app.focused_comment().cloned();
+        self.send(Event::DocumentOpened(Box::new(self.accepted.clone())));
+        self.show_comments();
+        if focused.is_some() {
+            self.act(Action::FocusComment(focused));
+        }
     }
 
     fn accept(&mut self) {
@@ -1048,23 +1014,6 @@ impl Viewer {
     pub fn page_of(&self, entity: &EntityId) -> Option<PageId> {
         self.hosts.get(entity).map(|host| host.page)
     }
-}
-
-/// `document` with exactly `comments` as its annotations.
-fn with_comments(mut document: Document, comments: Vec<Annotation>) -> Document {
-    let ids: Vec<AnnotationId> = (document.annotations().iter())
-        .map(|each| each.id.clone())
-        .collect();
-    for id in ids {
-        let _ = document.apply(Command::RemoveAnnotation(id));
-    }
-    for (at, annotation) in comments.into_iter().enumerate() {
-        let _ = document.apply(Command::InsertAnnotation {
-            annotation: Box::new(annotation),
-            at,
-        });
-    }
-    document
 }
 
 /// Whether the file at `path` is an svg.

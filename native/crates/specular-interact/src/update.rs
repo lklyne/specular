@@ -126,6 +126,7 @@ pub fn update(app: &mut App, event: Event) -> Vec<Effect> {
         Event::AgentAct(act) => crate::presence::on_act(app, act, &mut effects),
         Event::Api(call) => api::run(app, call, &mut effects),
         Event::Share(event) => crate::shared::on_event(app, event, &mut effects),
+        Event::GuestComments(comments) => crate::guest_comments::show(app, comments),
     }
     // The person moving the camera takes it back from a follow.
     if by_person && app.session.camera != camera {

@@ -1,7 +1,7 @@
 //! Which items to copy into the shared document: the ones a command
 //! touched, or the ones the document changed behind the sync's back.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use specular_doc::{
     Annotation, AnnotationId, Command, Document, Edge, EdgeId, Entity, EntityId, ItemId,
@@ -114,6 +114,8 @@ pub(crate) struct Shadow {
     annotations: Vec<Annotation>,
     notes: HashMap<String, String>,
     order: Vec<ItemId>,
+    /// Annotations held only in the document, never shared.
+    guests: HashSet<AnnotationId>,
 }
 
 impl Shadow {
@@ -147,15 +149,19 @@ impl Shadow {
             }
         }
         touched.order = self.order != document.order();
-        if self.annotations != document.annotations() {
-            for annotation in document.annotations() {
+        if !self
+            .annotations
+            .iter()
+            .eq(self.shared_annotations(document))
+        {
+            for annotation in self.shared_annotations(document) {
                 let seen = self.annotations.iter().find(|a| a.id == annotation.id);
                 if seen != Some(annotation) {
                     touched.annotations.insert(annotation.id.clone());
                 }
             }
             for annotation in &self.annotations {
-                if document.annotation(&annotation.id).is_none() {
+                if document.annotation(&annotation.id).is_none() || self.is_guest(&annotation.id) {
                     touched.annotations.insert(annotation.id.clone());
                 }
             }
@@ -189,7 +195,7 @@ impl Shadow {
             };
         }
         if !touched.annotations.is_empty() || touched.annotation_order {
-            self.annotations = document.annotations().to_vec();
+            self.annotations = self.shared_annotations(document).cloned().collect();
         }
         for file in &touched.notes {
             match document.note(file) {
@@ -200,5 +206,31 @@ impl Shadow {
         if touched.order {
             self.order = document.order().to_vec();
         }
+    }
+
+    /// Whether the annotation `id` is held out of the shared document.
+    pub(crate) fn is_guest(&self, id: &AnnotationId) -> bool {
+        self.guests.contains(id)
+    }
+
+    /// The annotations held out of the shared document.
+    pub(crate) fn guests(&self) -> &HashSet<AnnotationId> {
+        &self.guests
+    }
+
+    /// The annotations of `document` that are shared, in order.
+    pub(crate) fn shared_annotations<'a>(
+        &self,
+        document: &'a Document,
+    ) -> impl Iterator<Item = &'a Annotation> {
+        let guests = &self.guests;
+        (document.annotations().iter()).filter(move |a| !guests.contains(&a.id))
+    }
+
+    /// Holds `guests` out from now on, and forgets the shared copies of
+    /// them it kept.
+    pub(crate) fn set_guests(&mut self, guests: HashSet<AnnotationId>) {
+        self.guests = guests;
+        self.annotations.retain(|a| !self.guests.contains(&a.id));
     }
 }

@@ -6,9 +6,10 @@
 //! Carrying updates between peers is the shell's: it hears
 //! [`Effect::ShareSend`] and answers with [`ShareEvent::Receive`].
 
+use std::collections::HashSet;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use specular_doc::{Command, CommandError, Document, History};
+use specular_doc::{AnnotationId, Command, CommandError, Document, History};
 use specular_sync::CanvasSync;
 
 use crate::space::{CanvasId, Parked};
@@ -222,6 +223,21 @@ impl Undo {
         }
     }
 
+    /// Takes in what `document` holds before its guest comments change, so
+    /// the guests are the only change the shared document is told of.
+    pub(crate) fn guests_changing(&self, document: &Document) {
+        if let Some(shared) = &self.shared {
+            shared.lock().reconcile(document);
+        }
+    }
+
+    /// Holds the comments `ids` out of the shared document.
+    pub(crate) fn set_guests(&self, ids: HashSet<AnnotationId>, document: &mut Document) {
+        if let Some(shared) = &self.shared {
+            shared.lock().set_guests(ids, document);
+        }
+    }
+
     /// Shares whatever `document` holds that peers have not seen, and
     /// returns the update to send them.
     fn flush(&self, document: &Document) -> Option<Vec<u8>> {
@@ -328,7 +344,12 @@ fn start(app: &mut App, effects: &mut Vec<Effect>) {
     if app.history.is_shared() {
         return;
     }
-    let sync = CanvasSync::new(&app.document);
+    let shareable = crate::guest_comments::shareable(app);
+    let mut sync = match app.share_client {
+        Some(client) => CanvasSync::new_as(&shareable, client),
+        None => CanvasSync::new(&shareable),
+    };
+    sync.set_guests(crate::guest_comments::ids(app), &mut app.document);
     let state = sync.encode_state();
     app.history.local.clear();
     app.history.shared = Some(Shared::new(sync));
@@ -339,10 +360,15 @@ fn start(app: &mut App, effects: &mut Vec<Effect>) {
 }
 
 fn join(app: &mut App, state: &[u8], effects: &mut Vec<Effect>) {
-    match CanvasSync::join(state) {
+    let joined = match app.share_client {
+        Some(client) => CanvasSync::join_as(state, client),
+        None => CanvasSync::join(state),
+    };
+    match joined {
         Ok((sync, document)) => {
             open_document(app, document, effects);
             app.history.shared = Some(Shared::new(sync));
+            crate::guest_comments::reopen(app);
             effects.push(Effect::Save);
         }
         Err(error) => tracing::warn!("shared canvas not joined: {error}"),
@@ -379,6 +405,12 @@ impl App {
     /// Whether the canvas the window shows is shared.
     pub fn is_shared(&self) -> bool {
         self.history.is_shared()
+    }
+
+    /// Shares canvases as the yrs client `client` from now on, in place of
+    /// a random one. No other peer of a canvas may use the same.
+    pub fn set_share_client(&mut self, client: u64) {
+        self.share_client = Some(client);
     }
 }
 
