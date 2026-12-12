@@ -318,3 +318,23 @@ fn edits_made_while_the_room_was_away_reach_it() {
     live.shuttle();
     live.assert_converged();
 }
+
+#[test]
+fn a_revoked_edit_link_only_looks() {
+    let mut live = live(Access::Edit, true);
+    let start = live.viewer.app().document().clone();
+    live.viewer.link_ended();
+    assert_eq!(live.viewer.policy(), Policy::View);
+    let on_sticky = screen(&live.viewer, (800.0, 200.0));
+    drag(
+        &mut live.viewer,
+        on_sticky,
+        on_sticky + Vec2::new(100.0, 0.0),
+    );
+    key(&mut live.viewer, "Backspace", "Backspace", NONE);
+    assert!(
+        same(live.viewer.app().document(), &start),
+        "nothing changed"
+    );
+    assert!(live.viewer.take_live_updates().is_empty(), "nothing sent");
+}

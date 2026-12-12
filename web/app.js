@@ -19,6 +19,10 @@ const LIVE_STATE = 0;
 const LIVE_UPDATE = 1;
 /** The longest wait before the live room is tried again. */
 const LIVE_MOST_BACKOFF_MS = 30_000;
+/** The room's close codes for a link it will not have again (server/src/live-room.ts). */
+const LIVE_CANNOT_EDIT = 4003;
+const LIVE_REVOKED = 4004;
+const NO_LONGER_WORKS = "This link no longer works. Ask whoever shared it for a new one.";
 /** How long, in ms, and how far, in CSS pixels, a press may be from the last and still add to its clicks. */
 const MULTI_CLICK_MS = 500;
 const MULTI_CLICK_SLOP = 4;
@@ -187,18 +191,29 @@ function connectLive(backoff = 1000) {
     badge.classList.remove("away");
     if (live) backoff = 1000;
   });
-  socket.addEventListener("close", async () => {
+  socket.addEventListener("close", async (event) => {
     if (state.socket === socket) state.socket = null;
     badge.classList.add("away");
+    if (event.code === LIVE_REVOKED || event.code === LIVE_CANNOT_EDIT) {
+      return endLive(event.code === LIVE_REVOKED ? NO_LONGER_WORKS : "This link cannot edit the canvas.");
+    }
     await new Promise((resolve) => setTimeout(resolve, backoff));
     const redeemed = await fetch("/redeem", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ token: state.linkToken }),
     }).catch(() => null);
+    if (redeemed?.status === 401) return endLive(NO_LONGER_WORKS);
     if (redeemed?.ok) state.token = (await redeemed.json()).token;
     connectLive(Math.min(backoff * 2, LIVE_MOST_BACKOFF_MS));
   });
+}
+
+/** The room will not have this link again: says why, and stops coming back. */
+function endLive(message) {
+  state.viewer.link_ended();
+  $("live").hidden = true;
+  show(message, true);
 }
 
 /**
@@ -247,7 +262,7 @@ async function main() {
     body: JSON.stringify({ token: link.token }),
   });
   if (!redeemed.ok) {
-    show("This link no longer works. Ask whoever shared it for a new one.", true);
+    show(NO_LONGER_WORKS, true);
     return;
   }
   const connection = await redeemed.json();

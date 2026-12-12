@@ -3,7 +3,7 @@
 
 use specular_interact::{Event, ShareEvent};
 
-use super::Viewer;
+use super::{Mode, Viewer};
 use crate::{Access, Policy};
 
 impl Viewer {
@@ -47,6 +47,15 @@ impl Viewer {
     /// Whether the canvas is the live one.
     pub fn is_live(&self) -> bool {
         self.app.is_shared()
+    }
+
+    /// The room will not have this link again: it was revoked or reset.
+    /// From then on the viewer only looks, so nothing is made here that
+    /// could not reach anyone.
+    pub fn link_ended(&mut self) {
+        self.access = Access::View;
+        self.accept();
+        self.set_mode(Mode::Pan);
     }
 
     /// What an edit link changed since the last call, as yrs updates for

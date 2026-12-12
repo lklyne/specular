@@ -365,6 +365,11 @@ impl WebViewer {
             .collect()
     }
 
+    /// The room will not have this link again: the viewer only looks.
+    pub fn link_ended(&mut self) {
+        self.viewer.link_ended();
+    }
+
     /// Whether the canvas shown is the live one.
     pub fn is_live(&self) -> bool {
         self.viewer.is_live()

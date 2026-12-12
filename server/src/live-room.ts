@@ -17,6 +17,11 @@ import type { Env } from "./env";
 export const STATE = 0;
 export const UPDATE = 1;
 
+/** The close code for a peer that sent an update and may not edit. */
+export const CANNOT_EDIT = 4003;
+/** The close code for a peer whose link was revoked or reset. */
+export const REVOKED = 4004;
+
 /** Past this many stored updates the room merges them into one row. */
 const COMPACT_AFTER = 64;
 
@@ -74,7 +79,7 @@ export class LiveRoom extends DurableObject<Env> {
     const peer = ws.deserializeAttachment() as Peer;
     if (bytes[0] !== UPDATE) return;
     if (peer.scope !== "edit") {
-      ws.close(4003, "this link cannot edit");
+      ws.close(CANNOT_EDIT, "this link cannot edit");
       return;
     }
     const update = bytes.subarray(1);
@@ -101,7 +106,7 @@ export class LiveRoom extends DurableObject<Env> {
   kick(grantId: string): void {
     for (const ws of this.ctx.getWebSockets()) {
       if ((ws.deserializeAttachment() as Peer).grantId === grantId) {
-        ws.close(4003, "this link was revoked");
+        ws.close(REVOKED, "this link no longer works");
       }
     }
   }

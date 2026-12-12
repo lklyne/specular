@@ -6,8 +6,10 @@ import { connect, createLink, ownedEditDoc } from "./helpers";
 
 const STATE = 0;
 const UPDATE = 1;
-/** `MAX_FRAME_BYTES` in live-room.ts, which only loads inside workerd. */
+/** `MAX_FRAME_BYTES`, `CANNOT_EDIT` and `REVOKED` in live-room.ts, which only loads inside workerd. */
 const MAX_FRAME_BYTES = 2 * 1024 * 1024;
+const CANNOT_EDIT = 4003;
+const REVOKED = 4004;
 
 /** One peer's socket into a room, with every frame it has had. */
 class Peer {
@@ -137,7 +139,7 @@ describe("a canvas's live room", () => {
 
     viewer.send(UPDATE, edit(new Y.Doc(), "s9", "vandal"));
     await viewer.until(99);
-    expect(viewer.closed?.code).toBe(4003);
+    expect(viewer.closed?.code).toBe(CANNOT_EDIT);
     const late = await Peer.open(harness.url, docId, ownerToken);
     await late.until(1);
     expect(entities(late.frames[0].subarray(1))).toEqual({ s1: "sticky" });
@@ -158,7 +160,7 @@ describe("a canvas's live room", () => {
     await Promise.all([owner.until(1), viewer.until(1), a.until(1)]);
     await fetch(`${links}/${revoked.grantId}`, { method: "DELETE", headers });
     await a.until(99);
-    expect(a.closed?.code).toBe(4003);
+    expect(a.closed?.code).toBe(REVOKED);
 
     // A link made after the revoke is a new grant, closed by its own reset.
     const reset = await createLink(harness.url, principal.cookie, docId, "edit");
@@ -166,7 +168,7 @@ describe("a canvas's live room", () => {
     await b.until(1);
     await fetch(`${links}/${reset.grantId}/reset`, { method: "POST", headers });
     await b.until(99);
-    expect(b.closed?.code).toBe(4003);
+    expect(b.closed?.code).toBe(REVOKED);
 
     // Sockets from other grants stay and still hear edits.
     owner.send(UPDATE, edit(new Y.Doc(), "s1", "sticky"));

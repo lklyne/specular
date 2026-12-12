@@ -17,6 +17,10 @@ use super::{Incoming, ShareLink};
 /// The room's frame tags (`server/src/live-room.ts`).
 const STATE: u8 = 0;
 const UPDATE: u8 = 1;
+/// The room's close codes for a link it will not have again: one that
+/// sent an edit and cannot edit, and one that was revoked or reset.
+const CANNOT_EDIT: u16 = 4003;
+const REVOKED: u16 = 4004;
 
 /// How long a read waits before the thread looks for updates to send.
 const READ_WAIT: Duration = Duration::from_millis(30);
@@ -79,9 +83,9 @@ pub(super) fn session(
                 }
             }
             Ok(Message::Close(frame)) => {
-                let refused = frame
-                    .as_ref()
-                    .filter(|frame| frame.code == CloseCode::Library(4003));
+                let refused = frame.as_ref().filter(|frame| {
+                    matches!(frame.code, CloseCode::Library(CANNOT_EDIT | REVOKED))
+                });
                 if let Some(frame) = refused {
                     return Ok(Ended::Refused(frame.reason.to_string()));
                 }
