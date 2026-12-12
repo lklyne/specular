@@ -6,6 +6,7 @@ import { connect, createLink, ownedEditDoc } from "./helpers";
 
 const STATE = 0;
 const UPDATE = 1;
+const PRESENCE = 2;
 /** `MAX_FRAME_BYTES`, `CANNOT_EDIT` and `REVOKED` in live-room.ts, which only loads inside workerd. */
 const MAX_FRAME_BYTES = 2 * 1024 * 1024;
 const CANNOT_EDIT = 4003;
@@ -70,6 +71,23 @@ function edit(doc: Y.Doc, key: string, value: string): Uint8Array {
   const before = Y.encodeStateVector(doc);
   doc.getMap("entities").set(key, value);
   return Y.encodeStateAsUpdate(doc, before);
+}
+
+/** A presence frame's payload: a pointer at `at`, or off the canvas. */
+function pointer(name: string, at: [number, number] | null): Uint8Array {
+  return new TextEncoder().encode(JSON.stringify({ name, at }));
+}
+
+/** The presence frames a peer has had, parsed. */
+function presences(peer: Peer): Record<string, unknown>[] {
+  return peer.frames
+    .filter((frame) => frame[0] === PRESENCE)
+    .map((frame) => JSON.parse(new TextDecoder().decode(frame.subarray(1))));
+}
+
+/** Waits for one more frame than `peer` has, or gives up after `ms`. */
+async function quiet(ms = 300): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function entities(update: Uint8Array): Record<string, unknown> {
@@ -170,10 +188,12 @@ describe("a canvas's live room", () => {
     await b.until(99);
     expect(b.closed?.code).toBe(REVOKED);
 
-    // Sockets from other grants stay and still hear edits.
+    // Sockets from other grants stay and still hear edits, after the
+    // presence that said each closed socket's cursor is gone.
     owner.send(UPDATE, edit(new Y.Doc(), "s1", "sticky"));
-    await viewer.until(2);
-    expect(entities(viewer.frames[1].subarray(1))).toEqual({ s1: "sticky" });
+    await viewer.until(viewer.frames.length + 1);
+    const update = viewer.frames.find((frame) => frame[0] === UPDATE);
+    expect(entities(update!.subarray(1))).toEqual({ s1: "sticky" });
     expect(viewer.closed).toBeNull();
     expect(owner.closed).toBeNull();
     owner.close();
@@ -216,5 +236,91 @@ describe("a canvas's live room", () => {
     expect(entities(probe.frames[0].subarray(1))).toEqual(wanted);
     owner.close();
     probe.close();
+  });
+
+  describe("presence", () => {
+    it("passes a pointer on to the others, never back, and from a view link too", async () => {
+      const { docId, ownerToken, viewToken } = await room();
+      const owner = await Peer.open(harness.url, docId, ownerToken);
+      const viewer = await Peer.open(harness.url, docId, viewToken);
+      await Promise.all([owner.until(1), viewer.until(1)]);
+
+      viewer.send(PRESENCE, pointer("  Ada  ", [12.5, -40]));
+      await owner.until(2);
+      const [moved] = presences(owner);
+      expect(moved).toMatchObject({ name: "Ada", at: [12.5, -40] });
+      expect(typeof moved.peer).toBe("string");
+
+      owner.send(PRESENCE, pointer("Owner", null));
+      await viewer.until(2);
+      expect(presences(viewer)).toEqual([{ peer: expect.any(String), name: "Owner", at: null }]);
+      expect(presences(viewer)[0].peer).not.toBe(moved.peer);
+      await quiet();
+      // Nobody gets their own pointer back, and the view link stays open.
+      expect(presences(owner)).toHaveLength(1);
+      expect(viewer.closed).toBeNull();
+      owner.close();
+      viewer.close();
+    });
+
+    it("tells a late peer where the others point, keeps none of it, and says when one goes", async () => {
+      const { docId, ownerToken, editToken } = await room();
+      const ann = await Peer.open(harness.url, docId, ownerToken);
+      const ben = await Peer.open(harness.url, docId, editToken);
+      await Promise.all([ann.until(1), ben.until(1)]);
+      ann.send(PRESENCE, pointer("Ann", [1, 2]));
+      ben.send(PRESENCE, pointer("Ben", [3, 4]));
+      ben.send(PRESENCE, pointer("Ben", null));
+      await ann.until(3);
+
+      const cal = await Peer.open(harness.url, docId, editToken);
+      await cal.until(2);
+      await quiet();
+      // The room's state is still empty: presence is not an update.
+      expect(cal.frames[0]).toEqual(new Uint8Array([STATE]));
+      // Only Ann's pointer is on the canvas; Ben's left it.
+      expect(presences(cal)).toEqual([{ peer: expect.any(String), name: "Ann", at: [1, 2] }]);
+      const annId = presences(cal)[0].peer;
+
+      ann.close();
+      await cal.until(3);
+      expect(presences(cal)[1]).toEqual({ peer: annId, gone: true });
+
+      const dan = await Peer.open(harness.url, docId, editToken);
+      await dan.until(1);
+      await quiet();
+      expect(dan.frames).toEqual([new Uint8Array([STATE])]);
+      ben.close();
+      cal.close();
+      dan.close();
+    });
+
+    it("drops presence that is too large, malformed or too fast", async () => {
+      const { docId, ownerToken, editToken } = await room();
+      const sender = await Peer.open(harness.url, docId, ownerToken);
+      const listener = await Peer.open(harness.url, docId, editToken);
+      await Promise.all([sender.until(1), listener.until(1)]);
+
+      sender.send(PRESENCE, pointer("x".repeat(300), [0, 0]));
+      sender.send(PRESENCE, new TextEncoder().encode("not json"));
+      sender.send(PRESENCE, pointer("Ann", [Number.NaN, 0]));
+      await quiet();
+      expect(presences(listener)).toEqual([]);
+      expect(sender.closed).toBeNull();
+
+      for (let i = 0; i < 60; i++) sender.send(PRESENCE, pointer("Ann", [i, i]));
+      await quiet(500);
+      const passed = presences(listener).length;
+      expect(passed).toBeGreaterThan(0);
+      expect(passed).toBeLessThan(30);
+
+      // A long name is cut, not dropped.
+      await quiet(600);
+      sender.send(PRESENCE, pointer("y".repeat(100), [0, 0]));
+      await listener.until(listener.frames.length + 1);
+      expect(presences(listener).at(-1)?.name).toBe("y".repeat(40));
+      sender.close();
+      listener.close();
+    });
   });
 });

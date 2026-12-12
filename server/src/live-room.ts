@@ -3,6 +3,7 @@ import * as Y from "yjs";
 
 import type { Scope } from "./db";
 import type { Env } from "./env";
+import { allow, freshPresence, gone, type PresenceState, relayed } from "./presence";
 
 /**
  * The live room of one shared canvas (ADR 0050): every edit peer's yrs
@@ -13,9 +14,14 @@ import type { Env } from "./env";
  *  - `STATE` (server → peer, once on connect): every update so far, merged.
  *    Empty when nobody has shared the canvas yet.
  *  - `UPDATE` (both ways): one yrs v1 update. Only edit peers may send one.
+ *  - `PRESENCE` (both ways): where a peer's pointer is, as JSON
+ *    (`presence.ts`, ADR 0066). Any peer may send one. It is passed on and
+ *    never stored; a new socket gets every other peer's last one after
+ *    `STATE`.
  */
 export const STATE = 0;
 export const UPDATE = 1;
+export const PRESENCE = 2;
 
 /** The close code for a peer that sent an update and may not edit. */
 export const CANNOT_EDIT = 4003;
@@ -35,6 +41,7 @@ interface Peer {
   scope: Scope;
   /** The link the peer joined through; null for the owner. */
   grantId: string | null;
+  presence: PresenceState;
 }
 
 export class LiveRoom extends DurableObject<Env> {
@@ -64,8 +71,12 @@ export class LiveRoom extends DurableObject<Env> {
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
     const grantId = request.headers.get("x-specular-grant");
-    server.serializeAttachment({ scope, grantId } satisfies Peer);
+    server.serializeAttachment({ scope, grantId, presence: freshPresence() } satisfies Peer);
     server.send(frame(STATE, this.state()));
+    for (const other of this.ctx.getWebSockets()) {
+      const last = other === server ? null : (other.deserializeAttachment() as Peer).presence?.last;
+      if (last) server.send(frame(PRESENCE, encoder.encode(last)));
+    }
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -77,6 +88,10 @@ export class LiveRoom extends DurableObject<Env> {
     }
     const bytes = new Uint8Array(message);
     const peer = ws.deserializeAttachment() as Peer;
+    if (bytes[0] === PRESENCE) {
+      this.presence(ws, peer, bytes.subarray(1));
+      return;
+    }
     if (bytes[0] !== UPDATE) return;
     if (peer.scope !== "edit") {
       ws.close(CANNOT_EDIT, "this link cannot edit");
@@ -102,21 +117,55 @@ export class LiveRoom extends DurableObject<Env> {
     }
   }
 
+  /** Passes a peer's pointer on to every other peer, unless it is malformed or too fast. */
+  private presence(ws: WebSocket, peer: Peer, payload: Uint8Array): void {
+    if (!peer.presence) return;
+    const out = relayed(peer.presence.peer, payload);
+    if (!out || !allow(peer.presence)) return;
+    peer.presence.last = out.on ? out.json : null;
+    ws.serializeAttachment(peer);
+    this.broadcast(ws, frame(PRESENCE, encoder.encode(out.json)));
+  }
+
+  /** Tells the other peers that `ws`'s cursor is gone with it. */
+  private leave(ws: WebSocket): void {
+    const peer = ws.deserializeAttachment() as Peer | null;
+    if (!peer?.presence) return;
+    this.broadcast(ws, frame(PRESENCE, encoder.encode(gone(peer.presence.peer))));
+  }
+
+  private broadcast(from: WebSocket, out: Uint8Array): void {
+    for (const other of this.ctx.getWebSockets()) {
+      if (other === from) continue;
+      try {
+        other.send(out);
+      } catch {
+        // Closing; its own close is on its way.
+      }
+    }
+  }
+
   /** Closes every peer that joined through `grantId`: its link was revoked or reset. */
   kick(grantId: string): void {
     for (const ws of this.ctx.getWebSockets()) {
       if ((ws.deserializeAttachment() as Peer).grantId === grantId) {
+        this.leave(ws);
         ws.close(REVOKED, "this link no longer works");
       }
     }
   }
 
   async webSocketClose(ws: WebSocket, code: number, reason: string): Promise<void> {
+    this.leave(ws);
     try {
       ws.close(code, reason);
     } catch {
       // Already closed by the runtime's own reply.
     }
+  }
+
+  async webSocketError(ws: WebSocket): Promise<void> {
+    this.leave(ws);
   }
 
   private stored(): Uint8Array[] {
@@ -152,6 +201,8 @@ export class LiveRoom extends DurableObject<Env> {
     }
   }
 }
+
+const encoder = new TextEncoder();
 
 function frame(tag: number, payload: Uint8Array): Uint8Array {
   const out = new Uint8Array(payload.length + 1);
