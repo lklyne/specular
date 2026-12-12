@@ -95,6 +95,15 @@ pub enum Command {
         /// Its text, or `None` to hold none.
         text: Option<String>,
     },
+    /// Sets the share server hash the document holds for a file, or forgets
+    /// it. Never written to the `.canvas`: see
+    /// [`Document::asset`](crate::Document::asset).
+    SetAsset {
+        /// The file, as file entities name it.
+        file: String,
+        /// The hash of its bytes, or `None` to hold none.
+        hash: Option<String>,
+    },
     /// Runs the commands in order as one step. If one fails, the ones before
     /// it are undone and the document is left as it was.
     Batch(Vec<Command>),

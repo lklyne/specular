@@ -18,6 +18,7 @@ use crate::fields::{self, Fields, ORDER};
 use crate::order;
 use crate::touched::{Shadow, Touched};
 
+mod assets;
 mod guests;
 
 /// Local edits that are undo steps.
@@ -32,6 +33,7 @@ const ENTITIES: &str = "entities";
 const EDGES: &str = "edges";
 const ANNOTATIONS: &str = "annotations";
 const NOTES: &str = "notes";
+const ASSETS: &str = "assets";
 
 /// Why a peer's update or state was refused.
 #[derive(Debug, thiserror::Error)]
@@ -69,6 +71,8 @@ pub struct CanvasSync<S = ()> {
     edges: MapRef,
     annotations: MapRef,
     notes: MapRef,
+    /// Each file's share server hash: plain strings, never an undo step.
+    assets: MapRef,
     undo: UndoManager,
     dirty: Arc<Mutex<Dirty>>,
     outgoing: Arc<Mutex<Vec<Vec<u8>>>>,
@@ -109,6 +113,7 @@ struct Dirty {
     edges: BTreeSet<String>,
     annotations: BTreeSet<String>,
     notes: BTreeSet<String>,
+    assets: BTreeSet<String>,
     /// An entity or edge was added or removed, or its order key changed.
     order: bool,
     /// The same for annotations.
@@ -178,6 +183,7 @@ impl<S: Clone + Default> CanvasSync<S> {
         let edges = doc.get_or_insert_map(EDGES);
         let annotations = doc.get_or_insert_map(ANNOTATIONS);
         let notes = doc.get_or_insert_map(NOTES);
+        let assets = doc.get_or_insert_map(ASSETS);
 
         let mut undo = UndoManager::with_options(Options {
             // Every step is one transaction, so nothing is merged by time.
@@ -209,6 +215,7 @@ impl<S: Clone + Default> CanvasSync<S> {
             },
         );
         observe(&notes, &dirty, |dirty| &mut dirty.notes, |_| {});
+        observe(&assets, &dirty, |dirty| &mut dirty.assets, |_| {});
 
         let outgoing = Arc::new(Mutex::new(Vec::new()));
         let sink = Arc::clone(&outgoing);
@@ -227,6 +234,7 @@ impl<S: Clone + Default> CanvasSync<S> {
             edges,
             annotations,
             notes,
+            assets,
             undo,
             dirty,
             outgoing,
@@ -499,6 +507,9 @@ impl<S: Clone + Default> CanvasSync<S> {
         for file in &touched.notes {
             self.write_note(txn, file, document.note(file));
         }
+        for file in &touched.assets {
+            self.write_asset(txn, file, document.asset(file));
+        }
         if touched.order {
             let items: Vec<(&MapRef, &str)> = (document.order().iter())
                 .map(|item| match item {
@@ -589,6 +600,7 @@ impl<S: Clone + Default> CanvasSync<S> {
                 });
             }
         }
+        self.project_assets(&txn, dirty, &mut run);
         run
     }
 
@@ -699,6 +711,7 @@ impl Dirty {
             edges: ids(&self.edges),
             annotations: ids(&self.annotations),
             notes: self.notes.clone(),
+            assets: self.assets.clone(),
             order: self.order,
             annotation_order: self.annotation_order,
         }

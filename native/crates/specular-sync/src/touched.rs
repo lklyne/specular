@@ -14,6 +14,7 @@ pub(crate) struct Touched {
     pub(crate) edges: BTreeSet<EdgeId>,
     pub(crate) annotations: BTreeSet<AnnotationId>,
     pub(crate) notes: BTreeSet<String>,
+    pub(crate) assets: BTreeSet<String>,
     pub(crate) order: bool,
     pub(crate) annotation_order: bool,
 }
@@ -29,6 +30,7 @@ impl Touched {
                 .map(|a| a.id.clone())
                 .collect(),
             notes: document.notes().map(|(file, _)| file.to_owned()).collect(),
+            assets: document.assets().map(|(file, _)| file.to_owned()).collect(),
             order: true,
             annotation_order: true,
         }
@@ -83,6 +85,9 @@ impl Touched {
             Command::SetNote { file, .. } => {
                 self.notes.insert(file.clone());
             }
+            Command::SetAsset { file, .. } => {
+                self.assets.insert(file.clone());
+            }
             Command::Batch(commands) => {
                 for command in commands {
                     self.add(command);
@@ -98,6 +103,7 @@ impl Touched {
             && self.edges.is_empty()
             && self.annotations.is_empty()
             && self.notes.is_empty()
+            && self.assets.is_empty()
             && !self.order
             && !self.annotation_order
     }
@@ -113,6 +119,7 @@ pub(crate) struct Shadow {
     edges: HashMap<EdgeId, Edge>,
     annotations: Vec<Annotation>,
     notes: HashMap<String, String>,
+    assets: HashMap<String, String>,
     order: Vec<ItemId>,
     /// Annotations held only in the document, never shared.
     guests: HashSet<AnnotationId>,
@@ -177,6 +184,16 @@ impl Shadow {
                 touched.notes.insert(file.clone());
             }
         }
+        for (file, hash) in document.assets() {
+            if self.assets.get(file).map(String::as_str) != Some(hash) {
+                touched.assets.insert(file.to_owned());
+            }
+        }
+        for file in self.assets.keys() {
+            if document.asset(file).is_none() {
+                touched.assets.insert(file.clone());
+            }
+        }
         touched
     }
 
@@ -201,6 +218,12 @@ impl Shadow {
             match document.note(file) {
                 Some(text) => self.notes.insert(file.clone(), text.to_owned()),
                 None => self.notes.remove(file),
+            };
+        }
+        for file in &touched.assets {
+            match document.asset(file) {
+                Some(hash) => self.assets.insert(file.clone(), hash.to_owned()),
+                None => self.assets.remove(file),
             };
         }
         if touched.order {

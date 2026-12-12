@@ -195,7 +195,8 @@ fn touches(command: &Command, id: &EntityId) -> bool {
         | Command::InsertAnnotation { .. }
         | Command::RemoveAnnotation(_)
         | Command::ReplaceAnnotation(_)
-        | Command::SetNote { .. } => false,
+        | Command::SetNote { .. }
+        | Command::SetAsset { .. } => false,
     }
 }
 

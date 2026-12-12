@@ -125,6 +125,7 @@ fn touched(step: &Command, found: &mut Touched) {
         Command::SetOrder(_) => *reordered = true,
         Command::SetLabel { .. }
         | Command::SetNote { .. }
+        | Command::SetAsset { .. }
         | Command::SetAnchor { .. }
         | Command::InsertEdge { .. }
         | Command::RemoveEdge(_)
