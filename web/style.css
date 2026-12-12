@@ -31,8 +31,6 @@
   --primary-ink: #fafaf9;
   --focus-ring: #2b7fff;
   --key-text: #57534d;
-  --glyph-body: #e8e8e8;
-  --glyph-line: #45403c;
   --live: #34c759;
   --error: #c4302b;
   --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
@@ -72,9 +70,6 @@
     --primary-ink: #1c1917;
     --focus-ring: #51a2ff;
     --key-text: #d6d3d1;
-    /* A lined glyph in the dark keeps only its line. */
-    --glyph-body: transparent;
-    --glyph-line: #d4d4d8;
     --error: #ff6b63;
     --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.4), 0 2px 4px -2px rgb(0 0 0 / 0.3);
     color-scheme: dark;

@@ -25,8 +25,8 @@ Event -> update(&mut App, Event) -> Vec<Effect>     pure, no I/O
   `Document` for editing it from several places at once (ADR 0048).
   Local commands go out as yrs updates and peers' updates come in as
   commands. Interact's `shared` module holds one per shared canvas in
-  place of the plain `History`, and the shell carries `Effect::ShareSend`
-  (no transport yet).
+  place of the plain `History`, and the shell sends `Effect::ShareSend` to
+  the canvas's live room (`specular-shell/src/share/`, ADR 0050).
 - `specular-scene` owns the `Scene` display list and `view`, one module per
   kind under `src/view/`.
 - `specular-web` is the web viewer (ADR 0049, 0065): an `App` driven by a
