@@ -8,6 +8,7 @@
 import { createChrome } from "./chrome.js";
 import { keepToolDefaults, restoreToolDefaults, wireClipboard } from "./clipboard.js";
 import { wireFiles } from "./files.js";
+import { LIVE_PRESENCE, wirePresence } from "./presence.js";
 
 const POLL_MS = 5000;
 /** How far a finger may move, in CSS pixels, and still be a tap. */
@@ -67,6 +68,8 @@ const state = {
   chrome: null,
   /** Dropped files' uploads and fetches by hash (files.js). */
   files: null,
+  /** Live cursors to and from the room (presence.js). */
+  presence: null,
 };
 
 /** `?webgl` in the address draws on WebGL2 where WebGPU would be used. */
@@ -187,6 +190,7 @@ function connectLive(backoff = 1000) {
     const payload = frame.subarray(1);
     if (frame[0] === LIVE_STATE) state.viewer.live_state(payload);
     else if (frame[0] === LIVE_UPDATE) state.viewer.live_update(payload);
+    else if (frame[0] === LIVE_PRESENCE) state.presence.receive(payload);
     const live = state.viewer.is_live();
     badge.hidden = !live;
     badge.classList.remove("away");
@@ -194,6 +198,7 @@ function connectLive(backoff = 1000) {
   });
   socket.addEventListener("close", async (event) => {
     if (state.socket === socket) state.socket = null;
+    state.presence.dropped();
     badge.classList.add("away");
     if (event.code === LIVE_REVOKED || event.code === LIVE_CANNOT_EDIT) {
       return endLive(event.code === LIVE_REVOKED ? NO_LONGER_WORKS : "This link cannot edit the canvas.");
@@ -306,6 +311,7 @@ async function main() {
     tell: note,
     fail: (message) => show(message, true),
   });
+  state.presence = wirePresence({ viewer: state.viewer, socket: () => state.socket, name: storedName });
   state.clipboard = wireClipboard(state.viewer, note, (files) => state.files.paste(files));
   followTheme();
   resize();
@@ -406,6 +412,7 @@ function frame() {
     canvas.style.cursor = viewer.cursor();
     sendNewComments();
     sendLiveUpdates();
+    state.presence.flush();
     sendGuestChanges();
     state.files.flush();
     state.clipboard.flush();
@@ -700,6 +707,7 @@ function askName() {
       () => {
         const name = dialog.returnValue === "ok" ? input.value.trim() : "";
         storeName(name);
+        state.presence.rename();
         resolve(name);
       },
       { once: true },
