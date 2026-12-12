@@ -3,7 +3,7 @@
 **Status:** Proposed. Built in `native/crates/specular-web`, `specular-interact`, `specular-sync` and `web/app.js`; run in tests and in a browser against a local room seeded by a stand-in for the desktop. The user has not reviewed this ADR.
 **Date:** 2026-12-12
 **Amends:** [ADR 0049](./0049-view-and-comment-web-client.md), where a web viewer could never edit, and [ADR 0050](./0050-live-rooms-for-shared-canvases.md), where the web viewer only followed the room.
-**Related:** [ADR 0048](./0048-crdt-sync-as-a-yrs-mirror.md), the yrs mirror whose updates the browser sends.
+**Related:** [ADR 0048](./0048-crdt-sync-as-a-yrs-mirror.md), the yrs mirror whose updates the browser sends. [ADR 0066](./0066-live-cursors-are-room-presence.md), the live cursors every link sends once the canvas is live.
 **Code:** `native/crates/specular-web/src/{access,viewer,viewer/edit,viewer/live,viewer/chrome,viewer/guests,viewer/local,viewer/notes,viewer/files,keys,web,web/chrome,web/local,web/files}.rs`, tests in `native/crates/specular-web/tests/it/{edit,chrome,clipboard,notes,assets}.rs`; `native/crates/specular-interact/src/guest_comments.rs`, `src/shared.rs`, `src/shared_assets.rs`, `src/shell_caps.rs`, `src/space_file.rs` (`peer_may_write`), `src/edit/note_shared.rs`; `native/crates/specular-sync/src/sync/{guests,assets}.rs`; `native/crates/specular-shell/src/share/{assets,asset_disk}.rs`, `src/app/share_assets_run.rs`; `web/app.js` (`sendLiveUpdates`, `sendGuestChanges`, `endLive`), `web/chrome.js`, `web/clipboard.js`, `web/files.js`; `server/src/live-room.ts` (`CANNOT_EDIT`, `REVOKED`).
 
 ## Context

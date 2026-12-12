@@ -2,7 +2,7 @@
 
 **Status:** Proposed. Built in `server/`, `native/crates/specular-shell/src/share/`, `specular-interact` and the web viewer, run end to end against a local `wrangler dev`, not deployed. The user has not reviewed this ADR.
 **Date:** 2026-10-28
-**Amended by:** [ADR 0065](./0065-edit-links-edit-in-the-browser.md): an edit link edits the live canvas in the browser.
+**Amended by:** [ADR 0065](./0065-edit-links-edit-in-the-browser.md): an edit link edits the live canvas in the browser. [ADR 0066](./0066-live-cursors-are-room-presence.md): the room also passes on every peer's pointer, which it never stores.
 **Related:** [ADR 0048](./0048-crdt-sync-as-a-yrs-mirror.md), the yrs mirror whose updates the room carries. [ADR 0049](./0049-view-and-comment-web-client.md), the view-and-comment slice this makes live. [ADR 0018](./0018-cloud-sync-and-canvas-sharing.md), the Cloudflare plan.
 **Code:** `server/src/live-room.ts`, `server/src/routes.ts` (`docs/:doc/live`), tests in `server/test/live.test.ts`; `native/crates/specular-shell/src/share/{mod,socket,link,publish,account}.rs`, `src/app/share_run.rs`; `native/crates/specular-interact/src/{shared,share_button}.rs`, `src/panel/share.rs`; `native/crates/specular-shell/src/kit/view/share.rs`; `web/app.js` (`connectLive`).
 
