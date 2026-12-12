@@ -1,13 +1,12 @@
 //! The dock's controls for pages (`PagePopup.tsx`): history, reload and the address
 //! (several pages keep the address alone), then the size list, which also holds the device frame, orientation and
-//! color scheme, and the chain button that syncs the selected pages, and the
-//! repo control of a single page. Electron also infers a repo from a running dev server's base URL;
-//! this app runs no dev servers, so the origin's binding is the only source.
+//! color scheme, and the chain button that syncs the selected pages. Which
+//! repo a page's origin writes to is the project's, in the sidebar.
 
-mod repo;
+mod menu;
 mod size;
 
-use self::repo::repo_control;
+pub(in super::super) use self::menu::page_lists;
 pub(super) use self::size::preset_sections;
 use self::size::size_dropdown;
 pub(super) use self::size::{frame_choice, frame_color_choice};
@@ -131,7 +130,6 @@ pub(super) fn controls(app: &App, entities: &[&Entity]) -> ControlsModel {
             history(app, page),
             vec![address(app, entities)],
             vec![size_dropdown(app, single)],
-            repo_control(app, page).into_iter().collect(),
             Actions {
                 sync: app.selection_synced(),
                 annotate: false,

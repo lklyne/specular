@@ -4,10 +4,12 @@
 //! Electron app's glyph lived (under `git show bc5253fa:src/renderer/`), so
 //! the shape can be lifted from there. Lucide names are from `lucide-react`.
 
+use serde::{Deserialize, Serialize};
 use specular_doc::ShapeKind;
 
 /// A glyph.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Icon {
     /// The select tool. `shared/icons/toolbar/select.svg`.
     SelectTool,
@@ -33,11 +35,12 @@ pub enum Icon {
     CommentTool,
     /// The inspect tool. `shared/icons/toolbar/inspect.svg`.
     InspectTool,
-    /// A page's repo binding. Lucide `FolderCode`.
-    Repo,
     /// A shape silhouette: the path of that kind's row in
     /// `git show bc5253fa:src/shared/shapes.ts`, drawn by `shared/ShapeGlyph.tsx`.
     Shape(ShapeKind),
+    /// A five-pointed star, drawn as a shape's silhouette is, for a mod's
+    /// star tool.
+    Star,
     /// Left-aligned text. Lucide `AlignLeft`.
     AlignLeft,
     /// Centered text. Lucide `AlignCenter`.
@@ -125,7 +128,9 @@ pub enum Icon {
     Minimize,
     /// Close a tab. Lucide `X`.
     Close,
-    /// A canvas, and a file of no known kind. Lucide `File`.
+    /// A canvas: a wide card holding the outlines of two items.
+    Canvas,
+    /// A file of no known kind. Lucide `File`.
     File,
     /// A markdown document. Lucide `FileText`.
     FileText,
@@ -149,4 +154,19 @@ pub enum Icon {
     Tablet,
     /// A desktop-sized page. Lucide `Laptop`.
     Laptop,
+    /// The command palette. Lucide `Command`.
+    Command,
+    /// Open a project. Lucide `CirclePlus`.
+    CirclePlus,
+}
+
+impl Icon {
+    /// The glyph a mod names by its kebab-case name (`pen-line`), or
+    /// `fallback` when it names none or one the app lacks.
+    pub(crate) fn named_or(name: Option<&str>, fallback: Self) -> Self {
+        name.and_then(|name| {
+            serde_json::from_value(serde_json::Value::String(name.to_owned())).ok()
+        })
+        .unwrap_or(fallback)
+    }
 }

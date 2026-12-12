@@ -31,8 +31,12 @@ app="$target_dir/$name.app"
 [[ -x "$bin" ]] || { echo "missing $bin; build it first with --features cef" >&2; exit 1; }
 : "${CEF_PATH:?set CEF_PATH to the CEF binary distribution directory}"
 
+# CEF_PATH keeps one folder for each CEF version ever built against, and
+# the binary loads only the framework of the one it was compiled with.
+cef_version="$(awk '/^name = "cef-dll-sys"$/ { getline; gsub(/^.*\+|"$/, ""); print; exit }' "$native_dir/Cargo.lock")"
+[[ -n "$cef_version" ]] || { echo "no cef-dll-sys version in $native_dir/Cargo.lock" >&2; exit 1; }
 framework=""
-for candidate in "$CEF_PATH" "$CEF_PATH"/*/cef_macos_aarch64 "$CEF_PATH"/*/cef_macos_x86_64; do
+for candidate in "$CEF_PATH" "$CEF_PATH/$cef_version/cef_macos_aarch64" "$CEF_PATH/$cef_version/cef_macos_x86_64"; do
   if [[ -d "$candidate/Chromium Embedded Framework.framework" ]]; then
     framework="$candidate/Chromium Embedded Framework.framework"
     break

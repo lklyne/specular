@@ -1,0 +1,13 @@
+<!doctype html><meta charset=utf-8><title>Presence frame</title>
+<script src="record.js"></script>
+<style>body{font:14px system-ui;margin:0}#stage>*{position:absolute;box-sizing:border-box}</style>
+<div id=stage>
+<button id=fbtn style="left:20px;top:20px;width:100px;height:30px">In frame</button>
+<input id=finput style="left:20px;top:70px;width:160px;height:30px">
+</div>
+<script>
+window.__rect = (selector) => {
+  const box = document.querySelector(selector).getBoundingClientRect();
+  return [box.left, box.top, box.width, box.height];
+};
+</script>

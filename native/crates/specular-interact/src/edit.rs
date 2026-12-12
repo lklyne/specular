@@ -44,7 +44,7 @@ use std::sync::Arc;
 
 use glam::Vec2;
 use specular_core::ImeEvent;
-use specular_doc::{Command, Entity, EntityId, ItemId, Kind};
+use specular_doc::{Command, Entity, EntityId, ItemId, Kind, TextStyle};
 
 pub(crate) use blink::{caret_state, restart_blink};
 pub use buffer::TextEdit;
@@ -52,7 +52,9 @@ pub(crate) use buffer::{Origin, Target};
 pub use edge_label::LABEL_SIZE as EDGE_LABEL_SIZE;
 pub(crate) use edge_label::begin as begin_edge_label;
 pub(crate) use edge_label::selected_key as selected_edge_key;
-pub(crate) use field::{begin as begin_field, cancel as cancel_field, focus as focus_field};
+pub(crate) use field::{
+    begin as begin_field, cancel as cancel_field, closed as field_closed, focus as focus_field,
+};
 pub(crate) use fit::{fit_all, fitted, refit_edited};
 use fit::{refit, set_rect};
 pub use formatting::Format;
@@ -65,7 +67,7 @@ pub use pointer::TextSelectDrag;
 pub(crate) use pointer::{autoscroll, drag, is_over_text, press};
 pub use read::EditMarks;
 pub use source::{SourceSpan, SourceStyle};
-pub use stack::{SourceRow, StackCache, source_rows};
+pub use stack::SourceRow;
 pub use title::{TITLE_GAP, TITLE_LINE, TITLE_SIZE};
 pub(crate) use title::{is_editing as is_editing_title, on_key};
 
@@ -82,7 +84,7 @@ fn editable<'a>(app: &'a App, entity: &'a Entity) -> Option<(Target, &'a str)> {
             Some((Target::Note, note::text_of(app.session.notes.get(file))?))
         }
         Kind::Group(_) => Some((Target::Title, entity.label.as_deref().unwrap_or_default())),
-        Kind::Page(_) | Kind::Drawing(_) => None,
+        Kind::Page(_) | Kind::Drawing(_) | Kind::Mod(_) => None,
     }
 }
 
@@ -92,13 +94,13 @@ fn with_text(kind: &Kind, text: String) -> Kind {
     match &mut kind {
         Kind::Text(fields) => fields.text = text,
         Kind::Shape(fields) => fields.text = text,
-        Kind::Page(_) | Kind::File(_) | Kind::Group(_) | Kind::Drawing(_) => {}
+        Kind::Page(_) | Kind::File(_) | Kind::Group(_) | Kind::Drawing(_) | Kind::Mod(_) => {}
     }
     kind
 }
 
 /// Where `edit`'s text sits and how it is set. Nothing is measured.
-fn frame_of(app: &App, edit: &TextEdit) -> Option<TextFrame> {
+pub(super) fn frame_of(app: &App, edit: &TextEdit) -> Option<TextFrame> {
     match edit.target {
         Target::EdgeLabel => edge_label::frame(app, &edit.entity),
         Target::Comment => comment::frame(app),
@@ -118,29 +120,26 @@ fn frame_of(app: &App, edit: &TextEdit) -> Option<TextFrame> {
     }
 }
 
-/// Where `edit`'s text sits and how its lines fall, as it stands now. A
-/// Document's rows are looked up in `stacks` before they are measured.
-fn geometry_in(
-    app: &App,
-    edit: &TextEdit,
-    stacks: &StackCache,
-) -> Option<(TextFrame, Arc<TextLayout>)> {
-    let frame = frame_of(app, edit)?;
-    let layout = match edit.target {
-        Target::Note => stack::layout(&edit.text, &frame.spec, &app.measure.0, stacks),
-        Target::Text
-        | Target::Label
-        | Target::Title
-        | Target::EdgeLabel
-        | Target::Comment
-        | Target::Field => Arc::new(app.measure.0.layout(&edit.text, &frame.spec)),
+/// Lays the text being edited out again where its text or its frame has
+/// changed since it was last laid out, so what reads it finds it current.
+pub(crate) fn relayout(app: &mut App) {
+    let Some(edit) = &app.session.editing else {
+        return;
     };
-    Some((frame, layout))
+    let Some(frame) = frame_of(app, edit) else {
+        return;
+    };
+    let measure = Arc::clone(&app.measure.0);
+    if let Some(edit) = &mut app.session.editing {
+        edit.relayout(&frame.spec, &measure);
+    }
 }
 
-/// [`geometry_in`] with nothing kept, which is how `update` asks.
+/// Where `edit`'s text sits and how its lines fall, as it stands now.
 fn geometry(app: &App, edit: &TextEdit) -> Option<(TextFrame, Arc<TextLayout>)> {
-    geometry_in(app, edit, &StackCache::default())
+    let frame = frame_of(app, edit)?;
+    let layout = edit.layout(&frame.spec, &app.measure.0).whole;
+    Some((frame, layout))
 }
 
 fn layout_of(app: &App, edit: &TextEdit) -> Option<Arc<TextLayout>> {
@@ -218,9 +217,10 @@ pub(crate) fn edited(app: &App) -> Option<&EntityId> {
 }
 
 /// Ends the edit session, if there is one, and turns it into at most one
-/// undo step: the new text with the rect that fits it. A text entity left
-/// with nothing in it is deleted, and one that was placed for this session
-/// then leaves no step at all.
+/// undo step: the new text with the rect that fits it. Plain text left with
+/// nothing in it is deleted, since nothing of it would be left to see, and
+/// one that was placed for this session then leaves no step at all. A sticky
+/// is a card on its own and stays, empty, with its edges.
 pub(crate) fn end(app: &mut App, effects: &mut Vec<Effect>) {
     let Some(edit) = app.session.editing.take() else {
         return;
@@ -246,7 +246,7 @@ pub(crate) fn end(app: &mut App, effects: &mut Vec<Effect>) {
     if edit.target == Target::Title {
         return title::end(app, &entity, &edit, effects);
     }
-    let emptied = edit.target == Target::Text && edit.text.trim().is_empty();
+    let emptied = is_plain_text(&entity.kind) && edit.text.trim().is_empty();
     let kind = with_text(&entity.kind, edit.text);
     if edit.origin.created {
         live::take(&mut app.document, &id);
@@ -282,6 +282,12 @@ pub(crate) fn end(app: &mut App, effects: &mut Vec<Effect>) {
         live::batch(commands)
     };
     update::document_step(app, command, effects);
+}
+
+/// Whether `kind` is plain text: unbacked, so it is gone from sight once
+/// its text is.
+fn is_plain_text(kind: &Kind) -> bool {
+    matches!(kind, Kind::Text(text) if text.resolved_style() == TextStyle::Plain)
 }
 
 /// Drops the edit session without keeping any of it: the document it was

@@ -94,9 +94,14 @@ impl PageSource for CefPageSource {
     fn set_viewport(&mut self, page: PageId, viewport: CssSize) -> Result<(), PageSourceError> {
         validate_viewport(viewport)?;
         let entry = self.entry_mut(page)?;
-        lock_geometry(&entry.geometry).viewport = viewport;
+        let rescaled = lock_geometry(&entry.geometry).set_viewport(viewport);
         if entry.painting {
-            entry.unsent.changed(GeometryChange::Viewport);
+            // A viewport that crosses the texture limit moves the scale too.
+            entry.unsent.changed(if rescaled {
+                GeometryChange::Both
+            } else {
+                GeometryChange::Viewport
+            });
         }
         Ok(())
     }
@@ -104,7 +109,7 @@ impl PageSource for CefPageSource {
     fn set_texture_scale(&mut self, page: PageId, scale: f32) -> Result<(), PageSourceError> {
         validate_texture_scale(scale)?;
         let entry = self.entry_mut(page)?;
-        lock_geometry(&entry.geometry).scale = scale;
+        lock_geometry(&entry.geometry).set_scale(scale);
         // A hidden browser picks the scale up when it is shown: resizing it
         // while hidden leaves it without frames after the show.
         if entry.painting {
@@ -352,6 +357,14 @@ impl PageSource for CefPageSource {
 
     fn drain_events(&mut self, out: &mut Vec<PageEvent>) {
         drain_events(out);
+    }
+
+    fn set_bridge(&mut self, page: PageId, script: Option<&str>) -> Result<(), PageSourceError> {
+        self.put_bridge(page, script)
+    }
+
+    fn bridge_send(&mut self, page: PageId, script: &str) -> Result<(), PageSourceError> {
+        self.run_in_page(page, script)
     }
 
     fn devtools_port(&self) -> Option<u16> {

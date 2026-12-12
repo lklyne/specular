@@ -12,15 +12,13 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use specular_doc::{EntityId, Stroke};
-use specular_interact::{Appearance, StackCache};
+use specular_interact::Appearance;
 
 use crate::{Item, Row};
 
 /// The parts of earlier frames a [`view`](crate::view) can use again.
 #[derive(Debug, Default)]
 pub struct ViewCache {
-    /// The layout of the Document being edited.
-    pub(crate) stacks: StackCache,
     /// The rows of each Document that is read, not edited.
     pub(crate) notes: Kept<NoteRows>,
     /// The outline of each stroke of each drawing.

@@ -16,6 +16,21 @@ pub(super) const PANEL_RIGHT: Glyph = lucide(&[
     Layer::stroke(Shape::Rect(3.0, 3.0, 18.0, 18.0, 2.0), Paint::Current, 2.0),
     line("M15 3v18"),
 ]);
+/// A canvas: a wide card holding the outlines of two items of different
+/// sizes.
+pub(super) const CANVAS: Glyph = lucide(&[
+    Layer::stroke(
+        Shape::Rect(1.25, 3.25, 21.5, 17.5, 4.5),
+        Paint::Current,
+        1.5,
+    ),
+    Layer::stroke(Shape::Rect(5.75, 7.75, 5.5, 8.5, 1.25), Paint::Current, 1.5),
+    Layer::stroke(
+        Shape::Rect(14.25, 7.75, 4.0, 4.5, 1.25),
+        Paint::Current,
+        1.5,
+    ),
+]);
 /// `file`.
 pub(super) const FILE: Glyph = lucide(&[line(FILE_BODY), line("M14 2v5a1 1 0 0 0 1 1h5")]);
 /// `file-text`.
@@ -81,4 +96,13 @@ pub(super) const LAPTOP: Glyph = lucide(&[
          0 1-.9-1.45l1.068-2.127A2 2 0 0 0 4 15.526V7a2 2 0 0 1 2-2z",
     ),
     line("M20.054 15.987H3.946"),
+]);
+/// `command`.
+pub(super) const COMMAND: Glyph = lucide(&[line(
+    "M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3",
+)]);
+/// `circle-plus`.
+pub(super) const CIRCLE_PLUS: Glyph = lucide(&[
+    Layer::stroke(Shape::Disc(12.0, 12.0, 10.0), Paint::Current, 2.0),
+    line("M8 12h8M12 8v8"),
 ]);

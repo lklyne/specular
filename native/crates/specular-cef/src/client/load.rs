@@ -102,7 +102,7 @@ fn new_page_for(disposition: WindowOpenDisposition) -> Option<bool> {
 impl PageContext {
     /// Tells the app the page asked for `url` in a new tab.
     fn open_tab(&self, url: Option<&CefString>, foreground: bool) {
-        let url = url.map(ToString::to_string).unwrap_or_default();
+        let url = url.map_or_default(ToString::to_string);
         tracing::info!(page = %self.id, url, foreground, "link opens a new page");
         self.push(PageEvent::OpenTab {
             page: self.id,

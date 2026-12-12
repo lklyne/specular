@@ -32,10 +32,10 @@ expect chat has send-empty yes
 expect chat has pill Comment "move this"
 expect comments has "move this" thread thread_
 # chat is not undoable: the thread keeps its message
-act undo
+run edit.undo
 expect count comments 0
 expect chat has stored "move this" draft messages 1
-act redo
+run edit.redo
 
 # a draft with nothing to send stays open
 click 600 650
@@ -152,9 +152,9 @@ agent-says finished done
 expect chat has open-comments
 chat resolve
 expect chat lacks open-comments
-act undo
+run edit.undo
 expect chat has open-comments 2
-act redo
+run edit.redo
 expect comments count 0 pending
 
 chat close
@@ -231,4 +231,15 @@ expect chat has title="Threads"
 control sidebar.canvas.1
 expect chat has title="write it up"
 sidebar off
+
+# a thread a view names, as a thread on the canvas does, takes the open
+# draft as its comment and stays out of the panel
+tool comment
+click 900 700
+expect chat has draft Point "Canvas point"
+run chat.send {"text":"from the block","thread":"block_1"}
+expect comments lacks draft
+expect comments has "from the block" thread block_1
+expect chat has stored "from the block" draft messages 1
+expect chat has title="write it up"
 undo-to-start

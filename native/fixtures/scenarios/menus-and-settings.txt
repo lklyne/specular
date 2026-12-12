@@ -35,7 +35,7 @@ key cmd+d
 expect menubar is Edit > Undo ⌘Z
 expect menubar is Edit > Duplicate ⌘D
 expect menubar is Arrange > Send to back ⇧⌘[
-act undo
+run edit.undo
 expect menubar is Edit > Redo ⇧⌘Z
 expect menubar is Edit > Undo disabled ⌘Z
 # an edge cannot be copied, only deleted
@@ -93,7 +93,7 @@ right-click 650 150
 control menu.duplicate
 expect menu closed
 expect count sticky 2
-act undo
+run edit.undo
 expect count sticky 1
 # a tool in hand has no menu
 key r
@@ -128,8 +128,8 @@ expect settings has shortcut ⌘R Reload Page
 bind https://example.com /scratch/site
 
 expect repos has origin https://example.com auto no
-about CEF 154
-expect settings has about CEF 154
+about CEF 158
+expect settings has about CEF 158
 
 # the first-run view welcomes, offers a folder or the old space, and never
 # picks for the user

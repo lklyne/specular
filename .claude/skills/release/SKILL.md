@@ -39,6 +39,52 @@ Collect in parallel:
 
 If there are zero commits since the last tag, stop — nothing to release.
 
+### Step 2b: Bring the docs and skills up to date
+
+Docs follow releases, not every change. Before the changelog, check what
+the commits since the last tag changed for people and agents who build on
+the app, and bring the docs in step:
+
+- **The mod manual and types**: `native/crates/specular-mods/mods/README.md`
+  (what `specular --skill` prints) and `specular.d.ts`. `cargo test -p
+  specular-mods --test shipped` fails when a command, key or component is
+  missing from either.
+- **The skills**: `resources/skills/*/SKILL.md` and their copies in
+  `.claude/skills/` match (see CLAUDE.md, "Skill files").
+- **The website**: the docs in `lklyne/specular-web` (`src/pages/docs/`,
+  the mod pages under `mods/`). A new layout or theme key, command, CLI
+  verb, host component, settings page or behaviour a mod author or agent
+  meets belongs there, with what was learned using it.
+
+List what is out of date and ask the user before writing. Update the
+manual and skills in this repo in their own commit before the changelog;
+put website changes up as a PR on `lklyne/specular-web` and give its link
+in the report. If nothing user-facing changed, say so and go on.
+
+### Step 2c: Check the pinned browsers
+
+The app ships two browsers at pinned versions, and it loads live sites, so
+each release should carry current ones:
+
+- **CEF**, the Chromium that draws pages: `cef` under
+  `[workspace.dependencies]` in `native/Cargo.toml`. Compare it with
+  `cargo search cef --limit 1`.
+- **agent-browser**, which the CLI's browse verbs run: `VERSION` in
+  `native/scripts/fetch-agent-browser.sh`. Compare it with
+  `gh release view --repo vercel-labs/agent-browser --json tagName`.
+
+If both are current, say so and go on. If either is behind, tell the user
+how far and ask whether to bump before this release. A bump is its own PR,
+merged before the release starts, never part of the release commits:
+
+- CEF: set the version, `cargo update -p cef --precise <version>`, fix what
+  the new bindings changed in `specular-cef`, then bundle and run
+  `fixtures/scenarios/run.sh --cef` and the bench in a release build. The
+  user looks at real pages before it merges.
+- agent-browser: set the version and the three checksums in the fetch
+  script, add any new value-taking flags to `VALUE_FLAGS`
+  (`specular-cli/src/args.rs`), and run `fixtures/scenarios/cef/cli-pages.sh`.
+
 ### Step 3: Infer version bump, ask user to confirm
 
 Infer the bump from commits — don't present it as an open question. Read the actual changes, not just prefixes:

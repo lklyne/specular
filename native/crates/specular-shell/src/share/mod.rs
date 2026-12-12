@@ -9,6 +9,7 @@
 mod account;
 mod link;
 pub(crate) mod publish;
+pub(crate) mod revoke;
 mod site;
 mod socket;
 #[cfg(test)]

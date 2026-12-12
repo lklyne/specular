@@ -29,7 +29,7 @@ wrap_display_handler! {
             if frame.is_some_and(|frame| frame.is_main() != 0) {
                 self.ctx.push(PageEvent::Url {
                     page: self.ctx.id,
-                    url: url.map(ToString::to_string).unwrap_or_default(),
+                    url: url.map_or_default(ToString::to_string),
                 });
             }
         }
@@ -42,7 +42,7 @@ wrap_display_handler! {
             }
             self.ctx.push(PageEvent::Title {
                 page: self.ctx.id,
-                title: title.map(ToString::to_string).unwrap_or_default(),
+                title: title.map_or_default(ToString::to_string),
             });
         }
 

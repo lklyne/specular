@@ -32,6 +32,7 @@ Specular.app/Contents/
   Info.plist
   MacOS/Specular                                    the `specular` binary
   MacOS/specular-cli                                the `specular` command, from native/crates/specular-cli
+  MacOS/specular-mod-check                          what `specular mod check` runs, from native/crates/specular-mod-check
   MacOS/specular-helper                             the Agent SDK host, from native/helper
   Helpers/claude                                    the Claude Code runtime the SDK runs
   Frameworks/Chromium Embedded Framework.framework  from CEF_PATH
@@ -39,8 +40,8 @@ Specular.app/Contents/
   Frameworks/Sparkle.framework                      the updater
   Resources/Assets.car, AppIcon.icns                compiled from specular-shell/assets/AppIcon.icon
   Resources/starter-space/                          resources/starter-space
-  Resources/bin/agent-browser                       the CLI's browse verbs, from native/scripts/build-agent-browser.sh
-  Resources/skills/specular, skills/core            the specular skill, and the one agent-browser reads
+  Resources/bin/agent-browser                       the CLI's browse verbs, from native/scripts/fetch-agent-browser.sh
+  Resources/skills/                                 the specular skills, and agent-browser's core and modern-web-guidance (the CLI names the folder to it)
 ```
 
 Each Chromium helper holds `specular-cef-helper`. Chromium starts it with a

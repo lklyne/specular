@@ -1,30 +1,17 @@
 # canvas: empty.canvas
-# A page's origin linked to a repo: the dock's repo list, the write target
-# that decides the composer's chips and the agent's working directory, and
-# auto-fix. Then the inspect tool: the node under the pointer outlined with
+# A page's origin linked to a repo: the write target that decides the
+# composer's chips and the agent's working directory, and auto-fix. Then the inspect tool: the node under the pointer outlined with
 # its popover, and a click that picks it for the next turn.
 given page p1 100 100 400 300
 given page p2 700 100 400 300
 camera 0,0,1
 chat-panel on
 
-# a selected page offers to link its origin to a folder
-select p1
-expect controls is page.repo "Link a repo"
-expect controls has page.repo.origin disabled "https://example.com"
-expect controls has page.repo.folder = Choose… "No repo linked"
-control page.repo
-control page.repo.folder
-expect effects has pick-repo-folder { origin: Some("https://example.com") }
-key escape
-
 # bound, the selected page's turn writes to the repo
 bind https://example.com /scratch/site
 select p1
 expect repos has repo site /scratch/site
 expect repos has origin https://example.com auto no
-expect controls has page.repo.folder = Change…
-expect controls has page.repo.unlink
 expect chat has folder site
 expect chat has auto https://example.com no
 send-chat fix it
@@ -86,7 +73,7 @@ expect chat has queued "on the canvas"
 key escape
 key escape
 
-# an unbound origin has no repo; a page with no origin no repo control
+# another origin bound to a repo of its own
 bind https://other.dev /scratch/other
 expect repos has repo other /scratch/other
 

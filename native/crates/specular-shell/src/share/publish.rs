@@ -1,11 +1,13 @@
 //! Publishing a canvas to the share server: sign in once, make the canvas a
-//! doc, upload its file and the files it names, record a version, and make
-//! the three links people open it with. It runs on its own thread; the
-//! server's HTTP surface is the one `server/scripts/share.ts` uses.
+//! doc and the three links people open it with, then upload its pages'
+//! snapshots, its file and the files it names, and record a version. The
+//! links come first, so the person has one while the uploads go. It runs on
+//! its own thread; the server's HTTP surface is the one
+//! `server/scripts/share.ts` uses.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, Receiver};
+use std::sync::mpsc::{self, Receiver, Sender};
 
 use anyhow::{Context as _, anyhow};
 use sha2::{Digest as _, Sha256};
@@ -13,6 +15,9 @@ use specular_interact::ShareLinks;
 
 use super::account::{Account, Published};
 use super::site;
+
+/// How long the publish waits for the runtime's next page snapshot.
+const SNAPSHOT_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// The server a share goes to when `SPECULAR_SHARE_SERVER` names none.
 const DEFAULT_SERVER: &str = "https://share.specular.sh";
@@ -28,7 +33,7 @@ pub(crate) fn server() -> String {
 }
 
 /// One canvas to publish.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub(crate) struct Publish {
     /// The canvas file, just written.
     pub(crate) file: PathBuf,
@@ -36,46 +41,74 @@ pub(crate) struct Publish {
     pub(crate) title: String,
     /// The server, `https://host` with no trailing slash.
     pub(crate) server: String,
-    /// A picture of each link page, which the web viewer draws in its place.
-    pub(crate) pages: Vec<PageSnapshot>,
+    /// How many page snapshots are coming.
+    pub(crate) page_count: usize,
+    /// The page snapshots, one at a time as the runtime draws them, or
+    /// `None` for a page it could not draw.
+    pub(crate) pages: Receiver<Option<PageShot>>,
 }
 
-/// One page as it looked when Share was pressed.
+/// A page as the web viewer shows it: its last frame, as RGBA rows the
+/// publish thread encodes.
 #[derive(Debug, Clone)]
-pub(crate) struct PageSnapshot {
-    /// The page entity's id.
-    pub(crate) page: String,
-    /// The PNG.
-    pub(crate) png: Vec<u8>,
-    /// Its size in pixels.
+pub(crate) struct PageShot {
+    /// The page's node id in the canvas.
+    pub(crate) id: String,
+    /// Its RGBA rows.
+    pub(crate) rgba: Vec<u8>,
+    /// Its width in pixels.
     pub(crate) width: u32,
+    /// Its height in pixels.
     pub(crate) height: u32,
 }
 
-/// Publishes on a thread of its own; the answer comes on the receiver.
-pub(crate) fn start(publish: Publish) -> Receiver<Result<ShareLinks, String>> {
-    let (answer, answered) = mpsc::channel();
+/// How a publish goes, as it goes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Note {
+    /// The links are made; the uploads follow.
+    Links(ShareLinks),
+    /// `sent` of `total` uploads are done.
+    Progress {
+        /// How many are done.
+        sent: u32,
+        /// How many there are.
+        total: u32,
+    },
+    /// Published, with these links.
+    Done(ShareLinks),
+    /// It failed, for this reason.
+    Failed(String),
+}
+
+/// Publishes on a thread of its own; how it goes comes on the receiver,
+/// ending with [`Note::Done`] or [`Note::Failed`].
+pub(crate) fn start(publish: Publish) -> Receiver<Note> {
+    let (tell, told) = mpsc::channel();
     let spawned = std::thread::Builder::new()
         .name("share-publish".to_owned())
         .spawn({
-            let answer = answer.clone();
+            let tell = tell.clone();
             move || {
-                let result = run(&publish).map_err(|error| format!("{error:#}"));
-                let _ = answer.send(result);
+                let note = match run(&publish, &tell) {
+                    Ok(links) => Note::Done(links),
+                    Err(error) => Note::Failed(format!("{error:#}")),
+                };
+                let _ = tell.send(note);
             }
         });
     if let Err(error) = spawned {
-        let _ = answer.send(Err(format!("cannot start publishing: {error}")));
+        let _ = tell.send(Note::Failed(format!("cannot start publishing: {error}")));
     }
-    answered
+    told
 }
 
-fn run(publish: &Publish) -> anyhow::Result<ShareLinks> {
+fn run(publish: &Publish, tell: &Sender<Note>) -> anyhow::Result<ShareLinks> {
     let Publish {
         file,
         title,
         server,
-        pages: snapshots,
+        page_count,
+        pages,
     } = publish;
     let key = file.to_string_lossy().into_owned();
     let mut account = Account::load();
@@ -97,12 +130,38 @@ fn run(publish: &Publish) -> anyhow::Result<ShareLinks> {
         account.save().context("keep the share")?;
         doc
     };
+    let link = |scope: &str| -> anyhow::Result<String> {
+        let body = serde_json::json!({ "scope": scope }).to_string();
+        let made = post(&format!("{server}/docs/{doc}/links"), &cookie, server)
+            .content_type("application/json")
+            .send(body.as_str());
+        Ok(format!("{server}{}", text_field(&json(made)?, "url")?))
+    };
+    let links = ShareLinks {
+        edit: link("edit")?,
+        comment: link("comment")?,
+        view: link("view")?,
+    };
+    let _ = tell.send(Note::Links(links.clone()));
+
     let connect = post(&format!("{server}/docs/{doc}/connect"), &cookie, server).send_empty();
     let token = text_field(&json(connect)?, "token")?;
 
     let text = std::fs::read(file).with_context(|| format!("read {}", file.display()))?;
     let canvas: serde_json::Value = serde_json::from_slice(&text).context("read the canvas")?;
     let folder = file.parent().unwrap_or(Path::new("."));
+    let (html, names): (Vec<String>, Vec<String>) = files_of(&canvas)
+        .into_iter()
+        .partition(|name| site::is_page(name));
+    let site_files = site::files_of_pages(folder, &html);
+    let total = u32::try_from(page_count + names.len() + site_files.len() + 1).unwrap_or(u32::MAX);
+    let mut sent = 0;
+    let mut sent_one = || {
+        sent += 1;
+        let _ = tell.send(Note::Progress { sent, total });
+    };
+    let _ = tell.send(Note::Progress { sent: 0, total });
+    let shots = upload_shots(server, (&doc, &token), (*page_count, pages), &mut sent_one)?;
     let share = |name: String, into: &mut serde_json::Map<_, _>| -> anyhow::Result<()> {
         match std::fs::read(folder.join(&name)) {
             Ok(bytes) => {
@@ -113,73 +172,73 @@ fn run(publish: &Publish) -> anyhow::Result<ShareLinks> {
         }
         Ok(())
     };
-    let (pages, names): (Vec<String>, Vec<String>) = files_of(&canvas)
-        .into_iter()
-        .partition(|name| site::is_page(name));
     let mut files = serde_json::Map::new();
     for name in names {
         share(name, &mut files)?;
+        sent_one();
     }
     let mut sites = serde_json::Map::new();
-    for name in site::files_of_pages(folder, &pages) {
+    for name in site_files {
         share(name, &mut sites)?;
-    }
-    let mut pages = serde_json::Map::new();
-    for snapshot in snapshots {
-        match upload(server, &doc, &token, &snapshot.png, "image/png") {
-            Ok(asset) => {
-                let (width, height) = (snapshot.width, snapshot.height);
-                let entry = serde_json::json!({ "asset": asset, "width": width, "height": height });
-                pages.insert(snapshot.page.clone(), entry);
-            }
-            Err(error) => tracing::warn!(
-                "page {} is shared with no picture: {error:#}",
-                snapshot.page
-            ),
-        }
+        sent_one();
     }
     let manifest = serde_json::json!({
         "format": 1,
         "title": title,
         "publishedAt": now_iso(),
         "canvas": upload(server, &doc, &token, &text, "application/json")?,
-        "pages": pages,
+        "pages": shots,
         "files": files,
         "sites": sites,
     });
+    sent_one();
     let versions = ureq::post(format!("{server}/docs/{doc}/versions"))
         .header("authorization", format!("Bearer {token}"))
         .content_type("application/json")
         .send(manifest.to_string().as_str());
     answered(versions)?;
-
-    let link = |scope: &str| -> anyhow::Result<String> {
-        let body = serde_json::json!({ "scope": scope }).to_string();
-        let made = post(&format!("{server}/docs/{doc}/links"), &cookie, server)
-            .content_type("application/json")
-            .send(body.as_str());
-        Ok(format!("{server}{}", text_field(&json(made)?, "url")?))
-    };
-    Ok(ShareLinks {
-        edit: link("edit")?,
-        comment: link("comment")?,
-        view: link("view")?,
-    })
+    Ok(links)
 }
 
-type Request = ureq::RequestBuilder<ureq::typestate::WithBody>;
-type Answer = Result<ureq::http::Response<ureq::Body>, ureq::Error>;
+/// Uploads the `count` page snapshots the runtime sends on `pages`, as the
+/// manifest's `pages`, calling `sent_one` after each.
+fn upload_shots(
+    server: &str,
+    (doc, token): (&str, &str),
+    (count, pages): (usize, &Receiver<Option<PageShot>>),
+    sent_one: &mut impl FnMut(),
+) -> anyhow::Result<serde_json::Map<String, serde_json::Value>> {
+    let mut shots = serde_json::Map::new();
+    for _ in 0..count {
+        // A runtime that stopped drawing them ends the pages early.
+        let Ok(page) = pages.recv_timeout(SNAPSHOT_WAIT) else {
+            break;
+        };
+        if let Some(page) = page {
+            let png = crate::offscreen::encode_png(&page.rgba, page.width, page.height)?;
+            let asset = upload(server, doc, token, &png, "image/png")?;
+            let shot =
+                serde_json::json!({ "asset": asset, "width": page.width, "height": page.height });
+            shots.insert(page.id, shot);
+        }
+        sent_one();
+    }
+    Ok(shots)
+}
+
+pub(super) type Request = ureq::RequestBuilder<ureq::typestate::WithBody>;
+pub(super) type Answer = Result<ureq::http::Response<ureq::Body>, ureq::Error>;
 
 /// A request the owner's session makes, from the server's own origin as
 /// the server's auth asks.
-fn post(url: &str, cookie: &str, server: &str) -> Request {
+pub(super) fn post(url: &str, cookie: &str, server: &str) -> Request {
     ureq::post(url)
         .header("cookie", cookie)
         .header("origin", server)
 }
 
 /// The owner's session cookie on `server`, signing in anonymously once.
-fn session(account: &mut Account, server: &str) -> anyhow::Result<String> {
+pub(super) fn session(account: &mut Account, server: &str) -> anyhow::Result<String> {
     if let Some(cookie) = account.sessions.get(server) {
         return Ok(cookie.clone());
     }
@@ -223,14 +282,14 @@ fn upload(
     text_field(&json(sent)?, "assetId")
 }
 
-fn answered(answer: Answer) -> anyhow::Result<ureq::http::Response<ureq::Body>> {
+pub(super) fn answered(answer: Answer) -> anyhow::Result<ureq::http::Response<ureq::Body>> {
     answer.map_err(|error| match error {
         ureq::Error::StatusCode(code) => anyhow!("the share server answered {code}"),
         error => anyhow!("cannot reach the share server: {error}"),
     })
 }
 
-fn json(answer: Answer) -> anyhow::Result<serde_json::Value> {
+pub(super) fn json(answer: Answer) -> anyhow::Result<serde_json::Value> {
     let mut answer = answered(answer)?;
     let text = answer.body_mut().read_to_string()?;
     Ok(serde_json::from_str(&text)?)

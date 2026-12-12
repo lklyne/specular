@@ -64,7 +64,7 @@ impl HeadlessWindow {
         };
         self.compositor
             .render_scene(&target.view(), &frame, scene, page_of);
-        Ok((target.png(&self.gpu)?, width, height))
+        Ok((target.rgba(&self.gpu)?, width, height))
     }
 }
 
@@ -126,7 +126,9 @@ impl ShellWindow for HeadlessWindow {
         page_of: PageOf<'_>,
     ) -> anyhow::Result<(Vec<u8>, u32, u32)> {
         let size = self.target.size();
-        self.capture_sized(camera, self.viewport, size, scene, page_of)
+        let (rgba, width, height) =
+            self.capture_sized(camera, self.viewport, size, scene, page_of)?;
+        Ok((offscreen::encode_png(&rgba, width, height)?, width, height))
     }
 
     fn set_ime_allowed(&self, _: bool) {}
@@ -136,6 +138,8 @@ impl ShellWindow for HeadlessWindow {
     fn set_cursor(&self, _: Cursor) {}
 
     fn edit_field(&self, _: &ControlId) {}
+
+    fn run_shell(&self, _: specular_interact::ShellCommand) {}
 
     fn set_title(&self, _: &str, _: bool) {}
 }

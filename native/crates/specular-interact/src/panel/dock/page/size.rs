@@ -61,6 +61,16 @@ fn preset_groups(
         .collect()
 }
 
+/// Every size of [`PRESET_MENU`] in its sections, named from `id`, with
+/// `selected` the preset in use: the context menu's device list.
+pub(super) fn all_presets(
+    id: &ControlId,
+    selected: Option<u32>,
+    pick: impl Fn(u32) -> Action,
+) -> Vec<DropdownSection> {
+    preset_groups(id, selected, None, &pick, |_| true)
+}
+
 /// The preset list shared by the page size dropdown and the page tool:
 /// the sizes of [`PRESET_MAIN`] in a section each for phones, tablets and
 /// computers, then a "More" row that opens the rest of [`PRESET_MENU`], all

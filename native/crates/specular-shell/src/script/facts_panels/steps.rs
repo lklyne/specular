@@ -29,7 +29,7 @@
 //! space-needed missing /gone electron /old   # no space: the first-run view
 //! first-run-choice open-existing       # a first-run choice, by name
 //! settings-loaded sidebar chat         # the launch settings read
-//! about CEF 154                        # the shell's versions
+//! about CEF 158                        # the shell's versions
 //! ```
 
 mod line;
@@ -112,6 +112,7 @@ impl PanelStep {
                 }))
                 .into_iter()
                 .collect(),
+                thread: None,
             })),
             Self::Chat(button, numbers) => Event::Action(chat_button(app, button, numbers)?),
             Self::AgentSays(notice) => {

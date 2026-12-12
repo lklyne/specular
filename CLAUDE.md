@@ -52,8 +52,17 @@ Dev app workflow:
   stopped independently of other work.
 - Don't kill or restart an app you didn't start.
 
-Run the full gate before every commit. Debug builds unless a task says
-otherwise.
+Debug builds unless a task says otherwise. A debug build janks on zoom,
+so on a performance report check which binary is running first
+(`ps -axo command | grep -i specular`, look for `target/debug`).
+
+Each worktree keeps its own `native/target`. A shared `CARGO_TARGET_DIR`
+across worktrees gives false compile results: cargo names a workspace
+crate's artifacts the same in every checkout and judges freshness by
+mtime. To free disk, run `scripts/clean-builds.sh` (sizes only), then
+`--apply`: it removes worktrees whose PR merged and that have no local
+changes, and runs `cargo sweep --time 2` in the rest. It skips any
+worktree a running process uses.
 
 ## Crash logs
 
@@ -92,6 +101,14 @@ The crates and their dependency direction are in `native/README.md`. The rules:
 - Workspace lints are the contract: no `unwrap`/`expect` outside tests,
   `#[expect(lint, reason = "...")]` instead of `#[allow]`, docs on public
   items, `// SAFETY:` on every `unsafe` block.
+
+## UI copy
+
+Menus, context menus, buttons and dialogs use sentence case: "Rename",
+"Delete project…", "Reveal codebase in Finder". Text that narrates an
+agent's action (cursor labels, the status line, live captions) is
+lowercase gerunds with bare targets: "clicking submit", "typing into
+email", no quotes, colons or arrows.
 
 ## File format principles
 
@@ -151,7 +168,7 @@ native/CLAUDE.md ("Tests"). In short:
 
 The specular Claude Code skill lives in three places. Knowing which is which avoids silently-wasted edits:
 
-- **`resources/skills/specular/SKILL.md`** — canonical source. `bundle-app.sh` copies it into the app bundle (`Contents/Resources/skills/specular`), and the app's setup dialog installs it into `~/.claude/skills/specular/` (`specular-shell/src/agent_tools.rs`). Default to editing this when updating guidance that should reach end users.
+- **`resources/skills/specular/SKILL.md`** — canonical source. `bundle-app.sh` copies it into the app bundle (`Contents/Resources/skills/specular`), and the app's setup dialog installs it into `~/.claude/skills/specular/`, with `specular-mods` beside it (`specular-shell/src/agent_tools.rs`). Default to editing this when updating guidance that should reach end users.
 - **`.claude/skills/specular/SKILL.md`** — repo-local copy Claude Code auto-loads when working inside this codebase. Keep it in sync with `resources/skills/` so in-repo agents and end users see the same guidance. A few dev-only sections (e.g. the tracking-issue GitHub link) are allowed to live here and not ship.
 - **`~/.claude/skills/specular/SKILL.md`** — each user's installed copy. Treat as read-only: at each launch the app brings it up to the bundled skill when the installed copy is still the one the app wrote. A hand-edited copy is left alone and stops getting updates.
 
@@ -163,6 +180,14 @@ The version is `[workspace.package] version` in `native/Cargo.toml`. A `v*`
 tag that matches it makes `.github/workflows/release.yml` build, sign,
 notarize and publish the DMG, the updater zip and the Sparkle feed. The
 `release` skill walks it. `docs/native-app-bundle.md` has the bundle's layout.
+
+Docs follow releases, not every change. Before a release (and before
+merging a feature branch that changes what mod authors or agents meet),
+bring the mod manual (`native/crates/specular-mods/mods/README.md`,
+`specular.d.ts`), the skills (`resources/skills/` and `.claude/skills/`)
+and the website docs (`lklyne/specular-web`, `src/pages/docs/`) up to date.
+The `release` skill's step 2b walks it. Its step 2c checks the pinned
+browsers (CEF and agent-browser) against upstream.
 
 ## Agent skills
 

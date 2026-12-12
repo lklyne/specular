@@ -6,6 +6,7 @@
 //! a page, duplicate, the four stack-order moves and delete, with the labels
 //! and keys the bindings give them. The edit and group items round it out
 //! to what the menu bar's Edit and Arrange menus offer for the same target.
+//! Pages also get lists that open beside the menu: the device and the frame.
 
 use glam::Vec2;
 use specular_doc::ItemId;
@@ -87,6 +88,12 @@ pub(crate) fn open_for_press(app: &mut App, screen: Vec2, hit: &Hit) -> bool {
     true
 }
 
+/// Opens `menu`, closing any list open, unless its target is not there.
+pub(crate) fn open_target(app: &mut App, menu: ContextMenu) {
+    app.session.panel.open = None;
+    app.session.panel.menu = context_menu(app, &menu.target).map(|_| menu);
+}
+
 /// An item with the name its control has.
 type Entry = (ControlId, MenuItem);
 
@@ -130,6 +137,7 @@ fn canvas(app: &App, id: &CanvasId) -> Option<Vec<Section>> {
         .canvases
         .into_iter()
         .find(|row| row.id == *id)?;
+    let label = |name| crate::command(name).map_or("", |spec| spec.label);
     let item = |part: &str, label: &'static str, action| {
         let item = MenuItem {
             label: label.into(),
@@ -143,80 +151,108 @@ fn canvas(app: &App, id: &CanvasId) -> Option<Vec<Section>> {
     Some(vec![vec![
         item(
             "rename",
-            "Rename canvas",
+            label("canvas.begin-rename"),
             Action::Canvas(CanvasAction::BeginRename(Some(row.id.clone()))),
         ),
-        item("delete", "Delete canvas", row.delete.clone()),
+        item("delete", label("canvas.delete"), row.delete.clone()),
     ]])
+}
+
+/// The items of the registry commands `names`, in order.
+fn commands(app: &App, names: &[&str]) -> Section {
+    (names.iter())
+        .filter_map(|name| menu::command_item(app, name))
+        .map(named)
+        .collect()
 }
 
 fn empty(app: &App) -> Vec<Section> {
     vec![
-        vec![named(menu::item(app, "Paste", Action::Paste))],
-        vec![named(menu::item(app, "Select all", Action::SelectAll))],
+        commands(app, &["edit.paste"]),
+        commands(app, &["edit.select-all"]),
     ]
 }
 
 /// The items for what is selected: the page's history, the clipboard and
 /// duplicate for entities, the stack order, grouping and annotating, delete.
 fn selection(app: &App) -> Vec<Section> {
-    let item = |label, action| named(menu::item(app, label, action));
     let selection = &app.session.selection;
     let entities = selection.entities().count();
     let page = selection
         .single_entity()
         .and_then(|id| app.document.entity(id))
-        .is_some_and(crate::app::is_page);
+        .is_some_and(|it| crate::app::is_page(app, it));
     let mut sections: Vec<Section> = Vec::new();
     if page {
-        sections.push(vec![
-            named(menu::page_menu_item(app, "Back", Action::PageBack)),
-            named(menu::page_menu_item(app, "Forward", Action::PageForward)),
-            named(menu::page_menu_item(app, "Reload", Action::PageReload)),
-        ]);
+        sections.push(
+            ["page.back", "page.forward", "page.reload"]
+                .into_iter()
+                .filter_map(|name| menu::page_command_item(app, name))
+                .map(named)
+                .collect(),
+        );
     }
     if entities > 0 {
-        sections.push(vec![
-            item("Cut", Action::Cut),
-            item("Copy", Action::Copy),
-            item("Paste", Action::Paste),
-            item("Duplicate", Action::Duplicate),
-        ]);
+        sections.push(commands(
+            app,
+            &["edit.cut", "edit.copy", "edit.paste", "edit.duplicate"],
+        ));
     }
-    sections.push(vec![
-        item("Bring forward", Action::BringForward),
-        item("Send backward", Action::SendBackward),
-        item("Bring to front", Action::BringToFront),
-        item("Send to back", Action::SendToBack),
-    ]);
+    sections.push(commands(
+        app,
+        &[
+            "arrange.bring-forward",
+            "arrange.send-backward",
+            "arrange.bring-to-front",
+            "arrange.send-to-back",
+        ],
+    ));
     let mut arrange = Vec::new();
     if entities > 1 {
-        arrange.push(item("Group", Action::Group));
+        arrange.push("arrange.group");
     }
     if groups::lone_group(app).is_some() {
-        arrange.push(item("Ungroup", Action::Ungroup));
+        arrange.push("arrange.ungroup");
     }
     if entities > 0 {
-        arrange.push(item("Annotate selection", Action::AnnotateSelection));
+        arrange.push("comment.annotate-selection");
     }
     if !arrange.is_empty() {
-        sections.push(arrange);
+        sections.push(commands(app, &arrange));
     }
-    sections.push(vec![item("Delete", Action::Delete)]);
+    sections.push(commands(app, &["edit.delete"]));
     sections
+}
+
+/// Whether everything selected is a page.
+fn only_pages(app: &App) -> bool {
+    let selection = &app.session.selection;
+    let pages = (selection.entities())
+        .filter_map(|id| app.document.entity(id))
+        .filter(|entity| crate::app::is_page(app, entity))
+        .count();
+    pages > 0 && pages == selection.items().len()
 }
 
 /// The menu for `target`, or `None` once the
 /// target has changed or gone: a selection that is no longer the one the menu
 /// was opened on, a canvas that was removed.
 pub fn context_menu(app: &App, target: &MenuTarget) -> Option<ControlsModel> {
-    let content = sections(app, target)?
+    let mut content: Vec<DropdownSection> = sections(app, target)?
         .into_iter()
         .map(|items| DropdownSection::Options {
             layout: OptionLayout::List,
             options: items.into_iter().map(option).collect(),
         })
         .collect();
+    if matches!(target, MenuTarget::Selection(_)) && only_pages(app) {
+        // Under the page's own section when the menu has one.
+        let at = usize::from(app.session.selection.single_entity().is_some());
+        content.insert(
+            at.min(content.len()),
+            DropdownSection::Controls(super::dock::page_lists(app)),
+        );
+    }
     let id = ControlId::new("menu");
     Some(ControlsModel {
         controls: vec![Control::Choices(Choices {

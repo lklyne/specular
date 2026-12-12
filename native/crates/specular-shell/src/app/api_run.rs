@@ -29,6 +29,11 @@ impl<W: ShellWindow> Runtime<W> {
         }
     }
 
+    /// Keeps what the window's mods have cost, for `GET /mods`.
+    pub fn set_mod_stats(&mut self, stats: Value) {
+        self.mod_stats = Some(stats);
+    }
+
     /// Answers the requests the API has queued, and sends on what CDP
     /// clients have said to their pages.
     pub fn serve_api(&mut self) {
@@ -45,9 +50,9 @@ impl<W: ShellWindow> Runtime<W> {
             // A backend with no loop of its own answers when pumped.
             self.source.pump();
             for (act, scroll) in acts {
-                // The client measured the point after scrolling it into
-                // view, and the page's own word of that scroll may not have
-                // come yet.
+                // The proxy read the scroll as it held the input, and the
+                // page's own word of a scroll made a moment before may not
+                // have come yet.
                 if let Some(scroll) = scroll {
                     let notice = PageNotice::Scrolled {
                         x: scroll.x,
@@ -59,11 +64,12 @@ impl<W: ShellWindow> Runtime<W> {
                 tracing::debug!(
                     ticket = act.ticket,
                     page = %act.page,
-                    session = %act.session,
-                    action = %act.action,
+                    agent = %act.agent,
+                    input = ?act.input,
                     x = act.at.x,
                     y = act.at.y,
-                    "an agent waits to act"
+                    scroll_y = scroll.map(|scroll| scroll.y),
+                    "an agent's input"
                 );
                 self.dispatch(Event::AgentAct(act));
             }
@@ -95,11 +101,15 @@ impl<W: ShellWindow> Host for Runtime<W> {
         };
         let cdp = self.cdp.as_ref().ok_or_else(off)?;
         match ask {
-            CdpAsk::Target { page, target } => {
+            CdpAsk::Target {
+                page,
+                target,
+                agent,
+            } => {
                 let host = self.hosts.get(page).ok_or_else(|| {
                     Response::error(503, format!("Page {page} is not hosted yet"))
                 })?;
-                let body = cdp.target(page, host.page, target);
+                let body = cdp.target((page, host.page), target, agent.as_deref());
                 let (endpoints, clients) = cdp.counts();
                 tracing::debug!(%page, endpoints, clients, "CDP target resolved");
                 Ok(body)
@@ -133,6 +143,10 @@ impl<W: ShellWindow> Host for Runtime<W> {
 
     fn inspect_file(&self, path: &str) -> Option<DroppedFile> {
         self.inspect_space_file(path)
+    }
+
+    fn mods(&self) -> Value {
+        (self.mod_stats.clone()).unwrap_or_else(|| json!({ "mods": [] }))
     }
 
     fn space_entries(&self) -> Vec<String> {

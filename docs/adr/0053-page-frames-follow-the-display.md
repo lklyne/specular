@@ -38,7 +38,7 @@ Smaller fixes that go with these: at the six-frame cap the newest paint is dropp
 
 From `specular-cef`, `specular-compositor` and `specular-shell` at `d375c2ee`, and CEF master's source and issue tracker. Nothing was run.
 
-- CEF's begin-frame timing was fixed on master on 2026-10-23 (`ff683da`, `098737a`). Before it, one user measured up to 54% dropped frames on macOS arm64. Whether cef 154 has the fixes is unchecked. A stuck-ack fix (PR 4312) is unmerged, so a watchdog is needed.
+- CEF's begin-frame timing was fixed on master on 2026-10-23 (`ff683da`, `098737a`). Before it, one user measured up to 54% dropped frames on macOS arm64. cef 154 did not have the fixes; cef 158, which the app moved to on 2026-11-29, does. A stuck-ack fix (PR 4312) is unmerged, so a watchdog is needed.
 - With begin frames the capturer's rate still comes from `windowless_frame_rate`, which must be set to the display's rate as well.
 - A page that gets no begin frames runs no `requestAnimationFrame` and no CSS animation. A page with a CDP client attached needs a floor rate.
 - Not measured anywhere: the pump's duration, GPU time in a window, input to scan-out, the cost of an import miss, 40 CEF pages under either shell on a quiet machine, a 5K target.

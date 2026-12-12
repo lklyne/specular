@@ -1,0 +1,72 @@
+<!doctype html><meta charset=utf-8><title>Presence input</title>
+<script src="record.js"></script>
+<style>
+body{font:14px system-ui;margin:0;height:3400px;user-select:none;-webkit-user-select:none}
+#stage>*{position:absolute;box-sizing:border-box}
+button,input,select,textarea,[role=combobox],[role=option]{font:14px system-ui}
+#hover,#src,#dst,#combo,[role=option]{border:1px solid #888;background:#eef}
+#dst{background:#efe}
+iframe{border:2px solid #444}
+#combo-list{display:none;margin:0;padding:0;list-style:none}
+#combo-list.open{display:block}
+</style>
+<div id=stage>
+<button id=btn style="left:40px;top:40px;width:120px;height:40px">Press me</button>
+<input id=name style="left:200px;top:40px;width:160px;height:30px" placeholder="Name">
+<textarea id=area style="left:400px;top:40px;width:300px;height:80px"></textarea>
+<input id=chk type=checkbox style="left:40px;top:110px;width:20px;height:20px;margin:0">
+<div id=hover style="left:100px;top:100px;width:80px;height:40px">Hover</div>
+<select id=sel style="left:200px;top:110px;width:120px;height:26px"><option value=red>Red<option value=green>Green<option value=blue>Blue</select>
+<input id=date type=date style="left:40px;top:170px;width:160px;height:28px">
+<input id=color type=color value="#000000" style="left:220px;top:170px;width:60px;height:28px">
+<input id=range type=range min=0 max=100 value=10 style="left:300px;top:170px;width:120px;height:28px">
+<div id=combo role=combobox tabindex=0 aria-expanded=false aria-controls=combo-list style="left:40px;top:230px;width:160px;height:30px">Pick one</div>
+<ul id=combo-list role=listbox style="left:40px;top:262px;width:160px">
+<li id=opt-a role=option style="position:static;height:28px">Alpha</li>
+<li id=opt-b role=option style="position:static;height:28px">Beta</li>
+</ul>
+<div id=src style="left:450px;top:180px;width:60px;height:60px">From</div>
+<div id=dst style="left:650px;top:170px;width:80px;height:80px">To</div>
+<iframe id=same name=same src="frame.html" style="left:40px;top:340px;width:300px;height:150px"></iframe>
+<iframe id=cross name=cross style="left:400px;top:340px;width:300px;height:150px"></iframe>
+<button id=s1 style="left:40px;top:520px;width:80px;height:30px">One</button>
+<button id=s2 style="left:140px;top:520px;width:80px;height:30px">Two</button>
+<button id=s3 style="left:240px;top:520px;width:80px;height:30px">Three</button>
+<button id=s4 style="left:340px;top:520px;width:80px;height:30px">Four</button>
+<button id=s5 style="left:440px;top:520px;width:80px;height:30px">Five</button>
+<input id=f1 style="left:40px;top:580px;width:80px;height:30px">
+<input id=f2 style="left:140px;top:580px;width:80px;height:30px">
+<input id=f3 style="left:240px;top:580px;width:80px;height:30px">
+<input id=f4 style="left:340px;top:580px;width:80px;height:30px">
+<input id=f5 style="left:440px;top:580px;width:80px;height:30px">
+<button id=far style="left:300px;top:3000px;width:120px;height:40px">Far below</button>
+</div>
+<script>
+// The cross-origin frame is the same file served under another host name,
+// so it is another site and Chromium puts it in a process of its own.
+document.getElementById('cross').src = location.protocol + '//localhost:' + location.port + '/frame.html';
+const combo = document.getElementById('combo');
+const list = document.getElementById('combo-list');
+combo.addEventListener('click', () => {
+  const open = list.classList.toggle('open');
+  combo.setAttribute('aria-expanded', String(open));
+});
+for (const option of list.children) {
+  option.addEventListener('click', () => {
+    combo.textContent = option.textContent;
+    list.classList.remove('open');
+    combo.setAttribute('aria-expanded', 'false');
+  });
+}
+// A rect in viewport CSS px, for the script to compare points with.
+window.__rect = (selector) => {
+  const box = document.querySelector(selector).getBoundingClientRect();
+  return [box.left, box.top, box.width, box.height];
+};
+// Where a frame's content starts in the viewport.
+window.__frameOrigin = (frame) => {
+  const el = document.getElementById(frame);
+  const box = el.getBoundingClientRect();
+  return [box.left + el.clientLeft, box.top + el.clientTop];
+};
+</script>

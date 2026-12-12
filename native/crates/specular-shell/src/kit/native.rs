@@ -4,12 +4,16 @@
 //! ```text
 //! NSWindow (GPUI's)
 //! └─ contentView
-//!    ├─ SpecularCanvasView   ours: hosts a CAMetalLayer, fills the window
+//!    ├─ (the layout root's material, while it has one: `canvas_clip.rs`)
+//!    ├─ SpecularCanvasClip   ours: what the canvas is cut to, the window
+//!    │  │                    unless the layout rounds a box round it
+//!    │  └─ SpecularCanvasView  ours: hosts a CAMetalLayer, fills the window
 //!    └─ GPUIView             GPUI's Metal layer, not opaque, drawn above
 //! ```
 //!
-//! The canvas view never moves and never takes an event. GPUI leaves the
-//! canvas slot unpainted, and that hole is where the canvas shows.
+//! The canvas view keeps the window's size and place and never takes an
+//! event. GPUI leaves the canvas slot unpainted, and that hole is where the
+//! canvas shows.
 #![expect(
     clippy::multiple_unsafe_ops_per_block,
     reason = "AppKit calls come in runs on the same live objects; one SAFETY note covers a run"
@@ -187,6 +191,8 @@ fn class_name(object: Id) -> String {
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct NativeCanvas {
     view: Id,
+    /// The view `view` sits in, which cuts it to the layout's rounded box.
+    clip: Id,
     layer: Id,
     window: Id,
     link: Id,
@@ -251,20 +257,38 @@ impl NativeCanvas {
             let view: Id = msg_send![view, initWithFrame: frame];
             let layer: Id = msg_send![class!(CAMetalLayer), new];
             let _: () = msg_send![layer, setOpaque: true];
+            // A drawable that is late for a new size is drawn at its own
+            // size from the top left, not stretched to the layer's bounds.
+            // "Top" is the layer's maximum Y, which is up in an unflipped
+            // layer, and the canvas's origin is the window's top left.
+            let _: () = msg_send![layer, setContentsGravity: &*NSString::from_str("topLeft")];
             // Layer-hosting: the layer is set before `wantsLayer`.
             let _: () = msg_send![view, setLayer: layer];
             let _: () = msg_send![view, setWantsLayer: true];
             let _: () = msg_send![view, setAutoresizingMask: FILLS_SUPERVIEW];
+            // The clip keeps fixed margins as the window resizes, and so does
+            // the canvas view in it, whose margins are the clip's, negated.
+            let clip: Id = msg_send![crate::canvas_clip::clip_view_class()?, alloc];
+            let clip: Id = msg_send![clip, initWithFrame: frame];
+            let _: () = msg_send![clip, setWantsLayer: true];
+            let _: () = msg_send![clip, setAutoresizingMask: FILLS_SUPERVIEW];
+            let _: () = msg_send![clip, addSubview: view];
             let _: () =
-                msg_send![content, addSubview: view, positioned: BELOW, relativeTo: gpui_view];
+                msg_send![content, addSubview: clip, positioned: BELOW, relativeTo: gpui_view];
             crate::cursors::install(gpui_view);
             Ok(Self {
                 view,
+                clip,
                 layer,
                 window,
                 link: std::ptr::null_mut(),
             })
         }
+    }
+
+    /// The canvas view, and the view it is cut to.
+    pub(crate) fn views(&self) -> (Id, Id) {
+        (self.view, self.clip)
     }
 
     /// The `CAMetalLayer` to make a surface on.
@@ -315,6 +339,23 @@ impl NativeCanvas {
         }
     }
 
+    /// Whether the user is dragging the window's edge.
+    pub(crate) fn in_live_resize(&self) -> bool {
+        // SAFETY: reading a property of our own live view.
+        let live: Bool = unsafe { msg_send![self.view, inLiveResize] };
+        live.as_bool()
+    }
+
+    /// Makes the layer's drawables reach the screen in the Core Animation
+    /// transaction that is open when they are presented, as GPUI's do
+    /// during a live resize, instead of on their own a moment later.
+    pub(crate) fn set_presents_with_transaction(&self, on: bool) {
+        // SAFETY: setting a property of our own layer.
+        unsafe {
+            let _: () = msg_send![self.layer, setPresentsWithTransaction: on];
+        }
+    }
+
     /// The window server's number for the window, which `screencapture -l`
     /// takes.
     pub(crate) fn window_number(&self) -> isize {
@@ -330,6 +371,7 @@ impl NativeCanvas {
             let _: () = msg_send![self.window, setTitle: &*title];
             let _: () = msg_send![self.window, setDocumentEdited: unsaved];
         }
+        crate::window_buttons::settle(self.window.cast());
     }
 
     /// Puts the canvas window where the user last left it. The first time,
@@ -393,7 +435,7 @@ impl NativeCanvas {
                 let _: () = msg_send![self.link, release];
                 self.link = std::ptr::null_mut();
             }
-            let _: () = msg_send![self.view, removeFromSuperview];
+            let _: () = msg_send![self.clip, removeFromSuperview];
         }
     }
 }

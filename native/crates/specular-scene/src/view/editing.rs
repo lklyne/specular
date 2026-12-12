@@ -45,7 +45,7 @@ pub(crate) fn selection(frame: &Frame<'_>, id: &EntityId, clip: Option<Rect>, sc
         return;
     }
     let fill = frame.colors.text_selection;
-    for rect in frame.app.edit_marks(&frame.cache.stacks).selection {
+    for rect in frame.app.edit_marks().selection {
         let item = Item::canvas(RectDraw::filled(canvas_rect(rect), fill));
         scene.push(clipped(item, clip));
     }
@@ -68,7 +68,7 @@ pub(crate) fn caret(
     // As thick as a CSS pixel under the camera, and never under one pixel.
     let thickness = frame.zoom().round().max(1.0);
     let size = (app.edit_frame()).map_or(0.0, |text| text.spec.size) * frame.zoom();
-    let marks = app.edit_marks(&frame.cache.stacks);
+    let marks = app.edit_marks();
     for rect in marks.composition {
         let line = frame.screen_rect(rect);
         let top = line.y + (line.height - size) / 2.0 + size * UNDERLINE_DROP;

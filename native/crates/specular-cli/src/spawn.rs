@@ -2,7 +2,7 @@
 //! time limit, and its output collected.
 
 use std::io::{Read as _, Write as _};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -58,6 +58,15 @@ pub(crate) fn agent_browser() -> PathBuf {
     on_path.unwrap_or_else(|| PathBuf::from("agent-browser"))
 }
 
+/// The app bundle's skills folder (`Contents/Resources/skills`) when
+/// `program` is the bundle's agent-browser. The binary looks for its core
+/// skill in a `skill-data` folder only, and the bundle keeps it beside the
+/// skills the app installs.
+fn bundled_skills(program: &Path) -> Option<PathBuf> {
+    let skills = program.parent()?.parent()?.join("skills");
+    skills.join("core/SKILL.md").is_file().then_some(skills)
+}
+
 fn drain(mut from: impl std::io::Read + Send + 'static) -> std::thread::JoinHandle<String> {
     std::thread::spawn(move || {
         let mut bytes = Vec::new();
@@ -82,6 +91,11 @@ pub(crate) fn run(args: &[String], timeout: Duration, input: Option<&str>) -> an
     // One daemon runs per page; without an idle timeout they would pile up.
     if std::env::var_os("AGENT_BROWSER_IDLE_TIMEOUT_MS").is_none() {
         command.env("AGENT_BROWSER_IDLE_TIMEOUT_MS", "60000");
+    }
+    if std::env::var_os("AGENT_BROWSER_SKILLS_DIR").is_none()
+        && let Some(skills) = bundled_skills(&program)
+    {
+        command.env("AGENT_BROWSER_SKILLS_DIR", skills);
     }
     let mut child = command
         .spawn()

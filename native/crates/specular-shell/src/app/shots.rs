@@ -18,6 +18,7 @@ use specular_interact::{Action, Event, update};
 use specular_scene::Draw;
 
 use super::runtime::{Runtime, ShellWindow};
+use super::share_snapshots::is_link_page;
 
 /// The longest side of a picture, in logical pixels. A larger area is
 /// drawn zoomed out to fit, so one request cannot ask for a texture the
@@ -29,12 +30,22 @@ const TITLE_ROOM: f64 = 28.0;
 
 type Png = (Vec<u8>, u32, u32);
 
+/// A picture's RGBA rows as a PNG, keeping its size.
+fn encoded((rgba, width, height): Png) -> Result<Png, String> {
+    let png =
+        crate::offscreen::encode_png(&rgba, width, height).map_err(|error| format!("{error:#}"))?;
+    Ok((png, width, height))
+}
+
 impl<W: ShellWindow> Runtime<W> {
     /// Draws what `shot` asks for; the body of the API's answer.
     pub(super) fn shoot(&mut self, shot: &Screenshot) -> Result<Value, String> {
         let (png, width, height) = match &shot.area {
             ShotArea::Window => self.shoot_window()?,
-            ShotArea::Canvas(rect) => self.shoot_canvas(*rect, None)?,
+            ShotArea::Whole => (self.gpu.as_mut().ok_or("the window is not open yet")?)
+                .capture_whole()
+                .map_err(|error| format!("{error:#}"))?,
+            ShotArea::Canvas(rect) => encoded(self.shoot_canvas(*rect, None)?)?,
             ShotArea::Page {
                 page,
                 chrome,
@@ -50,9 +61,9 @@ impl<W: ShellWindow> Runtime<W> {
                         rect.width + 2.0 * padding,
                         rect.height + 2.0 * padding + TITLE_ROOM,
                     );
-                    self.shoot_canvas(around, None)?
+                    encoded(self.shoot_canvas(around, None)?)?
                 } else {
-                    self.shoot_canvas(rect, Some(page))?
+                    encoded(self.shoot_canvas(rect, Some(page))?)?
                 }
             }
         };
@@ -70,6 +81,36 @@ impl<W: ShellWindow> Runtime<W> {
         Ok(body)
     }
 
+    /// The link pages of the canvas showing that have a frame to snapshot,
+    /// for a publish.
+    pub(super) fn snapshot_pages(&self) -> Vec<EntityId> {
+        (self.app.pages())
+            .filter(|(id, _)| self.hosts.contains_key(*id) && is_link_page(&self.app, id))
+            .map(|(id, _)| id.clone())
+            .collect()
+    }
+
+    /// `page` as the web viewer shows it, from the frame the compositor
+    /// holds: its RGBA rows, for the publish thread to encode.
+    pub(super) fn page_snapshot(
+        &mut self,
+        page: &EntityId,
+    ) -> Option<crate::share::publish::PageShot> {
+        let rect = self.app.page_placement(page)?.rect;
+        match self.shoot_canvas(rect, Some(page)) {
+            Ok((rgba, width, height)) => Some(crate::share::publish::PageShot {
+                id: page.as_str().to_owned(),
+                rgba,
+                width,
+                height,
+            }),
+            Err(error) => {
+                tracing::warn!("no snapshot of {page} to share: {error}");
+                None
+            }
+        }
+    }
+
     fn shoot_window(&mut self) -> Result<Png, String> {
         let gpu = self.gpu.as_mut().ok_or("the window is not open yet")?;
         let scene = specular_scene::view(&self.app, gpu.logical_viewport(), &self.view_cache);
@@ -79,13 +120,10 @@ impl<W: ShellWindow> Runtime<W> {
             .map_err(|error| format!("{error:#}"))
     }
 
-    /// Draws the canvas rect `rect`. With `only`, that page's pixels and
-    /// nothing else: no border, title, selection or item lying over it.
-    pub(super) fn shoot_canvas(
-        &mut self,
-        rect: Rect,
-        only: Option<&EntityId>,
-    ) -> Result<Png, String> {
+    /// Draws the canvas rect `rect`, as RGBA rows. With `only`, that page's
+    /// pixels and nothing else: no border, title, selection or item lying
+    /// over it.
+    fn shoot_canvas(&mut self, rect: Rect, only: Option<&EntityId>) -> Result<Png, String> {
         if !(rect.width >= 1.0 && rect.height >= 1.0) {
             return Err("the area to draw is empty".to_owned());
         }

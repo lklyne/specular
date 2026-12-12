@@ -1,9 +1,9 @@
 //! What an agent drives the app with, put where an agent finds it: the
-//! `specular` command on the `PATH` and the `specular` skill in Claude
-//! Code's skills folder.
+//! `specular` command on the `PATH` and the skills in Claude Code's skills
+//! folder: `specular`, and beside it `specular-mods`.
 //!
-//! Both come from the app bundle and are installed when the user says so,
-//! in the setup dialog. After that the skill follows the bundle on its own
+//! They come from the app bundle and are installed when the user says so,
+//! in the setup dialog. After that each skill follows the bundle on its own
 //! for as long as nobody edits the installed copy.
 
 use std::fmt::Write as _;
@@ -18,10 +18,14 @@ use crate::prefs;
 /// `PATH` is named `specular`; the binary is not, so it never collides
 /// with the Kit shell's own `specular` in a build folder.
 const WRAPPER: &str = "specular-cli";
-/// The skill's folder, from the executable in `Contents/MacOS`.
-const SKILL: &str = "../Resources/skills/specular";
+/// The skills' folder, from the executable in `Contents/MacOS`.
+const SKILLS: &str = "../Resources/skills";
 const SKILL_FILE: &str = "SKILL.md";
 const COMMAND: &str = "specular";
+/// The skill the setup dialog names, which has the command's name.
+const MAIN_SKILL: &str = COMMAND;
+/// The skills installed with it. A bundle without one installs the rest.
+const COMPANION_SKILLS: [&str; 1] = ["specular-mods"];
 
 /// Where one of the two is.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -56,7 +60,8 @@ pub struct Setup {
 /// The folders an install reads and writes.
 struct Places {
     wrapper: PathBuf,
-    skill: PathBuf,
+    /// The bundle's skills, a folder for each.
+    skills: PathBuf,
     /// Where the command is linked, in the order tried.
     links: [PathBuf; 2],
     claude: PathBuf,
@@ -78,8 +83,8 @@ impl Places {
             return Err("Move Specular to the Applications folder first, then open it from there.");
         }
         let wrapper = macos.join(WRAPPER).canonicalize().map_err(|_| NO_BUNDLE)?;
-        let skill = macos.join(SKILL);
-        if !skill.join(SKILL_FILE).is_file() {
+        let skills = macos.join(SKILLS);
+        if !skills.join(MAIN_SKILL).join(SKILL_FILE).is_file() {
             return Err(NO_BUNDLE);
         }
         let home = std::env::var_os("HOME")
@@ -87,7 +92,7 @@ impl Places {
             .ok_or(NO_BUNDLE)?;
         Ok(Self {
             wrapper,
-            skill,
+            skills,
             links: [
                 PathBuf::from("/usr/local/bin").join(COMMAND),
                 home.join(".local/bin").join(COMMAND),
@@ -97,14 +102,40 @@ impl Places {
         })
     }
 
-    fn installed_skill(&self) -> PathBuf {
-        self.claude.join("skills").join(COMMAND)
+    fn bundled_skill(&self, skill: &str) -> PathBuf {
+        self.skills.join(skill)
+    }
+
+    fn installed_skill(&self, skill: &str) -> PathBuf {
+        self.claude.join("skills").join(skill)
+    }
+
+    /// The hash of `skill`'s file in a folder of skills, when it is there.
+    fn skill_hash(folder: &Path) -> Option<String> {
+        hash(&folder.join(SKILL_FILE)).ok()
+    }
+
+    /// Copies `skill` from the bundle and records it as this app's.
+    fn install_skill(&self, skill: &str) -> io::Result<()> {
+        let bundled = self.bundled_skill(skill);
+        copy_folder(&bundled, &self.installed_skill(skill))?;
+        let written = hash(&bundled.join(SKILL_FILE))?;
+        prefs::save_skill_hash(&self.preferences, skill, &written)
+    }
+
+    /// Whether the installed `skill` is the one this app wrote last.
+    fn ours(&self, skill: &str) -> bool {
+        let installed = Self::skill_hash(&self.installed_skill(skill));
+        installed.is_some() && installed == prefs::load_skill_hash(&self.preferences, skill)
     }
 
     fn setup(&self) -> Setup {
         Setup {
             command: command_status(&self.wrapper, &self.links),
-            skill: skill_status(&self.skill, &self.installed_skill()),
+            skill: skill_status(
+                &self.bundled_skill(MAIN_SKILL),
+                &self.installed_skill(MAIN_SKILL),
+            ),
             claude: self.claude.is_dir(),
         }
     }
@@ -148,36 +179,48 @@ pub fn install(command: bool, skill: bool) -> Result<(), String> {
             .map_err(|error| format!("The command was not installed: {error}"))?;
     }
     if skill {
-        copy_folder(&places.skill, &places.installed_skill())
-            .and_then(|()| record_skill(&places))
-            .map_err(|error| format!("The skill was not installed: {error}"))?;
+        for skill in COMPANION_SKILLS.into_iter().chain([MAIN_SKILL]) {
+            if !places.bundled_skill(skill).join(SKILL_FILE).is_file() {
+                continue;
+            }
+            places
+                .install_skill(skill)
+                .map_err(|error| format!("The skill was not installed: {error}"))?;
+        }
     }
     Ok(())
 }
 
-/// Brings an installed skill up to the bundled one when the installed copy
-/// is the one this app wrote last. A skill that was never installed, or
-/// was edited since, is left as it is.
+/// Brings the installed skills up to the bundled ones. A skill is replaced
+/// when the installed copy is the one this app wrote last, so one that was
+/// edited since is left as it is. A companion skill that was never
+/// installed is added beside a main skill that is still this app's: an
+/// install from before the companion shipped gets it. Nothing is written
+/// for a user who never installed the skill.
 pub fn update_skill() {
-    let Ok(places) = Places::find() else {
-        return;
-    };
-    let recorded = prefs::load_skill_hash(&places.preferences, COMMAND);
-    let installed = hash(&places.installed_skill().join(SKILL_FILE)).ok();
-    let bundled = hash(&places.skill.join(SKILL_FILE)).ok();
-    if installed.is_none() || installed != recorded || installed == bundled {
-        return;
-    }
-    match copy_folder(&places.skill, &places.installed_skill()).and_then(|()| record_skill(&places))
-    {
-        Ok(()) => tracing::info!("the specular skill was brought up to date"),
-        Err(error) => tracing::warn!("the specular skill was not updated: {error}"),
+    if let Ok(places) = Places::find() {
+        update_skills(&places);
     }
 }
 
-fn record_skill(places: &Places) -> io::Result<()> {
-    let bundled = hash(&places.skill.join(SKILL_FILE))?;
-    prefs::save_skill_hash(&places.preferences, COMMAND, &bundled)
+fn update_skills(places: &Places) {
+    let follows = places.ours(MAIN_SKILL);
+    for skill in COMPANION_SKILLS.into_iter().chain([MAIN_SKILL]) {
+        let Some(bundled) = Places::skill_hash(&places.bundled_skill(skill)) else {
+            continue;
+        };
+        let installed = Places::skill_hash(&places.installed_skill(skill));
+        let recorded = prefs::load_skill_hash(&places.preferences, skill);
+        let stale = installed.is_some() && installed == recorded && installed != Some(bundled);
+        let new = installed.is_none() && recorded.is_none() && follows && skill != MAIN_SKILL;
+        if !(stale || new) {
+            continue;
+        }
+        match places.install_skill(skill) {
+            Ok(()) => tracing::info!("the {skill} skill was brought up to date"),
+            Err(error) => tracing::warn!("the {skill} skill was not updated: {error}"),
+        }
+    }
 }
 
 fn command_status(wrapper: &Path, links: &[PathBuf]) -> Status {
@@ -315,5 +358,54 @@ mod tests {
         ));
         assert!(link_command(&wrapper, links).is_err());
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "#!/bin/sh");
+    }
+
+    fn places(dir: &TempDir) -> Places {
+        dir.file("bundle/specular/SKILL.md", "main v2");
+        dir.file("bundle/specular-mods/SKILL.md", "mods v1");
+        Places {
+            wrapper: dir.0.join("specular-cli"),
+            skills: dir.0.join("bundle"),
+            links: [dir.0.join("a"), dir.0.join("b")],
+            claude: dir.0.join("claude"),
+            preferences: dir.file("prefs.json", "{}"),
+        }
+    }
+
+    fn installed(dir: &TempDir, skill: &str) -> Option<String> {
+        std::fs::read_to_string(dir.0.join("claude/skills").join(skill).join(SKILL_FILE)).ok()
+    }
+
+    #[test]
+    fn a_launch_updates_the_skills_this_app_wrote_and_adds_the_companion() {
+        // An install from before the companion shipped, untouched since.
+        let dir = TempDir::new("follows");
+        let places = places(&dir);
+        let old = dir.file("claude/skills/specular/SKILL.md", "main v1");
+        prefs::save_skill_hash(&places.preferences, MAIN_SKILL, &hash(&old).unwrap()).unwrap();
+        update_skills(&places);
+        assert_eq!(installed(&dir, "specular").as_deref(), Some("main v2"));
+        assert_eq!(installed(&dir, "specular-mods").as_deref(), Some("mods v1"));
+
+        // A companion the user removed stays removed.
+        std::fs::remove_dir_all(dir.0.join("claude/skills/specular-mods")).unwrap();
+        update_skills(&places);
+        assert_eq!(installed(&dir, "specular-mods"), None);
+    }
+
+    #[test]
+    fn a_launch_leaves_an_edited_skill_and_a_user_with_none_alone() {
+        let dir = TempDir::new("edited");
+        let places = places(&dir);
+        update_skills(&places);
+        assert_eq!(installed(&dir, "specular"), None);
+        assert_eq!(installed(&dir, "specular-mods"), None);
+
+        let old = dir.file("claude/skills/specular/SKILL.md", "main v1");
+        prefs::save_skill_hash(&places.preferences, MAIN_SKILL, &hash(&old).unwrap()).unwrap();
+        dir.file("claude/skills/specular/SKILL.md", "my own words");
+        update_skills(&places);
+        assert_eq!(installed(&dir, "specular").as_deref(), Some("my own words"));
+        assert_eq!(installed(&dir, "specular-mods"), None);
     }
 }

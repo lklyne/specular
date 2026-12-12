@@ -2,12 +2,15 @@
 //! changes everything else is built from.
 
 use std::ops::Range;
+use std::sync::Arc;
 
 use specular_doc::{EntityId, Rect};
 
 use super::history::{Change, EditHistory, Snapshot};
+use super::measure::{TextMeasure, TextSpec};
 use super::note::NoteSave;
 use super::segment;
+use super::stack::{Laid, Layout};
 
 /// What kind of text is being edited, which decides the keys that apply.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -76,6 +79,7 @@ pub struct TextEdit {
     pub(crate) active_ms: u64,
     /// The file the text is written to as it changes, for a Document.
     pub(crate) note: Option<NoteSave>,
+    laid: Laid,
 }
 
 impl TextEdit {
@@ -94,7 +98,21 @@ impl TextEdit {
             origin,
             active_ms: 0,
             note: None,
+            laid: Laid::default(),
         }
+    }
+
+    /// The text as it stands, laid out as `spec` says: a Document's source
+    /// as stacked rows.
+    pub(crate) fn layout(&self, spec: &TextSpec, measure: &Arc<dyn TextMeasure>) -> Layout {
+        (self.laid).get(&self.text, spec, self.is_note(), measure)
+    }
+
+    /// Brings the layout up to the text as it stands, set as `spec` says.
+    /// Only the rows that changed are measured.
+    pub(crate) fn relayout(&mut self, spec: &TextSpec, measure: &Arc<dyn TextMeasure>) {
+        let stacked = self.is_note();
+        (self.laid).refresh(&self.text, spec, stacked, measure);
     }
 
     /// The entity whose text this is.

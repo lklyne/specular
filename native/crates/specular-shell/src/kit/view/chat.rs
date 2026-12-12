@@ -16,9 +16,10 @@ mod artifacts;
 mod avatar;
 mod chips;
 mod composer;
+pub(crate) mod composer_box;
 mod date;
 mod header;
-mod paste;
+pub(crate) mod paste;
 mod run_bar;
 mod transcript;
 
@@ -76,7 +77,7 @@ impl ChatUi {
         // plain Enter and inserts nothing for it.
         let input = cx.new(|cx| {
             TextareaState::new(window, cx)
-                .auto_grow(composer::MIN_ROWS, composer::MAX_ROWS)
+                .auto_grow(composer_box::MIN_ROWS, composer_box::MAX_ROWS)
                 .submit_on_enter(true)
         });
         let events =
@@ -156,12 +157,9 @@ impl ShellView {
             v_flex()
                 .id("chat-panel")
                 .occlude()
-                .w(px(model.width))
-                .h_full()
-                .flex_shrink_0()
-                .pt(px(theme::CHROME_HEIGHT))
-                .bg(theme::solid(theme::panel()))
-                .border_l_1()
+                .size_full()
+                .bg(super::material::panel_fill(theme::panel()))
+                .border_l(crate::theme::line())
                 .border_color(theme::solid(theme::chrome_border()))
                 .child(self.chat_header(model, cx))
                 .child(body)
@@ -184,8 +182,13 @@ impl ShellView {
 
     /// The strip over the panel's left edge. Dragging it asks for the width
     /// that puts the edge under the pointer, and the model keeps that within
-    /// its limits.
-    pub(super) fn chat_resize_handle(&self, model: &ChatModel) -> Option<impl IntoElement + use<>> {
+    /// its limits. The panel's right edge is `right` points from the
+    /// window's left.
+    pub(super) fn chat_resize_handle(
+        &self,
+        model: &ChatModel,
+        right: f32,
+    ) -> Option<impl IntoElement + use<>> {
         if !model.visible {
             return None;
         }
@@ -199,9 +202,9 @@ impl ShellView {
                 .id("chat-resize")
                 .occlude()
                 .absolute()
-                .top(px(theme::CHROME_HEIGHT))
+                .top(px(theme::chrome_top()))
                 .bottom_0()
-                .right(px(model.width - RESIZE_HANDLE / 2.0))
+                .left(px(right - model.width - RESIZE_HANDLE / 2.0))
                 .w(px(RESIZE_HANDLE))
                 .cursor(CursorStyle::ResizeLeftRight)
                 .on_mouse_down(MouseButton::Left, move |_, _, cx| {
@@ -219,8 +222,7 @@ impl ShellView {
                                     if phase != DispatchPhase::Capture || !drag.get() {
                                         return;
                                     }
-                                    let right = window.viewport_size().width;
-                                    let width = f32::from(right - event.position.x);
+                                    let width = right - f32::from(event.position.x);
                                     app_canvas::dispatch(Event::Action(Action::Chat(
                                         ChatAction::Resize(width),
                                     )));

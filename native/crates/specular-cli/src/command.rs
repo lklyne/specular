@@ -1,45 +1,10 @@
 //! A browse command as Specular reads it before agent-browser runs it:
-//! the verb, the `@eN` ref, what the cursor should say, and the element a
-//! selector or locator names.
+//! the verb, the `@eN` ref, and whether it changes the page.
 
-use serde_json::{Value, json};
+use crate::args::VALUE_FLAGS;
 
-/// agent-browser's flags that take a value, skipped when looking for the
-/// verb and its positionals.
-const VALUE_FLAGS: &[&str] = &[
-    "--cdp",
-    "--session",
-    "--viewport",
-    "--timeout",
-    "--selector",
-    "--format",
-    "--depth",
-    "--wait",
-    "--attr",
-    "--baseline",
-    "--screenshot-format",
-    "--screenshot-quality",
-    "--screenshot-dir",
-    "--max-output",
-    "--download-path",
-    "--executable-path",
-    "--extension",
-    "--headers",
-    "--body",
-    "--filter",
-    "--profile",
-    "--session-name",
-    "--device",
-    "--color-scheme",
-    "--idle-timeout",
-    "--name",
-    "-s",
-    "-d",
-    "-p",
-];
-
-/// The verbs that change a page, and so get a pre-scroll, a staleness
-/// check and the address after.
+/// The verbs that change a page, and so get a staleness check and the
+/// address after.
 const MUTATIONS: &[&str] = &["click", "fill", "type", "select"];
 
 /// The locators `find` takes before its value and action.
@@ -78,22 +43,6 @@ pub(crate) fn blocked(verb: &str) -> Option<&'static str> {
     })
 }
 
-/// The cursor's label for what an effective verb does.
-fn label(verb: &str) -> Option<&'static str> {
-    Some(match verb {
-        "snapshot" | "eval" | "focus" => "inspect_page",
-        "click" => "click_target",
-        "fill" | "type" | "keyboard" => "type_text",
-        "select" => "select_option",
-        "wait" => "wait_page",
-        "scroll" => "scroll_page",
-        "get" | "clipboard" => "read_content",
-        "query-elements" | "find" => "find_target",
-        "screenshot" => "take_screenshot",
-        _ => return None,
-    })
-}
-
 /// Whether `word` is a snapshot ref such as `@e12`.
 pub(crate) fn is_ref(word: &str) -> bool {
     word.strip_prefix("@e")
@@ -109,7 +58,8 @@ pub(crate) struct Parsed {
     pub(crate) verb: Option<String>,
     /// The first `@eN` after the verb.
     pub(crate) target_ref: Option<String>,
-    /// The words after the verb that are not flags or their values.
+    /// The words after the verb that are not flags or their values, with
+    /// every word after `--`.
     pub(crate) positionals: Vec<String>,
 }
 
@@ -118,20 +68,25 @@ impl Parsed {
     pub(crate) fn new(argv: Vec<String>) -> Self {
         let mut parsed = Self::default();
         let mut at = 0;
+        let mut literal = false;
         while let Some(word) = argv.get(at) {
-            if VALUE_FLAGS.contains(&word.as_str()) {
+            if !literal && VALUE_FLAGS.contains(&word.as_str()) {
                 at += 2;
                 continue;
             }
             at += 1;
-            if word.starts_with('-') {
+            if !literal && word == "--" {
+                literal = true;
+                continue;
+            }
+            if !literal && word.starts_with('-') {
                 continue;
             }
             if parsed.verb.is_none() {
                 parsed.verb = Some(word.clone());
                 continue;
             }
-            if parsed.target_ref.is_none() && is_ref(word) {
+            if !literal && parsed.target_ref.is_none() && is_ref(word) {
                 parsed.target_ref = Some(word.clone());
             }
             parsed.positionals.push(word.clone());
@@ -144,8 +99,7 @@ impl Parsed {
         self.positionals.get(index).map(String::as_str)
     }
 
-    /// The verb as the cursor should read it: `find text "Go" click` is a
-    /// click.
+    /// The verb as it acts: `find text "Go" click` is a click.
     pub(crate) fn effective(&self) -> Option<&str> {
         let verb = self.verb.as_deref()?;
         if verb != "find" {
@@ -166,52 +120,5 @@ impl Parsed {
     /// The mutation this command makes, if any.
     pub(crate) fn mutation(&self) -> Option<&str> {
         self.effective().filter(|verb| MUTATIONS.contains(verb))
-    }
-
-    /// The cursor's label for it.
-    pub(crate) fn label(&self) -> Option<&'static str> {
-        self.effective().and_then(label)
-    }
-
-    /// The element a selector, a `text=` locator or a `find role|testid`
-    /// locator names, for the cursor to move to before agent-browser finds
-    /// it. `None` for a ref, and for a verb with no target.
-    pub(crate) fn target_query(&self) -> Option<Value> {
-        let verb = self.verb.as_deref()?;
-        if verb == "find" {
-            let (kind, value) = (self.nth(0)?, self.nth(1)?);
-            let name = (self.argv.iter().position(|word| word == "--name"))
-                .and_then(|at| self.argv.get(at + 1));
-            let selector = match kind {
-                "role" => format!("[role=\"{value}\"]"),
-                "testid" => format!("[data-testid=\"{value}\"]"),
-                _ => return None,
-            };
-            return Some(json!({ "selector": selector, "text": null, "name": name }));
-        }
-        if !MUTATIONS.contains(&verb) || self.target_ref.is_some() {
-            return None;
-        }
-        let target = self.nth(0).filter(|target| !is_ref(target))?;
-        Some(match target.strip_prefix("text=") {
-            Some(text) => json!({ "selector": null, "text": text, "name": null }),
-            None => json!({ "selector": target, "text": null, "name": null }),
-        })
-    }
-
-    /// What to scroll into view before a mutation: its ref or selector.
-    /// agent-browser's `scrollintoview` has no text locator.
-    pub(crate) fn scroll_target(&self) -> Option<&str> {
-        if !self
-            .verb
-            .as_deref()
-            .is_some_and(|verb| MUTATIONS.contains(&verb))
-        {
-            return None;
-        }
-        if let Some(target) = &self.target_ref {
-            return Some(target);
-        }
-        self.nth(0).filter(|target| !target.starts_with("text="))
     }
 }

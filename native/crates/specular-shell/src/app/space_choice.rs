@@ -10,12 +10,10 @@
 
 use std::path::{Path, PathBuf};
 
-use specular_interact::{Action, Event, RepoAction};
-
 use super::runtime::{Runtime, ShellWindow};
 
 /// A folder the app asked the user for.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FolderAsk {
     /// A space to open, or to make when `create`, which only words the
     /// dialog.
@@ -23,28 +21,25 @@ pub enum FolderAsk {
         /// Whether the dialog is worded for making a space.
         create: bool,
     },
-    /// A repo to connect, or to bind `origin` to.
-    Repo {
-        /// The origin the repo is bound to, if one is named.
-        origin: Option<String>,
-    },
+    /// A folder to open as a project beside the ones open (ADR 0062).
+    Project,
 }
 
 impl FolderAsk {
     /// The words on the dialog's button.
-    pub fn prompt(&self) -> &'static str {
+    pub const fn prompt(self) -> &'static str {
         match self {
             Self::Space { create: true } => "Create space",
             Self::Space { create: false } => "Open space",
-            Self::Repo { .. } => "Choose repo folder",
+            Self::Project => "Open project",
         }
     }
 
     /// The variable that answers in place of the dialog, for scripted runs.
-    const fn variable(&self) -> &'static str {
+    const fn variable(self) -> &'static str {
         match self {
             Self::Space { .. } => "SPECULAR_SPACE_PICK",
-            Self::Repo { .. } => "SPECULAR_REPO_PICK",
+            Self::Project => "SPECULAR_PROJECT_PICK",
         }
     }
 }
@@ -71,14 +66,7 @@ impl<W: ShellWindow> Runtime<W> {
     pub fn folder_chosen(&mut self, ask: FolderAsk, folder: &Path) {
         match ask {
             FolderAsk::Space { .. } => self.choose_space(folder),
-            FolderAsk::Repo { origin } => {
-                let path = folder.to_string_lossy().into_owned();
-                let action = match origin {
-                    Some(origin) => RepoAction::Bind { origin, path },
-                    None => RepoAction::Connect(path),
-                };
-                self.dispatch(Event::Action(Action::Repo(action)));
-            }
+            FolderAsk::Project => self.open_project(folder),
         }
     }
 
@@ -94,16 +82,27 @@ impl<W: ShellWindow> Runtime<W> {
 
     /// Shows the open space's folder in the file manager.
     pub(super) fn reveal_space(&self) {
-        let Some(folder) = self.space.as_deref() else {
-            return;
-        };
-        let opener = if cfg!(target_os = "macos") {
-            "open"
-        } else {
-            "xdg-open"
-        };
-        if let Err(error) = std::process::Command::new(opener).arg(folder).spawn() {
-            tracing::warn!(folder = %folder.display(), "the space folder was not shown: {error}");
+        if let Some(folder) = self.space.as_deref() {
+            reveal(folder);
         }
+    }
+
+    /// Shows a project's folder in the file manager.
+    pub(super) fn reveal_project(&self, id: &specular_interact::ProjectId) {
+        if let Some(project) = self.app.space().project(id) {
+            reveal(Path::new(&project.folder));
+        }
+    }
+}
+
+/// Opens `folder` in the file manager.
+fn reveal(folder: &Path) {
+    let opener = if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    if let Err(error) = std::process::Command::new(opener).arg(folder).spawn() {
+        tracing::warn!(folder = %folder.display(), "the folder was not shown: {error}");
     }
 }

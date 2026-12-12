@@ -27,6 +27,9 @@ pub enum CdpAsk {
         page: EntityId,
         /// The page as a CDP client is told of it.
         target: Target,
+        /// The caller's session: the agent whose cursor stands for what is
+        /// said on the websocket.
+        agent: Option<String>,
     },
     /// An agent has just read the page: remember which load it saw, so a
     /// later click on a ref from before a navigation can be warned about.
@@ -40,7 +43,7 @@ impl CdpAsk {
     /// Adds what the route knew before the shell was asked to the shell's
     /// answer: the fields the Electron route sends beside the websocket.
     pub(crate) fn describe(&self, body: &mut Value) {
-        if let Self::Target { page, target } = self {
+        if let Self::Target { page, target, .. } = self {
             body["pageId"] = json!(page);
             body["targetId"] = json!(target.id);
             body["url"] = json!(target.url);
@@ -71,9 +74,9 @@ pub(crate) fn navigate(app: &App, id: &str, verb: &str) -> Result<Step, Response
 }
 
 /// `GET /pages/<id>/cdp-target`: a websocket that speaks CDP for this page
-/// and no other. The CLI hands it to agent-browser, which treats it as a
-/// browser with one page in it.
-pub(crate) fn cdp_target(app: &App, id: &str) -> Result<Step, Response> {
+/// and no other, for the caller's session. The CLI hands it to
+/// agent-browser, which treats it as a browser with one page in it.
+pub(crate) fn cdp_target(app: &App, request: &Request, id: &str) -> Result<Step, Response> {
     let page = find(app, id)?;
     let state = app.page_state(&page);
     let stored = app.page(&page).map(|page| page.url.clone());
@@ -84,7 +87,12 @@ pub(crate) fn cdp_target(app: &App, id: &str) -> Result<Step, Response> {
             .unwrap_or_default(),
         title: state.map_or_default(|state| state.title.clone()),
     };
-    Ok(Step::Cdp(CdpAsk::Target { page, target }))
+    let agent = request.session.clone();
+    Ok(Step::Cdp(CdpAsk::Target {
+        page,
+        target,
+        agent,
+    }))
 }
 
 /// `POST /pages/<id>/snapshot-seen`.

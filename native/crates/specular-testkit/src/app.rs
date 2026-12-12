@@ -1,12 +1,13 @@
 //! [`TestApp`]: construction, accessors, undo and the undo assertion.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use glam::Vec2;
 use specular_doc::{Document, Entity, EntityId, ItemId, Rect};
 use specular_interact::{Action, App, Driver, Effect, Event, PageNotice, Selection, Session};
 
-use crate::{FixedAdvance, doc_snapshot, fixtures};
+use crate::{Counted, doc_snapshot, fixtures};
 
 /// More undo steps than any test records. Reaching it means undo is not
 /// consuming its stack.
@@ -19,6 +20,8 @@ pub struct TestApp {
     pub(crate) driver: Driver,
     /// The document the test started from.
     start: Document,
+    /// How many layouts the text measure has made.
+    measured: Arc<AtomicUsize>,
 }
 
 impl TestApp {
@@ -53,13 +56,16 @@ impl TestApp {
     }
 
     /// An app with an empty document. Text is measured by a default
-    /// [`FixedAdvance`]: 10 units a character and 20 a line.
+    /// [`FixedAdvance`](crate::measure::FixedAdvance): 10 units a character and 20 a line.
     pub fn empty() -> Self {
         let mut app = App::new(0);
-        app.set_text_measure(Arc::new(FixedAdvance::default()));
+        let measure = Counted::default();
+        let measured = Arc::clone(&measure.calls);
+        app.set_text_measure(Arc::new(measure));
         Self {
             driver: Driver::new(app),
             start: Document::new(),
+            measured,
         }
     }
 
@@ -77,6 +83,12 @@ impl TestApp {
             page: EntityId::new(id),
             notice,
         })
+    }
+
+    /// How many texts have been laid out since the app was made: a line of a
+    /// Document's source counts as one.
+    pub fn measured(&self) -> usize {
+        self.measured.load(Ordering::Relaxed)
     }
 
     /// The app under test.

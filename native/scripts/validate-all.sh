@@ -73,24 +73,20 @@ headless() { SCENARIO_OUT="$1/runs" fixtures/scenarios/run.sh; }
 
 kit() { SCENARIO_OUT="$1/runs" fixtures/scenarios/run.sh --kit; }
 
-# The patched agent-browser the CLI's browse verbs and the release bundle
-# need (scripts/build-agent-browser.sh), built once a run. AGENT_BROWSER_BIN
-# names one already built.
+# The agent-browser the CLI's browse verbs and the release bundle run
+# (scripts/fetch-agent-browser.sh). AGENT_BROWSER_BIN names another.
 agent_browser() {
-    local built="$out/agent-browser-path"
     if [ -n "${AGENT_BROWSER_BIN:-}" ]; then
         echo "$AGENT_BROWSER_BIN"
-    elif [ -s "$built" ]; then
-        cat "$built"
     else
-        scripts/build-agent-browser.sh | tail -n 1 | tee "$built"
+        scripts/fetch-agent-browser.sh | tail -n 1
     fi
 }
 
 # The CEF bundle is the bare layout bundle-macos.sh makes. The CLI goes on
 # the PATH as `specular` so run.sh also runs cef/cli-pages.sh, and drives the
-# patched agent-browser: an older one on the PATH lacks the hook the cursor
-# needs and some verbs the CLI sends.
+# pinned agent-browser: another one on the PATH may lack verbs or flags the
+# CLI sends.
 cef() {
     local bin="$1/bin" browser
     cargo build -p specular-shell --features cef &&

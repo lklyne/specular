@@ -188,8 +188,8 @@ fn glyph(icon: Icon) -> Glyph {
         Icon::DrawHighlightTool => tools::MARKER_TOOL,
         Icon::CommentTool => tools::COMMENT_TOOL,
         Icon::InspectTool => tools::INSPECT_TOOL,
-        Icon::Repo => lucide::FOLDER_CODE,
         Icon::Shape(kind) => popup::shape(kind),
+        Icon::Star => popup::STAR,
         Icon::AlignLeft => lucide::ALIGN_LEFT,
         Icon::AlignCenter => lucide::ALIGN_CENTER,
         Icon::AlignRight => lucide::ALIGN_RIGHT,
@@ -231,6 +231,7 @@ fn glyph(icon: Icon) -> Glyph {
         Icon::EyeOff => lucide::EYE_OFF,
         Icon::Expand => lucide::MAXIMIZE,
         Icon::Minimize => lucide::MINIMIZE,
+        Icon::Canvas => sidebar::CANVAS,
         Icon::File => sidebar::FILE,
         Icon::FileText => sidebar::FILE_TEXT,
         Icon::Image => sidebar::IMAGE,
@@ -243,6 +244,8 @@ fn glyph(icon: Icon) -> Glyph {
         Icon::MessageSquare => sidebar::MESSAGE_SQUARE,
         Icon::Tablet => sidebar::TABLET,
         Icon::Laptop => sidebar::LAPTOP,
+        Icon::Command => sidebar::COMMAND,
+        Icon::CirclePlus => sidebar::CIRCLE_PLUS,
     }
 }
 
