@@ -57,6 +57,8 @@ pub struct App {
     /// The yrs client id this app shares canvases as, when it is not a
     /// random one.
     pub(crate) share_client: Option<u64>,
+    /// What the shell can host.
+    pub(crate) caps: crate::ShellCaps,
 }
 
 impl App {
@@ -129,6 +131,12 @@ impl App {
     /// selection is still within it.
     pub fn entered_group(&self) -> Option<&EntityId> {
         self.session.entered_group.as_ref()
+    }
+
+    /// What the shell can host, as it said with
+    /// [`Event::ShellCaps`](crate::Event::ShellCaps).
+    pub fn shell_caps(&self) -> crate::ShellCaps {
+        self.caps
     }
 
     /// Whether there is a step to undo.

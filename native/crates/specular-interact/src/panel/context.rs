@@ -158,10 +158,12 @@ fn canvas(app: &App, id: &CanvasId) -> Option<Vec<Section>> {
     ]])
 }
 
-/// The items of the registry commands `names`, in order.
+/// The items of the registry commands `names`, in order, leaving out what
+/// the shell cannot host.
 fn commands(app: &App, names: &[&str]) -> Section {
     (names.iter())
         .filter_map(|name| menu::command_item(app, name))
+        .filter(|item| app.caps.allows(&item.action))
         .map(named)
         .collect()
 }
@@ -178,10 +180,11 @@ fn empty(app: &App) -> Vec<Section> {
 fn selection(app: &App) -> Vec<Section> {
     let selection = &app.session.selection;
     let entities = selection.entities().count();
-    let page = selection
-        .single_entity()
-        .and_then(|id| app.document.entity(id))
-        .is_some_and(|it| crate::app::is_page(app, it));
+    let page = app.caps.pages
+        && selection
+            .single_entity()
+            .and_then(|id| app.document.entity(id))
+            .is_some_and(|it| crate::app::is_page(app, it));
     let mut sections: Vec<Section> = Vec::new();
     if page {
         sections.push(
@@ -245,7 +248,7 @@ pub fn context_menu(app: &App, target: &MenuTarget) -> Option<ControlsModel> {
             options: items.into_iter().map(option).collect(),
         })
         .collect();
-    if matches!(target, MenuTarget::Selection(_)) && only_pages(app) {
+    if matches!(target, MenuTarget::Selection(_)) && app.caps.pages && only_pages(app) {
         // Under the page's own section when the menu has one.
         let at = usize::from(app.session.selection.single_entity().is_some());
         content.insert(

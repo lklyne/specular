@@ -103,6 +103,7 @@ mod select_all;
 mod settings;
 mod share_button;
 mod shared;
+mod shell_caps;
 mod showing;
 mod sidebar;
 mod space;
@@ -224,6 +225,7 @@ pub use settings::{
 };
 pub use share_button::{LinkScope, ShareAction, ShareLinks};
 pub use shared::ShareEvent;
+pub use shell_caps::ShellCaps;
 pub use showing::turn::Turning;
 pub use showing::{Lens, SavedTab, Showing};
 pub use sidebar::{

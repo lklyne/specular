@@ -44,7 +44,7 @@ use specular_core::{
 use specular_doc::{Annotation, AnnotationId, CanvasError, Document, EntityId, Kind};
 use specular_interact::{
     Action, App, Appearance, Effect, Event, ImageKey, ImageNotice, KeyInput, NoteNotice,
-    PageNotice, PointerInput, TextMeasure, Tool, WheelInput, update,
+    PageNotice, PointerInput, ShellCaps, TextMeasure, Tool, WheelInput, update,
 };
 
 use crate::{Access, Policy};
@@ -235,6 +235,8 @@ impl Viewer {
             dirty: true,
         };
         viewer.app.set_share_client(id_seed);
+        // A browser hosts no live page, inspector, space folder or agent.
+        viewer.send(Event::ShellCaps(ShellCaps::NONE));
         viewer.send(Event::DocumentOpened(Box::new(document)));
         viewer.accept();
         Ok(viewer)

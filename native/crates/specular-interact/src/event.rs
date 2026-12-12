@@ -177,6 +177,9 @@ pub enum Event {
     /// right press on the canvas opens the menu's state, which the shell
     /// draws and picks from by name. A headless run never sends it.
     ShellChrome,
+    /// What the shell can host. A shell that hosts less than the desktop
+    /// sends it once at startup, and the app stops offering the rest.
+    ShellCaps(crate::ShellCaps),
     /// The viewport is laid out as under the shell's chrome, the chrome
     /// and the docked tools covering its edges, by a caller that draws
     /// none: a headless script, so it means what it means in a window.

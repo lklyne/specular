@@ -4,7 +4,7 @@
 **Date:** 2026-12-12
 **Amends:** [ADR 0049](./0049-view-and-comment-web-client.md), where a web viewer could never edit, and [ADR 0050](./0050-live-rooms-for-shared-canvases.md), where the web viewer only followed the room.
 **Related:** [ADR 0048](./0048-crdt-sync-as-a-yrs-mirror.md), the yrs mirror whose updates the browser now sends.
-**Code:** `native/crates/specular-web/src/{access,viewer,viewer/edit,viewer/live,keys,web}.rs`, tests in `native/crates/specular-web/tests/it/edit.rs`; `native/crates/specular-interact/src/guest_comments.rs`, `src/shared.rs`; `native/crates/specular-sync/src/sync/guests.rs`; `web/app.js` (`sendLiveUpdates`).
+**Code:** `native/crates/specular-web/src/{access,viewer,viewer/edit,viewer/live,keys,web}.rs`, tests in `native/crates/specular-web/tests/it/edit.rs`; `native/crates/specular-interact/src/guest_comments.rs`, `src/shared.rs`, `src/shell_caps.rs`; `native/crates/specular-sync/src/sync/guests.rs`; `web/app.js` (`sendLiveUpdates`).
 
 ## Context
 
@@ -27,6 +27,6 @@ A share link has three scopes: view, comment and edit. The room already lets an 
 ## Consequences
 
 - Comments live in two stores. Comments made through the server's comment list (view and comment links, and edit links before the room answers) reach the desktop only when it pulls them. Comments made by an edit link on the live canvas are in the room. Resolving or deleting a guest comment still goes through the server's comment routes.
-- A revoked or reset edit link keeps its open socket until it reconnects. The server has to close those sockets.
-- Tools whose effects the browser cannot run (pages, inspect, files, agents) are still offered; their effects are dropped. Taking them out of the toolbar is the next slice.
+- Revoking or resetting an edit link closes its open sockets.
+- What the browser cannot host is never offered. The viewer sends `Event::ShellCaps(ShellCaps::NONE)` (`specular-interact/src/shell_caps.rs`): the page, inspect and Document tools leave the toolbar and their keys and `tool.set` do nothing; a paste or a duplicate leaves out pages at an address (an HTML file's page is kept, since it shows a file the canvas already names); a pasted address becomes a sticky with its text; pasted images and dropped files are refused; a page's dock keeps only arranging and annotating, its context menu loses the page's history and lists; the agent panel and `chat.*` do nothing. The desktop's default is every capability on.
 - The web page has no toolbar, tool options, dock or context menu yet. An edit link edits through the pan and comment buttons and the keyboard.

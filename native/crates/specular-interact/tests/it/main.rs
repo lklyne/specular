@@ -25,6 +25,7 @@ mod presence;
 mod resizes;
 mod self_anchor;
 mod shared;
+mod shell_caps;
 mod space;
 mod state;
 mod sync;

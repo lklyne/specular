@@ -89,7 +89,11 @@ pub fn update(app: &mut App, event: Event) -> Vec<Effect> {
             space::file_changed(app, &canvas, *document, &mut effects);
         }
         Event::Clipboard(content) => clipboard::on_read(app, content, &mut effects),
-        Event::FilesDropped { files, screen } => drop::on_drop(app, &files, screen, &mut effects),
+        Event::FilesDropped { files, screen } => {
+            if app.caps.files {
+                drop::on_drop(app, &files, screen, &mut effects);
+            }
+        }
         Event::ElementAt {
             page,
             point,
@@ -105,6 +109,7 @@ pub fn update(app: &mut App, event: Event) -> Vec<Effect> {
         Event::Control(id, keys) => crate::panel::activate_control(app, &id, keys, &mut effects),
         Event::ContextMenu(screen) => crate::panel::open_menu_at(app, screen),
         Event::ShellChrome => app.session.panel = crate::PanelUi::drawn_by_shell(),
+        Event::ShellCaps(caps) => app.caps = caps,
         Event::ChromeLayout => app.session.panel.chrome_covers = true,
         Event::LayoutsLoaded(read) => app.chrome.load(*read),
         Event::KeymapLoaded(keymap) => app.keymap = keymap,
@@ -207,6 +212,9 @@ fn set_tool_variant(app: &mut App, patch: ToolDefaultPatch, effects: &mut Vec<Ef
 
 #[expect(clippy::too_many_lines, reason = "one arm per action")]
 pub(crate) fn run_action(app: &mut App, action: Action, effects: &mut Vec<Effect>) {
+    if !app.caps.allows(&action) {
+        return;
+    }
     match action {
         // Escape puts a field's old value back before it does anything else,
         // and closes an open dropdown before it backs out of anything.
