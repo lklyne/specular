@@ -2,7 +2,8 @@
 //! cannot host something never offers it: its tool is not in the toolbar,
 //! its actions do nothing, its dock and menu controls are not there, and a
 //! paste or a duplicate leaves out what it would make of it. A browser
-//! (ADR 0065) has no page host, inspector, space folder or agent.
+//! (ADR 0065) has no page host, inspector, space folder or agent, but an
+//! edit link can still make Documents: their text travels with the canvas.
 
 use specular_doc::{Entity, Kind};
 
@@ -20,9 +21,13 @@ pub struct ShellCaps {
     pub pages: bool,
     /// The inspect tool, which reads a live page's DOM.
     pub inspect: bool,
-    /// Writing files into the space: dropped files, pasted images and new
-    /// Documents.
+    /// The space folder: dropped files and pasted images are written into
+    /// it, and on a shared canvas what it holds for a Document is the text
+    /// the canvas shares.
     pub files: bool,
+    /// New Documents. A shell without the space folder can still make one:
+    /// its text reaches the folder through the canvas's peers.
+    pub notes: bool,
     /// The agent threads and their panel.
     pub agents: bool,
 }
@@ -33,6 +38,7 @@ impl Default for ShellCaps {
             pages: true,
             inspect: true,
             files: true,
+            notes: true,
             agents: true,
         }
     }
@@ -44,6 +50,7 @@ impl ShellCaps {
         pages: false,
         inspect: false,
         files: false,
+        notes: false,
         agents: false,
     };
 
@@ -53,7 +60,7 @@ impl ShellCaps {
         match tool {
             Tool::AddPage => self.pages,
             Tool::Inspect => self.inspect,
-            Tool::AddDocument => self.files,
+            Tool::AddDocument => self.notes,
             Tool::Select
             | Tool::AddText
             | Tool::AddSticky

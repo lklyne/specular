@@ -21,4 +21,4 @@ mod order;
 mod sync;
 mod touched;
 
-pub use sync::{CanvasSync, SyncError};
+pub use sync::{CanvasSync, SyncError, changed_span};

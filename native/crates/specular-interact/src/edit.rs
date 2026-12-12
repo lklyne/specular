@@ -33,6 +33,7 @@ mod lists;
 mod measure;
 mod motion;
 pub(crate) mod note;
+pub(crate) mod note_shared;
 mod pointer;
 mod read;
 mod segment;

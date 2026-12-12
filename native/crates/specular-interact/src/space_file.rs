@@ -37,6 +37,21 @@ pub fn resolve_file(file: &str, space: Option<&Path>) -> Option<PathBuf> {
     Some(space?.join(path))
 }
 
+/// Whether `file` names a file inside the space folder: a relative path
+/// that never climbs out of it. A peer of a shared canvas may write only
+/// these.
+pub(crate) fn is_inside_space(file: &str) -> bool {
+    use std::path::Component;
+    let file = file.strip_prefix(SPACE_TOKEN).unwrap_or(file);
+    // A colon starts a URL scheme or a Windows drive; a backslash may be a
+    // separator to whoever opens the folder next.
+    !file.contains(':')
+        && !file.starts_with('\\')
+        && !file.split('\\').any(|part| part == "..")
+        && (Path::new(file).components())
+            .all(|part| matches!(part, Component::Normal(_) | Component::CurDir))
+}
+
 /// The URL a page loads the file `file` from: the file on disk as a
 /// `file://` URL, so the files it links to are found next to it. A web URL
 /// is itself, and a file with no space folder to find it in is blank.

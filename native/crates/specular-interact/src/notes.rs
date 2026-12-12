@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use specular_doc::{Document, EntityId, Kind};
 
-use crate::edit::{frame, note};
+use crate::edit::{frame, note, note_shared};
 use crate::scroll_follow::placed_rect;
 use crate::{App, Effect, Hit, WheelInput, hit_test};
 
@@ -188,6 +188,13 @@ pub(crate) fn reopen(app: &mut App, effects: &mut Vec<Effect>) {
     notes.scroll.retain(|entity, _| shows_note(entity));
     notes.heights.retain(|entity, _| shows_note(entity));
     notes.ticks.retain(|entity, _| shows_note(entity));
+    // A text the document holds, as a joined canvas does, is newer than
+    // any read of the file kept from before.
+    for (file, text) in document.notes() {
+        if notes.by_file.contains_key(file) {
+            notes.set_ready(file, text);
+        }
+    }
     request_new(app, effects);
 }
 
@@ -207,8 +214,9 @@ pub(crate) fn on_notice(app: &mut App, file: &str, notice: NoteNotice, effects: 
             if note::on_disk_change(app, file, &disk, effects) {
                 return;
             }
-            // An undo goes back from the text the file has now.
-            if app.document.note(file).is_some() {
+            // An undo goes back from the text the file has now, and peers
+            // see the file as it is.
+            if app.document.note(file).is_some() || note_shared::holds_reads(app) {
                 note::hold(app, file, &disk);
             }
             NoteState::Ready(disk.into())

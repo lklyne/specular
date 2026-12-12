@@ -344,6 +344,7 @@ fn start(app: &mut App, effects: &mut Vec<Effect>) {
     if app.history.is_shared() {
         return;
     }
+    edit::note_shared::hold_read(app);
     let shareable = crate::guest_comments::shareable(app);
     let mut sync = match app.share_client {
         Some(client) => CanvasSync::new_as(&shareable, client),
@@ -391,12 +392,16 @@ fn receive(app: &mut App, canvas: &CanvasId, update: &[u8], effects: &mut Vec<Ef
     // As an undo does, keep the page hosts, the notes and the selection in
     // step with what the peer changed. Unlike an undo it lands mid-drag
     // too: the drag's next frame writes over any field they share.
+    // The edit's text goes in first, so the peer's change merges with it
+    // and comes back into the edit as only the peer's.
+    edit::note_shared::share_working_text(app, effects);
     let before = pages::snapshot(app);
     let notes_before = edit::note::held(app);
     if !app.history.receive(update, &mut app.document) {
         return;
     }
-    edit::note::write_stepped(app, &notes_before, effects);
+    edit::note_shared::take_peer_text(app);
+    edit::note_shared::write_received(app, &notes_before, effects);
     drop_dangling(app, effects);
     pages::reconcile(&before, app, effects);
 }

@@ -73,6 +73,26 @@ pub struct ColumnMeasure {
     pub targets: Vec<(u32, Rect)>,
 }
 
+/// A Document's measure is what the app is told of its rows: how tall they
+/// are and where its tick boxes landed.
+impl From<ColumnMeasure> for specular_interact::NoteLayout {
+    fn from(measure: ColumnMeasure) -> Self {
+        let ticks = (measure.targets.into_iter())
+            .map(|(task, rect)| specular_interact::TickBox {
+                task,
+                x: rect.x,
+                y: rect.y,
+                width: rect.width,
+                height: rect.height,
+            })
+            .collect();
+        Self {
+            height: measure.height,
+            ticks,
+        }
+    }
+}
+
 /// A thin filled rect placed against a [`Row`]. The renderer draws it with
 /// the text, so it is meant for lines a few units thick, not for fills.
 #[derive(Debug, Clone, Copy, PartialEq)]

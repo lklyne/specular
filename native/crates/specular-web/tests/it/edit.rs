@@ -34,6 +34,9 @@ pub(crate) struct Live {
     pub(crate) room: Room,
     pub(crate) desktop: TestApp,
     pub(crate) viewer: Viewer,
+    /// What the desktop asked its shell for besides sending to the room,
+    /// since a test last took it.
+    pub(crate) desktop_effects: Vec<Effect>,
 }
 
 /// The desktop shares the canvas the viewer was published with; the viewer
@@ -44,7 +47,16 @@ pub(crate) fn live(access: Access, connect: bool) -> Live {
 
 /// As [`live`], on the published canvas `published`.
 pub(crate) fn live_on(published: &str, access: Access, connect: bool) -> Live {
-    let mut desktop = TestApp::from_canvas(published);
+    live_from(TestApp::from_canvas(published), published, access, connect)
+}
+
+/// As [`live_on`], with `desktop` showing the published canvas.
+pub(crate) fn live_from(
+    mut desktop: TestApp,
+    published: &str,
+    access: Access,
+    connect: bool,
+) -> Live {
     desktop.send(Event::Share(ShareEvent::Start));
     let state = sent(&mut desktop).remove(0);
     let (sync, document) = match CanvasSync::join(&state) {
@@ -55,6 +67,7 @@ pub(crate) fn live_on(published: &str, access: Access, connect: bool) -> Live {
         room: Room { sync, document },
         desktop,
         viewer: viewer_of(published, access),
+        desktop_effects: Vec::new(),
     };
     if connect {
         live.connect();
@@ -72,7 +85,7 @@ impl Live {
     /// What the desktop sent reaches the room and nobody else, as while
     /// the viewer's socket is closed.
     fn desktop_to_room(&mut self) {
-        for update in sent(&mut self.desktop) {
+        for update in self.desktop_sent() {
             self.room.take(&update);
         }
     }
@@ -81,7 +94,7 @@ impl Live {
     pub(crate) fn shuttle(&mut self) {
         for round in 0.. {
             assert!(round < 8, "the peers kept sending");
-            let from_desktop = sent(&mut self.desktop);
+            let from_desktop = self.desktop_sent();
             let from_viewer = self.viewer.take_live_updates();
             if from_desktop.is_empty() && from_viewer.is_empty() {
                 return;
@@ -97,6 +110,19 @@ impl Live {
                 self.desktop.send(Event::Share(event));
             }
         }
+    }
+
+    /// What the desktop sent to the room; the rest of its effects are
+    /// kept in `desktop_effects`.
+    fn desktop_sent(&mut self) -> Vec<Vec<u8>> {
+        let mut updates = Vec::new();
+        for effect in self.desktop.take_effects() {
+            match effect {
+                Effect::ShareSend { update, .. } => updates.push(update),
+                other => self.desktop_effects.push(other),
+            }
+        }
+        updates
     }
 
     #[track_caller]

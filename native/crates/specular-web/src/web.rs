@@ -8,6 +8,7 @@
 mod chrome;
 mod local;
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use glam::Vec2;
@@ -17,13 +18,13 @@ use specular_core::{
     FrameEvent, FrameLayer, Modifiers, PageEvent, PageFrame, PixelSize, PointerButton,
     PointerEventKind,
 };
-use specular_scene::{ImageId, ViewCache};
+use specular_scene::{ColumnMeasure, ImageId, ViewCache};
 use wasm_bindgen::prelude::*;
 use web_sys::HtmlCanvasElement;
 use web_time::Instant;
 
 use crate::keys::{control_as_command, key_input};
-use specular_doc::AnnotationId;
+use specular_doc::{AnnotationId, EntityId};
 use specular_interact::ImageKey;
 
 use crate::Access;
@@ -53,6 +54,8 @@ pub struct WebViewer {
     owed: bool,
     /// Whether the browser runs on a Mac, where Command makes the chords.
     mac: bool,
+    /// What each Document's rows measured when the app was last told.
+    note_layouts: HashMap<EntityId, ColumnMeasure>,
 }
 
 /// Whether the browser runs on a Mac, from `navigator.platform`.
@@ -164,6 +167,7 @@ impl WebViewer {
             scale: 1.0,
             owed: false,
             mac: on_a_mac(),
+            note_layouts: HashMap::new(),
         })
     }
 
@@ -457,6 +461,7 @@ impl WebViewer {
         // desktop, and the first frame once it has settled sharpens it.
         let zooming = self.viewer.app().zoom_moving();
         self.owed = self.draw(zooming) || zooming;
+        self.report_note_layouts();
         Ok(true)
     }
 }
@@ -488,6 +493,21 @@ impl WebViewer {
             }
         }
         Ok(())
+    }
+
+    /// Tells the viewer how the rows of each Document drawn came out, when
+    /// that changed since it was last told: a Document scrolls and its
+    /// tasks tick by it.
+    fn report_note_layouts(&mut self) {
+        let changed: Vec<_> = (self.gpu.compositor.column_measures().iter())
+            .filter(|(entity, measure)| self.note_layouts.get(entity) != Some(measure))
+            .cloned()
+            .collect();
+        self.note_layouts.extend(changed.iter().cloned());
+        let layouts = (changed.into_iter())
+            .map(|(entity, measure)| (entity, measure.into()))
+            .collect();
+        self.viewer.note_layouts(layouts);
     }
 
     /// Draws a frame. Returns whether its text is still settling, so the

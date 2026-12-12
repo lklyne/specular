@@ -964,7 +964,11 @@ fn observe(
 /// Where `old` and `new` differ: the byte offset of the first difference,
 /// how many bytes of `old` go, and what of `new` takes their place. Offsets
 /// fall on character boundaries.
-fn changed_span<'a>(old: &str, new: &'a str) -> (usize, usize, &'a str) {
+/// The one span of `old` that `new` replaced, as the byte offset it starts
+/// at, how many bytes of `old` it covers, and what `new` has there: the
+/// longest common prefix and suffix are left out. A note's shared text is
+/// edited by this span, so an edit elsewhere in it is not disturbed.
+pub fn changed_span<'a>(old: &str, new: &'a str) -> (usize, usize, &'a str) {
     let prefix: usize = (old.chars().zip(new.chars()))
         .take_while(|(a, b)| a == b)
         .map(|(c, _)| c.len_utf8())

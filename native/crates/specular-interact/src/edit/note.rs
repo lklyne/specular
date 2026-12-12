@@ -40,12 +40,20 @@ pub(crate) fn touch(app: &mut App) {
 }
 
 /// Writes `text` to `file`, and shows it at once wherever the file is shown.
-fn write(app: &mut App, file: &str, text: &str, effects: &mut Vec<Effect>) {
+/// A file nothing asked for yet, such as one a peer made, is then asked
+/// for, so the shell watches it; after the write, so the read finds it.
+pub(super) fn write(app: &mut App, file: &str, text: &str, effects: &mut Vec<Effect>) {
+    let asked = app.session.notes.get(file).is_some();
     app.session.notes.set_ready(file, text);
     effects.push(Effect::WriteNote {
         file: file.to_owned(),
         text: text.to_owned(),
     });
+    if !asked {
+        effects.push(Effect::LoadNote {
+            file: file.to_owned(),
+        });
+    }
 }
 
 /// The clock moved: writes the working text once it has been still for the
@@ -74,6 +82,7 @@ pub(crate) fn flush(app: &mut App, effects: &mut Vec<Effect>) {
     save.changed_ms = None;
     let (file, text) = (save.file.clone(), edit.text.clone());
     write(app, &file, &text, effects);
+    super::note_shared::share_working_text(app, effects);
 }
 
 /// The edit of a Document ended: the file gets the text if it is behind, and
@@ -84,6 +93,10 @@ pub(crate) fn finish(app: &mut App, edit: TextEdit, effects: &mut Vec<Effect>) {
     };
     if save.changed_ms.is_some() {
         write(app, &save.file, &edit.text, effects);
+    }
+    if super::note_shared::shares(app) {
+        super::note_shared::step_text(app, &save.file, edit.text, &edit.origin.text, effects);
+        return;
     }
     if edit.text == edit.origin.text {
         return;
@@ -235,9 +248,11 @@ fn conflict_name(file: &str, tag: &str) -> String {
 pub(crate) fn created(app: &mut App, file: String, rect: Rect, effects: &mut Vec<Effect>) {
     super::end(app, effects);
     // The file is known to be empty, so the edit need not wait for a read.
-    // The load still goes out, to have the file watched.
+    // The load still goes out, to have the file watched. The document holds
+    // the empty text, so a shared canvas's peers learn of the file too.
     app.session.notes.set_ready(&file, "");
     effects.push(Effect::LoadNote { file: file.clone() });
+    hold(app, &file, "");
     let id = EntityId::from(app.fresh_id().as_str());
     let kind = Kind::File(FileRef {
         file,

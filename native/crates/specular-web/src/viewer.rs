@@ -39,6 +39,7 @@ mod edit;
 mod guests;
 mod live;
 mod local;
+mod notes;
 
 pub use guests::GuestChange;
 
@@ -48,8 +49,8 @@ use specular_core::{
 };
 use specular_doc::{Annotation, AnnotationId, CanvasError, Document, EntityId, Kind};
 use specular_interact::{
-    Action, App, Appearance, Effect, Event, ImageKey, ImageNotice, KeyInput, NoteNotice,
-    PageNotice, PointerInput, ShellCaps, TextMeasure, Tool, WheelInput, update,
+    Action, App, Appearance, Effect, Event, ImageKey, ImageNotice, KeyInput, PageNotice,
+    PointerInput, ShellCaps, TextMeasure, Tool, WheelInput, update,
 };
 
 use crate::{Access, Policy};
@@ -184,6 +185,8 @@ pub struct Viewer {
     svg_jobs: Vec<SvgJob>,
     svgs_drawing: HashSet<ImageKey>,
     notes_waiting: Vec<String>,
+    /// Where the tags of the Documents made here are drawn from.
+    note_tags: u64,
     uploads: Vec<Upload>,
     /// The comments the server holds, shown as guests over the canvas's
     /// own. One with the id of the canvas's own comment is the newer.
@@ -236,6 +239,7 @@ impl Viewer {
             svg_jobs: Vec::new(),
             svgs_drawing: HashSet::new(),
             notes_waiting: Vec::new(),
+            note_tags: id_seed,
             uploads: Vec::new(),
             remote: Vec::new(),
             posted: Vec::new(),
@@ -255,7 +259,11 @@ impl Viewer {
         };
         viewer.app.set_share_client(id_seed);
         // A browser hosts no live page, inspector, space folder or agent.
-        viewer.send(Event::ShellCaps(ShellCaps::NONE));
+        // An edit link makes Documents, whose text goes through the room.
+        viewer.send(Event::ShellCaps(ShellCaps {
+            notes: access == Access::Edit,
+            ..ShellCaps::NONE
+        }));
         // An edit link's page draws the app's palette over the canvas.
         if access == Access::Edit {
             viewer.send(Event::FloatingChrome);
@@ -832,6 +840,8 @@ impl Viewer {
                 self.answer_waiting();
             }
             Effect::DropNote { file } => self.notes_waiting.retain(|waiting| *waiting != file),
+            Effect::CreateNote { rect } => self.create_note(rect, queue),
+            Effect::WriteNote { file, text } => self.write_note(file, &text),
             // A snapshot has no elements: a comment there is on the point.
             Effect::QueryElement { page, point } => queue.push(Event::ElementAt {
                 page,
@@ -869,8 +879,6 @@ impl Viewer {
             | Effect::SaveSpaceMeta
             | Effect::WriteAsset { .. }
             | Effect::CopyAsset { .. }
-            | Effect::WriteNote { .. }
-            | Effect::CreateNote { .. }
             | Effect::InspectAt { .. }
             | Effect::SaveRepos
             | Effect::ChooseSpace { .. }
@@ -951,7 +959,14 @@ impl Viewer {
     /// Answers the images and Documents asked for whose files have arrived,
     /// and, once every file has, the ones that are not there.
     fn answer_waiting(&mut self) {
-        let mut events = Vec::new();
+        let mut events: Vec<Event> = Vec::new();
+        let notes = std::mem::take(&mut self.notes_waiting);
+        for file in notes {
+            match self.note_text(&file) {
+                Some(notice) => events.push(Event::Note { file, notice }),
+                None => self.notes_waiting.push(file),
+            }
+        }
         let complete = self.files_complete;
         let files = &self.files;
         let uploads = &mut self.uploads;
@@ -988,18 +1003,6 @@ impl Viewer {
             };
             events.push(Event::Image {
                 image: *image,
-                notice,
-            });
-            false
-        });
-        self.notes_waiting.retain(|file| {
-            let notice = match files.get(file) {
-                Some(bytes) => NoteNotice::Text(String::from_utf8_lossy(bytes).into_owned()),
-                None if complete => NoteNotice::Missing,
-                None => return true,
-            };
-            events.push(Event::Note {
-                file: file.clone(),
                 notice,
             });
             false
