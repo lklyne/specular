@@ -85,6 +85,9 @@ pub(crate) struct Notes {
     heights: BTreeMap<EntityId, f32>,
     /// Where the renderer found each Document's tick boxes.
     ticks: BTreeMap<EntityId, Vec<TickBox>>,
+    /// The text on disk a refused write of each file last saved a conflict
+    /// copy of, until the file is read again.
+    copied: BTreeMap<String, String>,
 }
 
 impl Notes {
@@ -197,6 +200,7 @@ pub(crate) fn on_notice(app: &mut App, file: &str, notice: NoteNotice, effects: 
     };
     let state = match notice {
         NoteNotice::Text(disk) => {
+            app.session.notes.copied.remove(file);
             if matches!(known, NoteState::Ready(text) if **text == *disk) {
                 return;
             }
@@ -210,6 +214,19 @@ pub(crate) fn on_notice(app: &mut App, file: &str, notice: NoteNotice, effects: 
             NoteState::Ready(disk.into())
         }
         NoteNotice::Refused { disk, ours } => {
+            // A shell that refuses again over the same text has not learnt
+            // it from the first refusal, and would refuse every write: one
+            // copy of that text is kept, and the writes stop until the file
+            // is read again.
+            let notes = &mut app.session.notes;
+            if notes.copied.get(file) == Some(&disk) {
+                tracing::warn!(
+                    file,
+                    "a write was refused again over the same text; not retried"
+                );
+                return;
+            }
+            notes.copied.insert(file.to_owned(), disk.clone());
             note::keep_both(app, file, &disk, &ours, effects);
             return;
         }
