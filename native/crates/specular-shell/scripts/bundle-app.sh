@@ -141,6 +141,9 @@ main_keys() {
   <key>SUFeedURL</key><string>$FEED_URL</string>
   <key>SUPublicEDKey</key><string>$UPDATE_PUBLIC_KEY</string>
   <key>SUEnableAutomaticChecks</key><true/>
+  <key>NSBluetoothAlwaysUsageDescription</key><string>Websites you open in $APP_NAME can use Bluetooth, for example to sign in with a passkey on your phone.</string>
+  <key>NSCameraUsageDescription</key><string>Websites you open in $APP_NAME can ask to use your camera.</string>
+  <key>NSMicrophoneUsageDescription</key><string>Websites you open in $APP_NAME can ask to use your microphone.</string>
   <key>CFBundleDocumentTypes</key>
   <array><dict>
     <key>CFBundleTypeName</key><string>Canvas</string>
