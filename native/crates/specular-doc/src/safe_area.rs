@@ -61,13 +61,14 @@ const fn android(top: f64) -> Insets {
 
 fn insets(device_id: &str) -> Option<Insets> {
     Some(match device_id {
-        // The Dynamic Island of the iPhone 14 Pro to the iPhone 16. The
-        // folding phone is drawn as one of them, open or closed.
-        "iphone-14-pro" | "iphone-14-pro-max" | "iphone-duo-cover" | "iphone-duo-open" => {
-            iphone(59.0)
-        }
-        // The island sits lower from the iPhone 16 Pro on.
-        "iphone-17" | "iphone-17-pro-max" => iphone(62.0),
+        // The Dynamic Island of the iPhone 14 Pro to the iPhone 16.
+        "iphone-14-pro" | "iphone-14-pro-max" => iphone(59.0),
+        // The island sits lower from the iPhone 16 Pro on. The folding
+        // phone's cover is drawn from the 16 Pro.
+        "iphone-17" | "iphone-17-pro-max" | "iphone-duo-cover" => iphone(62.0),
+        // Open, the camera is under the glass: the status bar alone, as on
+        // an iPad.
+        "iphone-duo-open" => iphone(24.0),
         "iphone-air" => iphone(68.0),
         // A notch.
         "iphone-16e" => iphone(47.0),

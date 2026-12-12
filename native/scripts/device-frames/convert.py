@@ -784,6 +784,10 @@ LIGHT_DEVICES = (
     "iphone-16-pro",
     "iphone-16-pro-max",
     "iphone-air",
+    "iphone-duo-cover",
+    "iphone-duo-open",
+    "ipad-air-11-m2",
+    "ipad-air-13-m2",
     "iphone-se",
     "macbook-pro",
     "samsung-galaxy-s25",
@@ -1051,7 +1055,10 @@ def emit(device):
 # size; the screen between them is resized to `logical`. `points_per_inch`
 # is each device's logical points to the inch (pixels per inch over the
 # pixel ratio), which is what puts the two at the same real scale.
-# `camera` borrows another drawing's lens for the bezel of one that has none.
+# `camera` borrows another drawing's lens for the bezel of one that has none;
+# its `edge` is "short" (the top, the default) or "long" (the right, where an
+# iPad that is held landscape keeps its camera). `island: False` leaves out
+# what sits inside the screen, for a device whose camera is under the glass.
 OWN_DEVICES = (
     {
         "name": "ipad-mini",
@@ -1069,6 +1076,48 @@ OWN_DEVICES = (
         "pixelRatio": 3,
         "points_per_inch": 460 / 3,
         "from_points_per_inch": 460 / 3,
+    },
+    # The iPad Airs from the M2 on: the Air 4's bezel, with the camera on
+    # the long edge as the M4 iPad Pros have it. Both are 264 pixels to the
+    # inch at 2.
+    {
+        "name": "ipad-air-11-m2",
+        "from": "ipad-air-4",
+        "logical": (820, 1180),
+        "pixelRatio": 2,
+        "points_per_inch": 132,
+        "from_points_per_inch": 132,
+        "camera": {"from": "ipad-pro-11-inches-m4", "points_per_inch": 132, "colour": "#131423", "edge": "long"},
+    },
+    {
+        "name": "ipad-air-13-m2",
+        "from": "ipad-air-4",
+        "logical": (1024, 1366),
+        "pixelRatio": 2,
+        "points_per_inch": 132,
+        "from_points_per_inch": 132,
+        "camera": {"from": "ipad-pro-13-inches-m4", "points_per_inch": 132, "colour": "#131423", "edge": "long"},
+    },
+    # The iPhone Duo, Apple's foldable, from the iPhone 16 Pro's body. The
+    # cover screen is 460 pixels to the inch and keeps the island as its
+    # front camera; the inner screen is about 428 and has its camera under
+    # the glass.
+    {
+        "name": "iphone-duo-cover",
+        "from": "iphone-16-pro",
+        "logical": (466, 678),
+        "pixelRatio": 3,
+        "points_per_inch": 460 / 3,
+        "from_points_per_inch": 460 / 3,
+    },
+    {
+        "name": "iphone-duo-open",
+        "from": "iphone-16-pro",
+        "logical": (626, 890),
+        "pixelRatio": 3,
+        "points_per_inch": 428 / 3,
+        "from_points_per_inch": 460 / 3,
+        "island": False,
     },
 )
 
@@ -1238,6 +1287,15 @@ def placed(draw, scale, origin, to):
     return ("path", cmds, map_paint(draw[-1], point, scale))
 
 
+def draw_box(draw):
+    return bounds([seg for part in subpaths(draw_cmds(draw)) for seg in part])
+
+
+def inside(box, outer):
+    """Whether `box` lies strictly within `outer`."""
+    return outer[0] < box[0] and outer[1] < box[1] and box[2] < outer[2] and box[3] < outer[3]
+
+
 def units_per_inch(device, points_per_inch):
     box = device.screen_box
     return (box[2] - box[0]) / device.logical.width * points_per_inch
@@ -1259,7 +1317,12 @@ def synthesise(spec, devices):
     screen = DartPath()
     screen.cmds = resize.cmds(base.screen.cmds)
     screen.fillType = base.screen.fillType
-    draws = [resize.draw(draw) for draw in base.draws]
+    base_draws = base.draws
+    if spec.get("island", True) is False:
+        # The screen's own outline is its first subpath; the rest are holes.
+        screen.cmds = split_subpaths(screen.cmds)[0]
+        base_draws = [draw for draw in base.draws if not inside(draw_box(draw), box)]
+    draws = [resize.draw(draw) for draw in base_draws]
     device = Device(spec["name"], frame, screen, draws, logical, spec["pixelRatio"], base.platform, base.kind, "specular")
 
     camera = spec.get("camera")
@@ -1270,9 +1333,13 @@ def synthesise(spec, devices):
         body = body_outline(draws, frame)
         if body is None:
             raise Unsupported("no body to put a camera on")
-        # On the short edge at the top, midway between the body's edge and
-        # the screen's.
-        to = ((device.screen_box[0] + device.screen_box[2]) / 2, (body[0][1] + device.screen_box[1]) / 2)
+        # Midway between the body's edge and the screen's: at the top of the
+        # short edge, or halfway down the long one on the right.
+        screen_box = device.screen_box
+        if camera.get("edge", "short") == "long":
+            to = ((screen_box[2] + body[0][2]) / 2, (screen_box[1] + screen_box[3]) / 2)
+        else:
+            to = ((screen_box[0] + screen_box[2]) / 2, (body[0][1] + screen_box[1]) / 2)
         origin = ((lens_box[0] + lens_box[2]) / 2, (lens_box[1] + lens_box[3]) / 2)
         device.draws = draws + [placed(draw, scale, origin, to) for draw in lens]
     return device

@@ -44,8 +44,12 @@ DEVICE_ART = {
     "galaxy-s25": "samsung-galaxy-s25",
     "ipad-pro-13": "ipad-pro-13-inches-m4",
     "ipad-pro-11-m4": "ipad-pro-11-inches-m4",
-    "ipad-pro-129": "ipad-pro-12inches-gen4",
-    "ipad-air-11": "ipad-air-4",
+    # The row labelled iPad Air 13, whose id is the 12.9-inch Pro's it took
+    # the place of.
+    "ipad-pro-129": "ipad-air-13-m2",
+    "ipad-air-11": "ipad-air-11-m2",
+    "iphone-duo-cover": "iphone-duo-cover",
+    "iphone-duo-open": "iphone-duo-open",
     "ipad-mini": "ipad-mini",
     "ipad-pro-11": "ipad-pro-11inches",
     "laptop": "macbook-pro",
@@ -69,34 +73,30 @@ def doc_table(rows):
     for row in rows:
         out.append(f"    /// `{row['name']}`.\n    {variant(row['name'])},\n")
     out.append("}\n\nimpl DeviceArt {\n")
-    out.append(f"    /// Every drawing.\n    pub const ALL: [Self; {len(rows)}] = [\n")
+    out.append(f"    /// Every drawing.\n    pub(crate) const ALL: [Self; {len(rows)}] = [\n")
     out.extend(f"        Self::{variant(row['name'])},\n" for row in rows)
     out.append("    ];\n\n")
 
     out.append("    /// The drawing a page of the preset device `device_id` is shown in.\n")
-    out.append("    pub fn of_device(device_id: &str) -> Option<Self> {\n        match device_id {\n")
+    out.append("    pub(crate) fn of_device(device_id: &str) -> Option<Self> {\n        match device_id {\n")
     names = {row["name"] for row in rows}
     for device, art in DEVICE_ART.items():
         if art in names:
             out.append(f'            "{device}" => Some(Self::{variant(art)}),\n')
     out.append("            _ => None,\n        }\n    }\n\n")
 
-    out.append("    /// The drawing's `name` in the manifest, which is its file's stem.\n")
-    out.append("    pub const fn name(self) -> &'static str {\n        match self {\n")
-    out.extend(f'            Self::{variant(row["name"])} => "{row["name"]}",\n' for row in rows)
-    out.append("        }\n    }\n\n")
-
     out.append("    /// Whether the device is a tablet and not a phone.\n")
     tablets = " | ".join(f"Self::{variant(row['name'])}" for row in rows if row["kind"] == "tablet")
-    out.append(f"    pub const fn is_tablet(self) -> bool {{\n        matches!(self, {tablets})\n    }}\n\n")
+    out.append(f"    pub(crate) const fn is_tablet(self) -> bool {{\n        matches!(self, {tablets})\n    }}\n\n")
 
     out.append("    /// Whether the device is a computer, which has no notch or home\n    /// indicator of its own to draw.\n")
     computers = " | ".join(f"Self::{variant(row['name'])}" for row in rows if row["kind"] in ("laptop", "desktop"))
-    out.append(f"    pub const fn is_computer(self) -> bool {{\n        matches!(self, {computers})\n    }}\n\n")
+    out.append(f"    pub(crate) const fn is_computer(self) -> bool {{\n        matches!(self, {computers})\n    }}\n\n")
 
     out.append("    /// The name the drawing in `color` is asked for by, where a file\n")
     out.append("    /// entity's image is asked for by its path. It is no path: the shell\n")
     out.append("    /// holds the drawings. A device with no light drawing is dark in both.\n")
+    out.append('    #[expect(clippy::too_many_lines, reason = "a generated table, two rows a drawing")]\n')
     out.append("    pub const fn asset(self, color: DeviceFrameColor) -> &'static str {\n        match (self, color) {\n")
     for row in rows:
         dark = f"specular-device-frame:{row['file']}"

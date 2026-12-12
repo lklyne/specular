@@ -89,6 +89,68 @@
     "kind": "tablet"
   },
   {
+    "name": "ipad-air-11-m2",
+    "file": "ipad-air-11-m2.svg",
+    "lightFile": "ipad-air-11-m2-light.svg",
+    "frame": {
+      "width": 1811,
+      "height": 2510.5528
+    },
+    "screen": {
+      "x": 105.711,
+      "y": 111.275,
+      "width": 1594.009,
+      "height": 2293.818
+    },
+    "screenCornerRadius": 36.16,
+    "body": {
+      "x": 0,
+      "y": 5.564,
+      "width": 1805.44,
+      "height": 2504.989
+    },
+    "bodyCornerRadius": 127.97,
+    "logicalScreen": {
+      "width": 820,
+      "height": 1180
+    },
+    "pixelRatio": 2,
+    "platform": "ios",
+    "kind": "tablet",
+    "source": "specular"
+  },
+  {
+    "name": "ipad-air-13-m2",
+    "file": "ipad-air-13-m2.svg",
+    "lightFile": "ipad-air-13-m2-light.svg",
+    "frame": {
+      "width": 2207.5583,
+      "height": 2872.1207
+    },
+    "screen": {
+      "x": 105.711,
+      "y": 111.275,
+      "width": 1990.567,
+      "height": 2655.386
+    },
+    "screenCornerRadius": 36.16,
+    "body": {
+      "x": 0,
+      "y": 5.564,
+      "width": 2201.998,
+      "height": 2866.557
+    },
+    "bodyCornerRadius": 127.97,
+    "logicalScreen": {
+      "width": 1024,
+      "height": 1366
+    },
+    "pixelRatio": 2,
+    "platform": "ios",
+    "kind": "tablet",
+    "source": "specular"
+  },
+  {
     "name": "ipad-air-4",
     "file": "ipad-air-4.svg",
     "lightFile": "ipad-air-4-light.svg",
@@ -707,6 +769,68 @@
     "logicalScreen": {
       "width": 420,
       "height": 912
+    },
+    "pixelRatio": 3,
+    "platform": "ios",
+    "kind": "phone",
+    "source": "specular"
+  },
+  {
+    "name": "iphone-duo-cover",
+    "file": "iphone-duo-cover.svg",
+    "lightFile": "iphone-duo-cover-light.svg",
+    "frame": {
+      "width": 1000.9511,
+      "height": 1414.1242
+    },
+    "screen": {
+      "x": 34.653,
+      "y": 29.322,
+      "width": 931.644,
+      "height": 1355.482
+    },
+    "screenCornerRadius": 123.95,
+    "body": {
+      "x": 5.331,
+      "y": 0,
+      "width": 990.288,
+      "height": 1414.124
+    },
+    "bodyCornerRadius": 153.28,
+    "logicalScreen": {
+      "width": 466,
+      "height": 678
+    },
+    "pixelRatio": 3,
+    "platform": "ios",
+    "kind": "phone",
+    "source": "specular"
+  },
+  {
+    "name": "iphone-duo-open",
+    "file": "iphone-duo-open.svg",
+    "lightFile": "iphone-duo-open-light.svg",
+    "frame": {
+      "width": 1414.4007,
+      "height": 1970.9956
+    },
+    "screen": {
+      "x": 34.653,
+      "y": 29.322,
+      "width": 1345.094,
+      "height": 1912.354
+    },
+    "screenCornerRadius": 123.95,
+    "body": {
+      "x": 5.331,
+      "y": 0,
+      "width": 1403.738,
+      "height": 1970.996
+    },
+    "bodyCornerRadius": 153.28,
+    "logicalScreen": {
+      "width": 626,
+      "height": 890
     },
     "pixelRatio": 3,
     "platform": "ios",
