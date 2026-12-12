@@ -9,15 +9,15 @@ use specular_sync::CanvasSync;
 use specular_testkit::TestApp;
 use specular_web::{Access, Mode, Policy, Viewer};
 
-use crate::support::{NONE, canvas, click, drag, key, rect_of, screen, type_text, viewer};
+use crate::support::{NONE, canvas, click, drag, key, rect_of, screen, type_text, viewer_of};
 
-const CMD: Modifiers = Modifiers { meta: true, ..NONE };
+pub(crate) const CMD: Modifiers = Modifiers { meta: true, ..NONE };
 
 /// The live room: it merges what each peer sends and relays it to the
 /// others (server/src/live-room.ts).
-struct Room {
+pub(crate) struct Room {
     sync: CanvasSync,
-    document: Document,
+    pub(crate) document: Document,
 }
 
 impl Room {
@@ -30,16 +30,21 @@ impl Room {
 }
 
 /// The desktop sharing the published canvas, its room, and a viewer.
-struct Live {
-    room: Room,
-    desktop: TestApp,
-    viewer: Viewer,
+pub(crate) struct Live {
+    pub(crate) room: Room,
+    pub(crate) desktop: TestApp,
+    pub(crate) viewer: Viewer,
 }
 
 /// The desktop shares the canvas the viewer was published with; the viewer
 /// connects to its room when `connect`.
-fn live(access: Access, connect: bool) -> Live {
-    let mut desktop = TestApp::from_canvas(&canvas());
+pub(crate) fn live(access: Access, connect: bool) -> Live {
+    live_on(&canvas(), access, connect)
+}
+
+/// As [`live`], on the published canvas `published`.
+pub(crate) fn live_on(published: &str, access: Access, connect: bool) -> Live {
+    let mut desktop = TestApp::from_canvas(published);
     desktop.send(Event::Share(ShareEvent::Start));
     let state = sent(&mut desktop).remove(0);
     let (sync, document) = match CanvasSync::join(&state) {
@@ -49,7 +54,7 @@ fn live(access: Access, connect: bool) -> Live {
     let mut live = Live {
         room: Room { sync, document },
         desktop,
-        viewer: viewer(access),
+        viewer: viewer_of(published, access),
     };
     if connect {
         live.connect();
@@ -59,7 +64,7 @@ fn live(access: Access, connect: bool) -> Live {
 
 impl Live {
     /// The viewer's socket opens: the room sends its whole state first.
-    fn connect(&mut self) {
+    pub(crate) fn connect(&mut self) {
         let state = self.room.sync.encode_state();
         self.viewer.live_state(state);
     }
@@ -73,7 +78,7 @@ impl Live {
     }
 
     /// Relays through the room until neither side has more to send.
-    fn shuttle(&mut self) {
+    pub(crate) fn shuttle(&mut self) {
         for round in 0.. {
             assert!(round < 8, "the peers kept sending");
             let from_desktop = sent(&mut self.desktop);
@@ -95,7 +100,7 @@ impl Live {
     }
 
     #[track_caller]
-    fn assert_converged(&self) {
+    pub(crate) fn assert_converged(&self) {
         let viewer = self.viewer.app().document();
         for (name, other) in [
             ("desktop", self.desktop.document()),
@@ -116,7 +121,7 @@ fn sent(app: &mut TestApp) -> Vec<Vec<u8>> {
 }
 
 /// The canvas two documents hold, leaving out view state.
-fn same(a: &Document, b: &Document) -> bool {
+pub(crate) fn same(a: &Document, b: &Document) -> bool {
     a.entities().eq(b.entities())
         && a.edges().eq(b.edges())
         && a.order() == b.order()

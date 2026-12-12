@@ -380,67 +380,495 @@ button.icon:hover,
   outline: 2px solid var(--focus-ring);
 }
 
-.ribbon-row {
+/* ---- The tool palette (chrome.js) --------------------------------------
+   The app's toolbar, tool options, dock and context menu, drawn as the
+   desktop's mods draw them (native/crates/specular-mods/mods/). */
+
+#palette {
   position: absolute;
-  top: 8px;
-  left: 0;
-  right: 0;
-  display: flex;
-  justify-content: center;
+  inset: 0;
   pointer-events: none;
 }
 
-.ribbon {
+#palette > * {
   pointer-events: auto;
-  display: flex;
-  gap: 4px;
-  padding: 4px;
-  border-radius: 10px;
+}
+
+.ribbon,
+.dock,
+.tool-options,
+.popup,
+.context-menu {
   background: var(--toolbar);
   border: 1px solid var(--chrome-border);
+  border-radius: 10px;
   box-shadow: var(--shadow-md);
+  color: var(--toolbar-text);
+}
+
+.ribbon {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+}
+
+.ribbon.bottom,
+.ribbon.top {
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.ribbon.bottom {
+  bottom: 8px;
+}
+
+.ribbon.top {
+  top: 8px;
+}
+
+.ribbon.left {
+  left: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  flex-direction: column;
+}
+
+.ribbon .separator {
+  width: 1px;
+  height: 16px;
+  margin: 4px;
+}
+
+.ribbon.left .separator {
+  width: 16px;
+  height: 1px;
+}
+
+.separator {
+  flex: none;
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: var(--divider);
+}
+
+.tool-holder,
+.dropdown,
+.has-tip {
+  position: relative;
+}
+
+#palette button {
+  height: auto;
+  padding: 0;
+  border-radius: 6px;
+  justify-content: center;
+}
+
+#palette button:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 button.tool {
   width: 28px;
-  height: 28px;
-  padding: 0;
-  justify-content: center;
+  height: 28px !important;
 }
 
-button.tool:hover {
+button.tool:hover,
+#palette .control:not(.raised):not(:disabled):hover,
+#palette .row:not(:disabled):hover,
+#palette .cell:not(:disabled):hover,
+#palette .step:not(:disabled):hover {
   background: var(--hover);
 }
 
-button.tool[aria-pressed="true"] {
+#palette .raised {
   background: var(--raised);
   box-shadow:
     inset 0 1px 0 var(--raised-rim-top),
     inset 0 -1px 0 var(--raised-rim-bottom),
     var(--raised-shadow);
+  color: var(--text);
 }
 
-button.tool svg {
+.glyph {
+  display: inline-flex;
+}
+
+.glyph svg {
   width: 20px;
   height: 20px;
 }
 
-button.tool .body {
-  fill: var(--glyph-body);
+.face .glyph svg {
+  width: 14px;
+  height: 14px;
 }
 
-button.tool .body.outlined {
-  stroke: var(--glyph-line);
-  stroke-width: 1;
+.cell .glyph svg {
+  width: 18px;
+  height: 18px;
 }
 
-button.tool .line {
-  fill: var(--glyph-line);
+.face {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+/* A tool's options, beside its button. */
+.tool-options,
+.dock {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  white-space: nowrap;
+}
+
+.tool-options.bottom {
+  left: -4px;
+  bottom: calc(28px + 10px);
+}
+
+.tool-options.top {
+  left: -4px;
+  top: calc(28px + 10px);
+}
+
+.tool-options.left {
+  left: calc(28px + 10px);
+  top: -4px;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.tool-options.left .separator {
+  width: auto;
+  height: 1px;
+  margin: 4px 0;
+}
+
+/* The selection's controls, floating over the top of the canvas. */
+.dock {
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  height: 34px;
+}
+
+.dock.under-ribbon {
+  top: 54px;
+}
+
+#palette .control {
+  height: 24px;
+  min-width: 24px;
+  padding: 0 4px;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+#palette .control.fills {
+  flex: 1;
+}
+
+#palette .control.open {
+  background: var(--on);
+}
+
+.caret,
+.chevron {
+  width: 0;
+  height: 0;
+  border-left: 3px solid transparent;
+  border-right: 3px solid transparent;
+  border-top: 4px solid var(--text-muted);
+  margin: 0 2px;
+}
+
+.chevron {
+  border: 0;
+  border-top: 3px solid transparent;
+  border-bottom: 3px solid transparent;
+  border-left: 4px solid var(--text-muted);
+}
+
+.swatches {
+  display: flex;
+  gap: 4px;
+}
+
+#palette .swatch {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+}
+
+#palette .swatch.selected {
+  border-color: var(--text-muted);
+}
+
+.dot {
+  display: inline-block;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
+}
+
+.dot.hollow {
+  box-shadow: inset 0 0 0 1px var(--text-muted);
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.stepper .value {
+  min-width: 28px;
+  text-align: center;
+}
+
+#palette .step {
+  width: 20px;
+  height: 20px;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+.field-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+input.field {
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--field-border);
+  border-radius: 6px;
+  background: var(--input);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+
+input.field.short {
+  width: 64px;
+}
+
+input.field.medium {
+  width: 120px;
+}
+
+input.field.wide {
+  width: 220px;
+}
+
+/* A dropdown's list. */
+.popup {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px;
+  background: var(--popup);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.popup.above {
+  bottom: calc(100% + 8px);
+  left: 0;
+}
+
+.popup.below {
+  top: calc(100% + 8px);
+  left: 0;
+}
+
+.popup.beside {
+  left: calc(100% + 6px);
+  top: -4px;
+}
+
+.popup hr,
+.context-menu hr {
+  border: 0;
+  border-top: 1px solid var(--divider);
+  margin: 0 4px;
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 140px;
+}
+
+#palette .row {
+  height: 24px;
+  padding: 0 8px;
+  gap: 16px;
+  justify-content: space-between;
+  color: var(--text);
+  font-size: 12px;
+  width: 100%;
+}
+
+#palette .row.current,
+#palette .row.open {
+  background: var(--on);
+}
+
+.row .far {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+}
+
+#palette kbd,
+.tip kbd {
+  font: inherit;
+  font-size: 11px;
+  color: var(--key-text);
+}
+
+.cells {
+  display: flex;
+  gap: 2px;
+}
+
+.cells.grid {
+  display: grid;
+}
+
+#palette .cell {
+  width: 32px;
+  height: 32px;
+}
+
+#palette .cell.current {
+  background: var(--on);
+}
+
+.controls-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.dropdown-row {
+  position: relative;
+}
+
+.segmented {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: 24px;
+  padding-left: 8px;
+}
+
+.segmented .title {
+  color: var(--text-muted);
+}
+
+.segments {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 6px;
+  background: var(--on);
+}
+
+#palette .segment {
+  height: 16px;
+  padding: 0 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* The context menu, where the right press was. */
+.context-menu {
+  position: absolute;
+  z-index: 4;
+  min-width: 200px;
+  padding: 4px;
+  border-radius: 8px;
+  background: var(--popup);
+  color: var(--text);
+}
+
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.context-menu .row.current {
+  background: transparent !important;
+}
+
+/* A control's name and key, shown while the pointer is over it. */
+.tip {
+  position: absolute;
+  z-index: 5;
+  display: none;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--popup);
+  border: 1px solid var(--chrome-border);
+  box-shadow: var(--shadow-md);
+  color: var(--text);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.has-tip:hover > .tip {
+  display: flex;
+}
+
+.tip.above {
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.tip.below {
+  top: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.tip.right {
+  left: calc(100% + 10px);
+  top: 50%;
+  transform: translateY(-50%);
 }
 
 .hint {
   position: absolute;
-  bottom: 16px;
+  bottom: 60px;
   left: 50%;
   transform: translateX(-50%);
   margin: 0;

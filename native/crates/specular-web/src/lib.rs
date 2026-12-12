@@ -26,4 +26,4 @@ mod web;
 pub use access::{Access, Policy};
 pub use bundle::{FORMAT, Manifest, Snapshot};
 pub use keys::{control_as_command, key_input};
-pub use viewer::{Mode, SiteFrame, SvgJob, Upload, Viewer, ViewerError};
+pub use viewer::{GuestChange, Mode, SiteFrame, SvgJob, Upload, Viewer, ViewerError};

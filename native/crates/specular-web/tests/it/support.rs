@@ -50,7 +50,12 @@ pub(crate) fn open(canvas: &str, access: Access, seed: u64) -> Viewer {
 }
 
 pub(crate) fn viewer(access: Access) -> Viewer {
-    let mut viewer = open(&canvas(), access, 7);
+    viewer_of(&canvas(), access)
+}
+
+/// A viewer of the published canvas `published`, 1200 by 800.
+pub(crate) fn viewer_of(published: &str, access: Access) -> Viewer {
+    let mut viewer = open(published, access, 7);
     viewer.tick(1_761_500_000_000);
     viewer.resize(Vec2::new(1200.0, 800.0), 1.0);
     viewer

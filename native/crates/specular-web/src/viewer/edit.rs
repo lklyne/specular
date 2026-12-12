@@ -1,6 +1,7 @@
 //! Input from an edit link on the live canvas: it reaches the app as on the
-//! desktop, apart from the middle button, which pans, the right button,
-//! whose menu the page does not draw yet, and the keys the browser keeps.
+//! desktop, apart from the middle button, which pans, and the keys the
+//! browser keeps. A right press opens the app's context menu, which the
+//! page draws from the palette ([`Viewer::chrome`]).
 
 use glam::Vec2;
 use specular_core::{Modifiers, PointerButton, PointerEventKind};
@@ -32,15 +33,6 @@ impl Viewer {
                 self.press = None;
                 self.dirty = true;
             }
-            // The context menu a right press opens is not drawn here yet.
-            PointerEventKind::Down {
-                button: PointerButton::Right,
-                ..
-            }
-            | PointerEventKind::Up {
-                button: PointerButton::Right,
-                ..
-            } => {}
             PointerEventKind::Down { .. }
             | PointerEventKind::Up { .. }
             | PointerEventKind::Move
@@ -53,6 +45,7 @@ impl Viewer {
                     screen,
                     modifiers,
                 }));
+                self.note_guest_changes();
             }
         }
     }
@@ -67,6 +60,7 @@ impl Viewer {
             self.set_active_site(None);
         }
         self.send(Event::Key(input));
+        self.note_guest_changes();
         true
     }
 }

@@ -34,8 +34,12 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+mod chrome;
 mod edit;
+mod guests;
 mod live;
+
+pub use guests::GuestChange;
 
 use glam::Vec2;
 use specular_core::{
@@ -189,6 +193,12 @@ pub struct Viewer {
     outbox: Vec<Annotation>,
     /// An edit link's updates for the live room that have yet to be sent.
     live_out: Vec<Vec<u8>>,
+    /// An edit link's changes to the server's comments, yet to be sent.
+    guest_out: Vec<GuestChange>,
+    /// The palette last given to the page, by its hash.
+    chrome_shown: Option<u64>,
+    /// The field the app asked to be given the keys.
+    edit_field: Option<String>,
     /// The server's list waited for a draft to close before it was shown.
     comments_waiting: bool,
     press: Option<Press>,
@@ -227,6 +237,9 @@ impl Viewer {
             posted: Vec::new(),
             outbox: Vec::new(),
             live_out: Vec::new(),
+            guest_out: Vec::new(),
+            chrome_shown: None,
+            edit_field: None,
             comments_waiting: false,
             press: None,
             viewport: None,
@@ -237,6 +250,10 @@ impl Viewer {
         viewer.app.set_share_client(id_seed);
         // A browser hosts no live page, inspector, space folder or agent.
         viewer.send(Event::ShellCaps(ShellCaps::NONE));
+        // An edit link's page draws the app's palette over the canvas.
+        if access == Access::Edit {
+            viewer.send(Event::FloatingChrome);
+        }
         viewer.send(Event::DocumentOpened(Box::new(document)));
         viewer.accept();
         Ok(viewer)
@@ -707,6 +724,7 @@ impl Viewer {
     fn input(&mut self, event: Event) {
         if self.policy() == Policy::Edit {
             self.send(event);
+            self.note_guest_changes();
             return;
         }
         let checks = !matches!(
@@ -820,6 +838,7 @@ impl Viewer {
             }),
             Effect::SetCursor(cursor) => self.cursor = cursor,
             Effect::ShareSend { update, .. } => self.share_out(update),
+            Effect::EditField(id) => self.edit_field = Some(id.as_str().to_owned()),
             // There is no page to talk to, no disk, no clipboard and no
             // agent.
             Effect::ApiReply { .. }
@@ -833,7 +852,6 @@ impl Viewer {
             | Effect::ReplayPointer { .. }
             | Effect::FocusPage(_)
             | Effect::ForwardInput { .. }
-            | Effect::EditField(_)
             | Effect::SetImeAllowed(_)
             | Effect::SetImeCursorArea { .. }
             | Effect::Save

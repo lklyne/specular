@@ -5,6 +5,8 @@
 //!
 //! WebGPU is used where the browser has it and WebGL2 everywhere else.
 
+mod chrome;
+
 use std::sync::Arc;
 
 use glam::Vec2;
@@ -313,16 +315,6 @@ impl WebViewer {
         }
         self.viewer
             .key(key_input(code, key, pressed, repeat, modifiers))
-    }
-
-    /// `pan` or `comment`. Returns whether the mode is now the one asked for.
-    pub fn set_mode(&mut self, mode: &str) -> bool {
-        let mode = if mode == "comment" {
-            Mode::Comment
-        } else {
-            Mode::Pan
-        };
-        self.viewer.set_mode(mode)
     }
 
     /// What a press does now, `pan` or `comment`: the edit link's keys can

@@ -4,6 +4,7 @@
     reason = "a helper panics to fail the test it is called from"
 )]
 
+mod chrome;
 mod edit;
 mod support;
 mod viewer;

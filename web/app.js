@@ -2,7 +2,10 @@
 // token is redeemed for a short-lived connection token, the newest published
 // version of the canvas is loaded into the app's own renderer
 // (native/crates/specular-web, built into ./pkg), and comments go to and come
-// from the server. Every route used here is in server/src/routes.ts.
+// from the server. Every route used here is in server/src/routes.ts. The
+// tools, the dock and the context menu are the app's own (chrome.js).
+
+import { createChrome } from "./chrome.js";
 
 const POLL_MS = 5000;
 /** How far a finger may move, in CSS pixels, and still be a tap. */
@@ -52,8 +55,10 @@ const state = {
   socket: null,
   /** An edit link's updates for the live room, held while its socket is closed. */
   liveOut: [],
-  /** The pan and comment buttons' mode as last shown. */
+  /** What a press on the canvas did as last shown: `pan` or `comment`. */
   mode: "pan",
+  /** The tool palette (chrome.js). */
+  chrome: null,
 };
 
 /** `?webgl` in the address draws on WebGL2 where WebGPU would be used. */
@@ -245,7 +250,6 @@ async function main() {
   state.canComment = scope === "comment" || scope === "edit";
   $("title").textContent = manifest.title || "Untitled canvas";
   document.title = `${manifest.title || "Canvas"} · Specular`;
-  $("mode-comment").hidden = !state.canComment;
 
   const [{ module, webgpu }, canvasText] = await Promise.all([
     loadViewer(),
@@ -273,6 +277,15 @@ async function main() {
 
   if (state.sitesUrl) state.viewer.set_sites(Object.keys(manifest.sites || {}));
   loadFiles(manifest);
+  state.chrome = createChrome({
+    root: $("palette"),
+    module,
+    viewer: state.viewer,
+    canvas,
+    beforeComment: async () => {
+      if (storedName() === null) await askName();
+    },
+  });
   wireInput();
   wireChrome();
   wireSidebar();
@@ -357,6 +370,11 @@ function frame() {
     canvas.style.cursor = viewer.cursor();
     sendNewComments();
     sendLiveUpdates();
+    sendGuestChanges();
+    const palette = viewer.chrome();
+    if (palette) state.chrome.show(palette);
+    const field = viewer.take_edit_field();
+    if (field) state.chrome.focusField(field);
     showMode(viewer.mode());
     const focused = viewer.focused_comment() ?? null;
     if (focused !== state.focused) {
@@ -548,15 +566,12 @@ function wireInput() {
       return;
     }
     if (!pressed || event.metaKey || event.ctrlKey || event.altKey || viewer.can_edit()) return;
-    if (event.key === "c" || event.key === "C") setMode("comment");
-    else if (event.key === "v" || event.key === "V" || event.key === "h") setMode("pan");
+    if (event.key === "c" || event.key === "C") state.chrome.press("tool.comment");
+    else if (event.key === "v" || event.key === "V" || event.key === "h") state.chrome.press("tool.select");
   };
   window.addEventListener("keydown", key(true));
   window.addEventListener("keyup", key(false));
   new ResizeObserver(resize).observe(canvas);
-
-  $("mode-pan").addEventListener("click", () => setMode("pan"));
-  $("mode-comment").addEventListener("click", () => setMode("comment"));
 }
 
 /** The canvas in the browser's theme, as the app follows the system's. */
@@ -628,22 +643,10 @@ function wireChrome() {
   });
 }
 
-async function setMode(mode) {
-  if (mode === "comment") {
-    if (!state.canComment) return;
-    if (storedName() === null) await askName();
-  }
-  state.viewer.set_mode(mode);
-  showMode(state.viewer.mode());
-  canvas.focus();
-}
-
-/** Presses the button of the mode the viewer is in: an edit link's keys pick tools too. */
+/** Shows how to comment while a press on the canvas comments. */
 function showMode(mode) {
   if (mode === state.mode) return;
   state.mode = mode;
-  $("mode-pan").setAttribute("aria-pressed", String(mode === "pan"));
-  $("mode-comment").setAttribute("aria-pressed", String(mode === "comment"));
   $("hint").hidden = mode !== "comment";
 }
 
@@ -692,6 +695,23 @@ function sendNewComments() {
         state.sending = state.sending.filter((each) => each.id !== annotation.id);
         refreshComments();
       });
+  }
+}
+
+/**
+ * Sends what an edit link did to the server's comments on the canvas: they
+ * are not the room's, so resolving or deleting one goes to the server's
+ * comment routes, and the next list shows it so.
+ */
+function sendGuestChanges() {
+  const changes = JSON.parse(state.viewer.take_guest_changes());
+  for (const change of changes) {
+    const path = `/docs/${state.docId}/comments/${encodeURIComponent(change.id)}`;
+    const sent =
+      change.change === "deleted"
+        ? api(path, { method: "DELETE" })
+        : api(path, { method: "PATCH", body: { status: change.status } });
+    sent.catch((error) => show(`The comment was not changed: ${error.message}`, true)).finally(refreshComments);
   }
 }
 
