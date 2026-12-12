@@ -4,10 +4,10 @@
 
 const MAC = /^(Mac|iP)/.test(navigator.platform);
 
-/** The colours a glyph is drawn in, as the page's tokens have them (style.css). */
+/** The colours a glyph is drawn in, as the Kit's theme has them (`kit/theme.rs`). */
 export const INK = {
-  light: { tool: "#52525c", strong: "#18181b", text: "#303030", muted: "#8a8a8a" },
-  dark: { tool: "#d4d4d8", strong: "#f4f4f5", text: "#f4f4f5", muted: "#a8a8a9" },
+  light: { tool: "#52525c", strong: "#18181b", text: "#303030", muted: "#818181", ring: "#71717a" },
+  dark: { tool: "#d4d4d8", strong: "#f4f4f5", text: "#f4f4f5", muted: "#a7a5a6", ring: "#9f9fa9" },
 };
 
 /** A key as the desktop writes it, in the words of a keyboard without Command. */

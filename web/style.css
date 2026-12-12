@@ -26,6 +26,13 @@
   --raised-rim-top: rgb(255 255 255 / 0.8);
   --raised-rim-bottom: rgb(0 0 0 / 0.08);
   --raised-shadow: 0 1px 1px rgb(0 0 0 / 0.1), 0 1px 3px rgb(0 0 0 / 0.05);
+  --palette-raised: #ffffff;
+  --palette-raised-lit: rgb(255 255 255 / 0.8);
+  --palette-raised-shaded: rgb(0 0 0 / 0.08);
+  --palette-raised-shade: rgb(0 0 0 / 0.04);
+  --palette-raised-ring: rgb(0 0 0 / 0.12);
+  --palette-raised-near: rgb(0 0 0 / 0.06);
+  --palette-raised-far: rgb(0 0 0 / 0.05);
   --primary: #1c1917;
   --primary-hover: #44403b;
   --primary-ink: #fafaf9;
@@ -65,6 +72,13 @@
     --raised-rim-top: rgb(255 255 255 / 0.15);
     --raised-rim-bottom: rgb(255 255 255 / 0.05);
     --raised-shadow: 0 1px 1px rgb(0 0 0 / 0.25), 0 1px 3px rgb(0 0 0 / 0.15);
+    --palette-raised: #54504b;
+    --palette-raised-lit: rgb(255 255 255 / 0.15);
+    --palette-raised-shaded: rgb(255 255 255 / 0.05);
+    --palette-raised-shade: rgb(0 0 0 / 0.2);
+    --palette-raised-ring: rgb(0 0 0 / 0.35);
+    --palette-raised-near: rgb(0 0 0 / 0.25);
+    --palette-raised-far: rgb(0 0 0 / 0.2);
     --primary: #f5f5f4;
     --primary-hover: #d6d3d1;
     --primary-ink: #1c1917;
@@ -455,6 +469,10 @@ button.icon:hover,
   position: relative;
 }
 
+.tool-holder {
+  display: flex;
+}
+
 #palette button {
   height: auto;
   padding: 0;
@@ -463,7 +481,7 @@ button.icon:hover,
 }
 
 #palette button:disabled {
-  opacity: 0.45;
+  opacity: 0.5;
   cursor: default;
 }
 
@@ -480,32 +498,33 @@ button.tool:hover,
   background: var(--hover);
 }
 
+/* The control that is on, as the Kit's `raised` draws it
+   (kit/view/raised.rs): a rim lit along its top, a hairline ring and two
+   short soft shadows. */
 #palette .raised {
-  background: var(--raised);
+  background: var(--palette-raised);
   box-shadow:
-    inset 0 1px 0 var(--raised-rim-top),
-    inset 0 -1px 0 var(--raised-rim-bottom),
-    var(--raised-shadow);
+    inset 0 1px 0 var(--palette-raised-lit),
+    inset 0 -1px 0 var(--palette-raised-shaded),
+    inset 0 -2px 3px -2px var(--palette-raised-shade),
+    0 0 0 0.5px var(--palette-raised-ring),
+    0 1px 2px var(--palette-raised-near),
+    0 1px 3px -1px var(--palette-raised-far);
   color: var(--text);
 }
 
-.glyph {
+/* A glyph from the app's own SVG (chrome.js sets its size): drawn as the
+   Kit draws an image, with none of the tab row's line glyph styles. */
+.symbol {
   display: inline-flex;
+  flex: none;
+  width: var(--size, 20px);
+  height: var(--size, 20px);
 }
 
-.glyph svg {
-  width: 20px;
-  height: 20px;
-}
-
-.face .glyph svg {
-  width: 14px;
-  height: 14px;
-}
-
-.cell .glyph svg {
-  width: 18px;
-  height: 18px;
+.symbol svg {
+  width: 100%;
+  height: 100%;
 }
 
 .face {
@@ -513,6 +532,14 @@ button.tool:hover,
   align-items: center;
   gap: 4px;
   white-space: nowrap;
+}
+
+.face .word {
+  color: var(--text-muted);
+}
+
+.face .word.on {
+  color: var(--text);
 }
 
 /* A tool's options, beside its button. */
@@ -578,23 +605,6 @@ button.tool:hover,
   background: var(--on);
 }
 
-.caret,
-.chevron {
-  width: 0;
-  height: 0;
-  border-left: 3px solid transparent;
-  border-right: 3px solid transparent;
-  border-top: 4px solid var(--text-muted);
-  margin: 0 2px;
-}
-
-.chevron {
-  border: 0;
-  border-top: 3px solid transparent;
-  border-bottom: 3px solid transparent;
-  border-left: 4px solid var(--text-muted);
-}
-
 .swatches {
   display: flex;
   gap: 4px;
@@ -607,18 +617,16 @@ button.tool:hover,
   border: 2px solid transparent;
 }
 
-#palette .swatch.selected {
-  border-color: var(--text-muted);
+/* The desktop's dock mod rings a selected swatch in the muted text
+   colour; the tool options ring it in its own (chrome.js). */
+#palette .dock .swatch.selected {
+  border-color: var(--text-muted) !important;
 }
 
 .dot {
   display: inline-block;
   border-radius: 50%;
   box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
-}
-
-.dot.hollow {
-  box-shadow: inset 0 0 0 1px var(--text-muted);
 }
 
 .stepper {
@@ -724,6 +732,11 @@ input.field.wide {
   width: 100%;
 }
 
+/* A row that previews a typeface has room for its ascenders. */
+#palette .row.tall {
+  height: 28px;
+}
+
 #palette .row.current,
 #palette .row.open {
   background: var(--on);
@@ -817,8 +830,34 @@ input.field.wide {
   gap: 4px;
 }
 
-.context-menu .row.current {
-  background: transparent !important;
+#palette .row:disabled {
+  opacity: 0.4;
+}
+
+/* A key in a dropdown's list is a chip; in the context menu, muted text. */
+#palette .popup kbd {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--on);
+  font-size: 12px;
+}
+
+#palette .context-menu kbd {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* The menu's rows sit flush, each name in the text colour. */
+.context-menu .rows {
+  gap: 0;
+}
+
+#palette .context-menu .row {
+  gap: 24px;
+}
+
+.context-menu .face .word {
+  color: var(--text);
 }
 
 /* A control's name and key, shown while the pointer is over it. */

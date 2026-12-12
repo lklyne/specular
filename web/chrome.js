@@ -26,7 +26,8 @@ export function createChrome({ root, module, viewer, canvas, beforeComment, afte
   const dark = window.matchMedia("(prefers-color-scheme: dark)");
   const theme = () => (dark.matches ? "dark" : "light");
 
-  function glyph(icon, { current = "tool", tint = null, palette = "soft", role = "fill", on = false } = {}) {
+  /** The glyph `icon` at `size` pixels square, as the Kit's `Icon` draws it. */
+  function glyph(icon, { current = "tool", tint = null, palette = "soft", role = "fill", on = false, size = 20 } = {}) {
     const ink = INK[theme()][current];
     const key = JSON.stringify([icon, ink, tint, palette, role, on, theme()]);
     let svg = glyphs.get(key);
@@ -43,7 +44,8 @@ export function createChrome({ root, module, viewer, canvas, beforeComment, afte
         ) ?? "";
       glyphs.set(key, svg);
     }
-    const span = el("span", "glyph");
+    const span = el("span", "symbol");
+    span.style.setProperty("--size", `${size}px`);
     span.innerHTML = svg;
     return span;
   }
@@ -85,27 +87,46 @@ export function createChrome({ root, module, viewer, canvas, beforeComment, afte
 
   // ---- Faces and controls ---------------------------------------------------
 
+  /** A face's glyph size, as the desktop's dock sizes it: thin strokes read small. */
+  function glyphSize(icon) {
+    if (icon === "chevron-left" || icon === "chevron-right") return 18;
+    if (icon === "reload" || icon === "stop") return 16;
+    return 14;
+  }
+
   function face(f, { on = false } = {}) {
     if (f == null) return el("span");
     const row = el("span", "face");
     // A face's colour is painted as ink, as the desktop's dock paints it.
     if (f.icon) {
-      row.append(glyph(f.icon, { current: on ? "text" : "muted", tint: f.color ?? null, palette: "vivid", role: "ink", on }));
+      const size = glyphSize(f.icon);
+      row.append(glyph(f.icon, { current: on ? "text" : "muted", tint: f.color ?? null, palette: "vivid", role: "ink", on, size }));
     }
     if (f.text) {
-      const word = el("span", "word", f.text);
+      const word = el("span", `word${on ? " on" : ""}`, f.text);
       if (f.font) word.style.fontFamily = FONTS[f.font] ?? "";
       row.append(word);
     }
-    if (!f.icon && !f.text) row.append(dot(f.color ?? null, "vivid", "ink", 14));
+    if (!f.icon && !f.text) row.append(dot(f.color ?? null, "vivid", "ink", 16));
     return row;
   }
 
+  /** A dot of `color`, or the no-colour glyph when there is none. */
   function dot(color, palette, role, size) {
-    const node = el("span", `dot${color == null ? " hollow" : ""}`);
+    if (color == null) return glyph("ban", { current: "ring", size });
+    const node = el("span", "dot");
     node.style.width = node.style.height = `${size}px`;
     node.style.background = paint(color, palette, role);
     return node;
+  }
+
+  /** A selected swatch's ring: its own colour, unless too pale to see. */
+  function ring(color, palette, role) {
+    const css = color == null ? null : paint(color, palette, role);
+    const rgb = css?.match(/rgb\((\d+) (\d+) (\d+)/);
+    if (!rgb) return INK[theme()].ring;
+    const [r, g, b] = rgb.slice(1).map(Number);
+    return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 > 0.92 ? INK[theme()].ring : css;
   }
 
   function control(c, where, { inList = false } = {}) {
@@ -114,7 +135,7 @@ export function createChrome({ root, module, viewer, canvas, beforeComment, afte
       case "toggle": {
         const node = button(c.id, `control${c.kind === "toggle" && c.on ? " raised" : ""}`);
         node.disabled = c.enabled === false;
-        node.append(face(c.face, { on: c.kind === "toggle" ? c.on : true }));
+        node.append(face(c.face, { on: c.kind === "toggle" && c.on }));
         if (inList && c.face?.icon && c.face?.text) node.classList.add("fills");
         node.addEventListener("click", () => press(c.id));
         return tip(node, c.label, c.chord, where);
@@ -126,6 +147,7 @@ export function createChrome({ root, module, viewer, canvas, beforeComment, afte
         for (const option of c.options) {
           const node = button(option.id, `swatch${option.selected ? " selected" : ""}`);
           node.disabled = c.enabled === false;
+          if (option.selected) node.style.borderColor = ring(option.color ?? null, c.palette, c.role);
           node.append(dot(option.color ?? null, c.palette, c.role, 12));
           node.addEventListener("click", () => press(option.id, { closes: false }));
           row.append(tip(node, option.label, null, where));
@@ -204,11 +226,12 @@ export function createChrome({ root, module, viewer, canvas, beforeComment, afte
     const node = button(option.id, rows == null ? "cell" : "row");
     node.disabled = option.enabled === false;
     if (option.selected && !menu) node.classList.add("current");
+    if (rows != null && option.face?.font) node.classList.add("tall");
     node.append(face(option.face, { on: option.selected || menu }));
     if (rows != null) {
       const far = el("span", "far");
       if (option.trailing != null) far.append(el("span", "trailing", option.trailing));
-      if (option.selected && menu && option.chord == null) far.append(el("span", "check", "✓"));
+      if (option.selected && menu && option.chord == null) far.append(glyph("check", { current: "text", size: 12 }));
       if (!closes) far.append(...option.fields.map(field));
       if (option.chord != null) far.append(el("kbd", null, chordText(option.chord)));
       node.append(far);
@@ -268,7 +291,7 @@ export function createChrome({ root, module, viewer, canvas, beforeComment, afte
   function dropdown(c, where) {
     const isOpen = open === c.id;
     const trigger = button(c.id, `control trigger${isOpen ? " open" : ""}`);
-    trigger.append(face(c.summary, { on: true }), el("span", "caret"));
+    trigger.append(face(c.summary), glyph("chevron-down", { current: "muted", size: 12 }));
     trigger.setAttribute("aria-expanded", String(isOpen));
     trigger.addEventListener("click", () => {
       open = isOpen ? null : c.id;
@@ -284,7 +307,7 @@ export function createChrome({ root, module, viewer, canvas, beforeComment, afte
   function dropdownRow(c) {
     const isOpen = more === c.id;
     const trigger = button(c.id, `row${isOpen ? " open" : ""}`);
-    trigger.append(face(c.summary, { on: true }), el("span", "chevron"));
+    trigger.append(face(c.summary, { on: isOpen }), glyph("chevron-right", { current: isOpen ? "text" : "muted", size: 12 }));
     trigger.addEventListener("click", (event) => {
       event.stopPropagation();
       more = isOpen ? null : c.id;
