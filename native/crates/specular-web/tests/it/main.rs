@@ -5,6 +5,7 @@
 )]
 
 mod chrome;
+mod clipboard;
 mod edit;
 mod support;
 mod viewer;

@@ -4,7 +4,8 @@
 //! few commands by name, and sends what is typed in their fields.
 //!
 //! An edit link on the live canvas gets every tool, the options of the one
-//! in hand, the selection's dock and the context menu. Any other link gets
+//! in hand, the selection's dock and the context menu, whose Paste is
+//! greyed out where the page cannot read the clipboard. Any other link gets
 //! the select tool, and the comment tool where it may comment, and pressing
 //! them switches what a press on the canvas does ([`Mode`]).
 
@@ -94,7 +95,9 @@ impl Viewer {
         let docked = if options.is_some() { None } else { dock(app) };
         let menu = (app.session().panel.menu.as_ref()).and_then(|open| {
             let mut menu = to_json(context_menu(app, &open.target)?);
-            without_clipboard(&mut menu);
+            if !self.clipboard_readable() {
+                paste_disabled(&mut menu);
+            }
             Some(json!({ "at": [open.at.x, open.at.y], "menu": menu }))
         });
         json!({
@@ -120,7 +123,9 @@ impl Viewer {
     /// Presses the palette's control `id`. Returns whether it is one the
     /// palette shows now; a control it leaves out does nothing.
     pub fn press(&mut self, id: &str) -> bool {
-        if !control_ids(&self.chrome_model()).contains(id) {
+        if !control_ids(&self.chrome_model()).contains(id)
+            || (id == PASTE && !self.clipboard_readable())
+        {
             return false;
         }
         match self.policy() {
@@ -183,37 +188,26 @@ impl Viewer {
     }
 }
 
-/// The menu items a viewer has no clipboard for. The browser keeps its own
-/// copy, cut and paste, so a cut never takes what it cannot put back.
-const CLIPBOARD: [&str; 3] = ["menu.cut", "menu.copy", "menu.paste"];
+/// The menu's Paste, which needs the clipboard's text: a browser hands it
+/// over in a `paste` event, and outside one only where the page may read
+/// the clipboard.
+const PASTE: &str = "menu.paste";
 
-/// Takes the clipboard's items out of a context menu, and any section they
-/// leave empty.
-fn without_clipboard(menu: &mut Value) {
-    let Some(controls) = menu.get_mut("controls").and_then(Value::as_array_mut) else {
-        return;
-    };
-    for control in controls {
-        let Some(content) = control.get_mut("content").and_then(Value::as_array_mut) else {
-            continue;
-        };
-        for section in content.iter_mut() {
-            if let Some(options) =
-                (section.pointer_mut("/options/options")).and_then(Value::as_array_mut)
-            {
-                options.retain(|option| {
-                    !(option.get("id").and_then(Value::as_str))
-                        .is_some_and(|id| CLIPBOARD.contains(&id))
-                });
+/// Greys out a context menu's Paste.
+fn paste_disabled(menu: &mut Value) {
+    fn walk(value: &mut Value) {
+        match value {
+            Value::Object(fields) => {
+                if fields.get("id").and_then(Value::as_str) == Some(PASTE) {
+                    fields.insert("enabled".to_owned(), Value::Bool(false));
+                }
+                fields.values_mut().for_each(walk);
             }
+            Value::Array(items) => items.iter_mut().for_each(walk),
+            Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => {}
         }
-        content.retain(|section| {
-            section
-                .pointer("/options/options")
-                .and_then(Value::as_array)
-                .is_none_or(|options| !options.is_empty())
-        });
     }
+    walk(menu);
 }
 
 /// Every control name in a palette: each `id`, and a stepper's two buttons.

@@ -6,6 +6,7 @@
 // tools, the dock and the context menu are the app's own (chrome.js).
 
 import { createChrome } from "./chrome.js";
+import { keepToolDefaults, restoreToolDefaults, wireClipboard } from "./clipboard.js";
 
 const POLL_MS = 5000;
 /** How far a finger may move, in CSS pixels, and still be a tap. */
@@ -57,6 +58,8 @@ const state = {
   liveOut: [],
   /** What a press on the canvas did as last shown: `pan` or `comment`. */
   mode: "pan",
+  /** The clipboard's writes and reads (clipboard.js). */
+  clipboard: null,
   /** The tool palette (chrome.js). */
   chrome: null,
 };
@@ -119,6 +122,14 @@ function frameArrived() {
 function show(message, isError = false) {
   status.textContent = message;
   status.classList.toggle("error", isError);
+}
+
+/** A note over the canvas that goes by itself. */
+let noteTimer = null;
+function note(message) {
+  show(message);
+  clearTimeout(noteTimer);
+  noteTimer = setTimeout(() => status.textContent === message && show(""), 4000);
 }
 
 function storedName() {
@@ -271,6 +282,8 @@ async function main() {
   }
   state.checkFirstFrame = webgpu;
   if (webgpu && isSafari()) state.viewer.keep_viewports_inside_canvas();
+  restoreToolDefaults(state.viewer);
+  state.clipboard = wireClipboard(state.viewer, note);
   followTheme();
   resize();
   show("");
@@ -282,6 +295,7 @@ async function main() {
     module,
     viewer: state.viewer,
     canvas,
+    afterPress: () => state.clipboard.flush(),
     beforeComment: async () => {
       if (storedName() === null) await askName();
     },
@@ -371,6 +385,8 @@ function frame() {
     sendNewComments();
     sendLiveUpdates();
     sendGuestChanges();
+    state.clipboard.flush();
+    keepToolDefaults(viewer);
     const palette = viewer.chrome();
     if (palette) state.chrome.show(palette);
     const field = viewer.take_edit_field();
@@ -562,7 +578,8 @@ function wireInput() {
   const key = (pressed) => (event) => {
     if (editingText(event) || document.querySelector("dialog[open]")) return;
     if (viewer.key(event.code, event.key, pressed, event.repeat, modifiers(event))) {
-      event.preventDefault();
+      // A copy or cut lets the key's own clipboard event follow.
+      if (!state.clipboard.flush()) event.preventDefault();
       return;
     }
     if (!pressed || event.metaKey || event.ctrlKey || event.altKey || viewer.can_edit()) return;

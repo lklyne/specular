@@ -66,14 +66,14 @@ impl Viewer {
 }
 
 /// A shortcut the browser keeps: reloading, the address bar, tabs and
-/// windows. Copy, cut and paste stay the browser's too until the viewer has
-/// a clipboard, so a cut never takes something it cannot put back.
+/// windows, and paste, whose text the browser hands the page only in the
+/// `paste` event the key fires ([`Viewer::paste_text`]).
 fn browser_keeps(input: &KeyInput) -> bool {
     let shortcut = input.modifiers.meta || input.modifiers.control;
     shortcut
         && matches!(
             input.key,
-            Key::Char('r' | 'l' | 't' | 'w' | 'n' | 'q' | 'c' | 'x' | 'v')
+            Key::Char('r' | 'l' | 't' | 'w' | 'n' | 'q' | 'v')
         )
 }
 

@@ -1,5 +1,5 @@
-//! [`Viewer`]: the app, driven by a browser, that can look and comment but
-//! not change the canvas.
+//! [`Viewer`]: the app, driven by a browser, as the share link allows: to
+//! look, to comment, or to edit the live canvas.
 //!
 //! The canvas is the desktop app's own [`App`], fed the browser's input as
 //! [`Event`]s and answered for what it asks with what the published bundle
@@ -38,6 +38,7 @@ mod chrome;
 mod edit;
 mod guests;
 mod live;
+mod local;
 
 pub use guests::GuestChange;
 
@@ -199,6 +200,9 @@ pub struct Viewer {
     chrome_shown: Option<u64>,
     /// The field the app asked to be given the keys.
     edit_field: Option<String>,
+    clipboard: local::Clipboard,
+    /// The tool defaults as JSON, changed since the page last kept them.
+    tool_defaults_out: Option<String>,
     /// The server's list waited for a draft to close before it was shown.
     comments_waiting: bool,
     press: Option<Press>,
@@ -240,6 +244,8 @@ impl Viewer {
             guest_out: Vec::new(),
             chrome_shown: None,
             edit_field: None,
+            clipboard: local::Clipboard::default(),
+            tool_defaults_out: None,
             comments_waiting: false,
             press: None,
             viewport: None,
@@ -839,8 +845,10 @@ impl Viewer {
             Effect::SetCursor(cursor) => self.cursor = cursor,
             Effect::ShareSend { update, .. } => self.share_out(update),
             Effect::EditField(id) => self.edit_field = Some(id.as_str().to_owned()),
-            // There is no page to talk to, no disk, no clipboard and no
-            // agent.
+            Effect::WriteClipboard(text) => self.copied(text),
+            Effect::ReadClipboard => self.clipboard_asked(),
+            Effect::SaveToolDefaults(defaults) => self.tool_defaults_changed(&defaults),
+            // There is no page to talk to, no disk and no agent.
             Effect::ApiReply { .. }
             | Effect::AgentGo { .. }
             | Effect::Navigate { .. }
@@ -859,8 +867,6 @@ impl Viewer {
             | Effect::RenameCanvasFile { .. }
             | Effect::TrashCanvasFile { .. }
             | Effect::SaveSpaceMeta
-            | Effect::WriteClipboard(_)
-            | Effect::ReadClipboard
             | Effect::WriteAsset { .. }
             | Effect::CopyAsset { .. }
             | Effect::WriteNote { .. }
@@ -887,7 +893,6 @@ impl Viewer {
             | Effect::PreviewRegion { .. }
             | Effect::CaptureElement { .. }
             | Effect::TrackElements { .. }
-            | Effect::SaveToolDefaults(_)
             | Effect::SaveAgentModel(_)
             | Effect::SaveTheme(_)
             | Effect::SetPageColorScheme { .. }

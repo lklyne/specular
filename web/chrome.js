@@ -11,9 +11,10 @@ import { FONTS, INK, chordText, el, ids } from "./chrome-parts.js";
 /**
  * Draws the palette into `root`, over the canvas. `module` is the viewer's
  * module (for the glyphs), `viewer` the viewer, and `beforeComment` is
- * waited for before the comment tool is armed.
+ * waited for before the comment tool is armed. `afterPress` runs after
+ * each press, while the browser still counts it as the person's input.
  */
-export function createChrome({ root, module, viewer, canvas, beforeComment }) {
+export function createChrome({ root, module, viewer, canvas, beforeComment, afterPress }) {
   const glyphs = new Map();
   let model = null;
   /** The dropdown whose list is open, and the one open inside it. */
@@ -60,6 +61,7 @@ export function createChrome({ root, module, viewer, canvas, beforeComment }) {
       more = null;
     }
     viewer.press(id);
+    afterPress?.();
     redraw();
     if (closes) canvas.focus();
   }

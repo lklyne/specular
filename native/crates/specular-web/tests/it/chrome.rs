@@ -166,11 +166,7 @@ fn each_link_is_offered_only_what_it_may_do() {
         right_press(&mut live.viewer, on_sticky);
         let menu = &live.viewer.chrome_model()["menu"];
         assert_eq!(!menu.is_null(), edits, "{link}: the context menu");
-        assert!(
-            !ids(menu).contains("menu.cut"),
-            "{link}: no cut without a clipboard"
-        );
-        assert!(!live.viewer.press("menu.cut"), "{link}");
+        assert_eq!(ids(menu).contains("menu.cut"), edits, "{link}: cut");
         assert_eq!(live.viewer.press("menu.delete"), edits, "{link}");
         let gone = live.viewer.app().document().entity(&"s1".into()).is_none();
         assert_eq!(gone, edits, "{link}: the menu deletes");

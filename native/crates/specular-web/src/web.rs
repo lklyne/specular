@@ -6,6 +6,7 @@
 //! WebGPU is used where the browser has it and WebGL2 everywhere else.
 
 mod chrome;
+mod local;
 
 use std::sync::Arc;
 
