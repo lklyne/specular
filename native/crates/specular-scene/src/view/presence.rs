@@ -42,6 +42,8 @@ const READ_FILL_ALPHA: f32 = 0.08;
 const READ_RADIUS: f32 = 4.0;
 /// The width of the frame round the canvas while following an agent.
 const SPOTLIGHT_EDGE: f32 = 3.0;
+/// The space between the spotlight's top edge and the chip under it.
+const SPOTLIGHT_CHIP_GAP: f32 = 4.0;
 
 /// The synced cursor's colour, Electron's `SYNCED_CURSOR_COLOR`.
 const SYNCED: Color = Color::rgba(0, 194, 255, 255);
@@ -107,15 +109,18 @@ fn draw_spotlight(frame: &Frame<'_>, scene: &mut Scene) {
     let edge = Stroke::new(color, SPOTLIGHT_EDGE, StrokeAlign::Inside);
     scene.push(Item::screen(RectDraw::outlined(area, edge)));
     let text = format!("Following {}", followed.name);
-    let width = InspectPopover::text_width(&text) + 2.0 * CHIP_PADDING;
+    let height = CHIP_HEIGHT + 4.0;
+    // A pill: round ends, with the text kept clear of them.
+    let padding = height / 2.0;
+    let width = InspectPopover::text_width(&text) + 2.0 * padding;
     let chip = Rect::new(
         area.x + (area.width - width) / 2.0,
-        area.y + SPOTLIGHT_EDGE,
+        area.y + SPOTLIGHT_EDGE + SPOTLIGHT_CHIP_GAP,
         width,
-        CHIP_HEIGHT + 4.0,
+        height,
     );
     scene.push(Item::screen(
-        RectDraw::filled(chip, color).with_corner_radius(CHIP_RADIUS),
+        RectDraw::filled(chip, color).with_corner_radius(height / 2.0),
     ));
     scene.push(Item::screen(TextRun {
         family: FontFamily::Monospace,
@@ -124,7 +129,7 @@ fn draw_spotlight(frame: &Frame<'_>, scene: &mut Scene) {
         vertical_align: VerticalAlign::Middle,
         ..TextRun::new(
             text,
-            Point::new(chip.x + CHIP_PADDING, chip.y),
+            Point::new(chip.x + padding, chip.y),
             InspectPopover::FONT_SIZE,
             Color::WHITE,
         )
