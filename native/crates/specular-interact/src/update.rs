@@ -109,6 +109,7 @@ pub fn update(app: &mut App, event: Event) -> Vec<Effect> {
         Event::Control(id, keys) => crate::panel::activate_control(app, &id, keys, &mut effects),
         Event::ContextMenu(screen) => crate::panel::open_menu_at(app, screen),
         Event::ShellChrome => app.session.panel = crate::PanelUi::drawn_by_shell(),
+        Event::FloatingChrome => app.session.panel = crate::PanelUi::floating(),
         Event::ShellCaps(caps) => app.caps = caps,
         Event::ChromeLayout => app.session.panel.chrome_covers = true,
         Event::LayoutsLoaded(read) => app.chrome.load(*read),

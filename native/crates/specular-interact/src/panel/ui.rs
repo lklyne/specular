@@ -34,6 +34,15 @@ impl PanelUi {
             ..Self::default()
         }
     }
+
+    /// The chrome drawn by the shell over the canvas, covering none of its
+    /// edges, with nothing open.
+    pub(crate) fn floating() -> Self {
+        Self {
+            shell_chrome: true,
+            ..Self::default()
+        }
+    }
 }
 
 /// Escape with a menu or a dropdown open closes it and does nothing else.

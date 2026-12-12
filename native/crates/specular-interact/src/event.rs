@@ -177,6 +177,11 @@ pub enum Event {
     /// right press on the canvas opens the menu's state, which the shell
     /// draws and picks from by name. A headless run never sends it.
     ShellChrome,
+    /// The shell draws the chrome, its fields and the context menu as with
+    /// [`Event::ShellChrome`], all floating over the canvas: none of it
+    /// covers the viewport's edges. The web viewer sends it for an edit
+    /// link.
+    FloatingChrome,
     /// What the shell can host. A shell that hosts less than the desktop
     /// sends it once at startup, and the app stops offering the rest.
     ShellCaps(crate::ShellCaps),

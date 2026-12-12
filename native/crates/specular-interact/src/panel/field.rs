@@ -112,6 +112,17 @@ pub(crate) fn field_named(app: &App, id: &ControlId) -> Option<Field> {
     dock.controls.iter().find_map(|control| find(control, id))
 }
 
+/// What entering `text` in the field named `id` asks for, as a shell that
+/// draws its own fields sends it when the field closes: nothing for a field
+/// there is not, for text as it was, or for text that asks for nothing.
+pub fn field_action(app: &App, id: &ControlId, text: &str) -> Option<Action> {
+    let field = field_named(app, id)?;
+    if text == field.value {
+        return None;
+    }
+    field.submit.action(text)
+}
+
 fn find(control: &Control, id: &ControlId) -> Option<Field> {
     match control {
         Control::Field(field) if field.id == *id => Some(field.clone()),
