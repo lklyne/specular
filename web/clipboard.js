@@ -14,11 +14,12 @@ function typing(target) {
 /**
  * Wires the viewer to the clipboard. A copy or cut is written with
  * `navigator.clipboard.writeText`, and by the `copy` or `cut` event where
- * that is refused (a key fires one itself). A paste is the text the `paste`
- * event carries; the menu's Paste reads the clipboard, which it offers only
- * where the browser has `readText`. `tell` shows a short note.
+ * that is refused (a key fires one itself). A paste is the files the `paste`
+ * event carries, handed to `pasteFiles`, or else its text; the menu's Paste
+ * reads the clipboard's text, which it offers only where the browser has
+ * `readText`. `tell` shows a short note.
  */
-export function wireClipboard(viewer, tell) {
+export function wireClipboard(viewer, tell, pasteFiles) {
   /** Text waiting for the next copy or cut event. */
   let copying = null;
   viewer.set_clipboard_readable(typeof navigator.clipboard?.readText === "function");
@@ -34,6 +35,8 @@ export function wireClipboard(viewer, tell) {
   document.addEventListener("paste", (event) => {
     if (!viewer.can_edit() || typing(event.target) || document.querySelector("dialog[open]")) return;
     event.preventDefault();
+    const files = [...(event.clipboardData?.files ?? [])];
+    if (files.length) return pasteFiles(files);
     const text = event.clipboardData?.getData("text/plain");
     if (text) viewer.paste_text(text);
   });

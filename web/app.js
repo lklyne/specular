@@ -7,6 +7,7 @@
 
 import { createChrome } from "./chrome.js";
 import { keepToolDefaults, restoreToolDefaults, wireClipboard } from "./clipboard.js";
+import { wireFiles } from "./files.js";
 
 const POLL_MS = 5000;
 /** How far a finger may move, in CSS pixels, and still be a tap. */
@@ -44,8 +45,6 @@ const state = {
   comments: [],
   /** Comments made here that are on their way to the server. */
   sending: [],
-  /** Each published svg, as a URL an <img> can load, by its path. */
-  svgs: new Map(),
   showResolved: false,
   focused: null,
   /** The zoom the readout shows. */
@@ -66,6 +65,8 @@ const state = {
   clipboard: null,
   /** The tool palette (chrome.js). */
   chrome: null,
+  /** Dropped files' uploads and fetches by hash (files.js). */
+  files: null,
 };
 
 /** `?webgl` in the address draws on WebGL2 where WebGPU would be used. */
@@ -298,7 +299,14 @@ async function main() {
   state.checkFirstFrame = webgpu;
   if (webgpu && isSafari()) state.viewer.keep_viewports_inside_canvas();
   restoreToolDefaults(state.viewer);
-  state.clipboard = wireClipboard(state.viewer, note);
+  state.files = wireFiles({
+    viewer: state.viewer,
+    canvas,
+    api: () => ({ docId: state.docId, token: state.token }),
+    tell: note,
+    fail: (message) => show(message, true),
+  });
+  state.clipboard = wireClipboard(state.viewer, note, (files) => state.files.paste(files));
   followTheme();
   resize();
   show("");
@@ -334,12 +342,7 @@ function loadFiles(manifest) {
   );
   const files = Object.entries(manifest.files || {}).map(([path, hash]) =>
     asset(hash)
-      .then((bytes) => {
-        if (/\.svg$/i.test(path)) {
-          state.svgs.set(path, URL.createObjectURL(new Blob([bytes], { type: "image/svg+xml" })));
-        }
-        viewer.add_file(path, bytes);
-      })
+      .then((bytes) => viewer.add_file(path, bytes))
       .catch((error) => console.warn(`file ${path}:`, error)),
   );
   Promise.all([...pages, ...files]).then(() => viewer.files_complete());
@@ -352,9 +355,11 @@ function loadFiles(manifest) {
  * and nothing fetched.
  */
 async function drawSvg({ image, file, width, height }) {
+  const bytes = state.viewer.file_bytes(file);
+  const url = bytes && URL.createObjectURL(new Blob([bytes], { type: "image/svg+xml" }));
   try {
     const img = new Image();
-    img.src = state.svgs.get(file);
+    img.src = url;
     await img.decode();
     const ownWidth = Math.max(1, Math.round(img.naturalWidth));
     const ownHeight = Math.max(1, Math.round(img.naturalHeight));
@@ -369,6 +374,8 @@ async function drawSvg({ image, file, width, height }) {
   } catch (error) {
     console.warn(`svg ${file}:`, error);
     state.viewer.svg_failed(image);
+  } finally {
+    if (url) URL.revokeObjectURL(url);
   }
 }
 
@@ -400,6 +407,7 @@ function frame() {
     sendNewComments();
     sendLiveUpdates();
     sendGuestChanges();
+    state.files.flush();
     state.clipboard.flush();
     keepToolDefaults(viewer);
     const palette = viewer.chrome();
