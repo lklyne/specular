@@ -180,6 +180,7 @@ pub fn update(app: &mut App, event: Event) -> Vec<Effect> {
     if !ticks {
         cursor::refresh(app, &mut effects);
     }
+    crate::shared_assets::settle(app, &mut effects);
     crate::shared::flush(app, &mut effects);
     effects
 }

@@ -86,6 +86,43 @@ pub enum ShareEvent {
         /// Why, for the person.
         reason: String,
     },
+    /// The share server holds the bytes of `file` under `hash`: the shell
+    /// uploaded them for [`Effect::ShareUploadAsset`], found them in the
+    /// space folder for [`Effect::ShareFetchAsset`], or (in a browser) the
+    /// page uploaded a dropped file. The shared canvas names the hash, with
+    /// no undo step.
+    AssetShared {
+        /// The canvas.
+        canvas: CanvasId,
+        /// The file, relative to the space folder.
+        file: String,
+        /// The hash of its bytes.
+        hash: String,
+    },
+    /// The shell wrote `file` into the space folder from the share server,
+    /// for [`Effect::ShareFetchAsset`].
+    AssetWritten {
+        /// The canvas.
+        canvas: CanvasId,
+        /// The file, relative to the space folder.
+        file: String,
+        /// The hash of its bytes.
+        hash: String,
+    },
+    /// A peer named `theirs` for `file`, and the space folder holds other
+    /// bytes there, `ours`, now on the share server too. The folder's file
+    /// is kept and the canvas names `ours`; `theirs` is written beside it
+    /// as a conflict copy, shown next to the file.
+    AssetConflict {
+        /// The canvas.
+        canvas: CanvasId,
+        /// The file, relative to the space folder.
+        file: String,
+        /// The hash the peer named.
+        theirs: String,
+        /// The hash of the bytes in the space folder.
+        ours: String,
+    },
     /// A canvas's room refused it for good: the link was revoked or cannot
     /// edit. The canvas is no longer shared.
     Ended {
@@ -253,8 +290,12 @@ pub(crate) fn on_event(app: &mut App, event: ShareEvent, effects: &mut Vec<Effec
         ShareEvent::Start => start(app, effects),
         ShareEvent::Join(state) => join(app, &state, effects),
         ShareEvent::Receive { canvas, update } => receive(app, &canvas, &update, effects),
-        ShareEvent::Connected { canvas, state } => connected(app, &canvas, &state, effects),
+        ShareEvent::Connected { canvas, state } => {
+            crate::shared_assets::forget(app, &canvas);
+            connected(app, &canvas, &state, effects);
+        }
         ShareEvent::Stop => {
+            crate::shared_assets::forget(app, &app.space.active().id.clone());
             if app.history.shared.take().is_some() {
                 effects.push(Effect::ShareDisconnect(app.space.active().id.clone()));
             }
@@ -277,6 +318,18 @@ pub(crate) fn on_event(app: &mut App, event: ShareEvent, effects: &mut Vec<Effec
             crate::share_button::revoke_failed(app, canvas, &reason);
         }
         ShareEvent::Ended { canvas, reason } => crate::share_button::ended(app, &canvas, &reason),
+        ShareEvent::AssetShared { canvas, file, hash } => {
+            crate::shared_assets::shared(app, &canvas, file, hash);
+        }
+        ShareEvent::AssetWritten { canvas, file, hash } => {
+            crate::shared_assets::written(app, &canvas, &file, &hash, effects);
+        }
+        ShareEvent::AssetConflict {
+            canvas,
+            file,
+            theirs,
+            ours,
+        } => crate::shared_assets::conflict(app, &canvas, &file, (theirs, ours), effects),
     }
 }
 
@@ -368,6 +421,8 @@ fn join(app: &mut App, state: &[u8], effects: &mut Vec<Effect>) {
     match joined {
         Ok((sync, document)) => {
             open_document(app, document, effects);
+            // Every file it shows was named by a peer.
+            crate::shared_assets::peer_named(app, &HashSet::new());
             app.history.shared = Some(Shared::new(sync));
             crate::guest_comments::reopen(app);
             effects.push(Effect::Save);
@@ -397,9 +452,11 @@ fn receive(app: &mut App, canvas: &CanvasId, update: &[u8], effects: &mut Vec<Ef
     edit::note_shared::share_working_text(app, effects);
     let before = pages::snapshot(app);
     let notes_before = edit::note::held(app);
+    let files_before = crate::shared_assets::named_files(app);
     if !app.history.receive(update, &mut app.document) {
         return;
     }
+    crate::shared_assets::peer_named(app, &files_before);
     edit::note_shared::take_peer_text(app);
     edit::note_shared::write_received(app, &notes_before, effects);
     drop_dangling(app, effects);

@@ -200,29 +200,7 @@ pub(crate) fn keep_both(
         file: copy.clone(),
         text: theirs.to_owned(),
     });
-    let beside = (app.document.entities()).find_map(|entity| match &entity.kind {
-        Kind::File(shown) if shown.file == file => Some((entity.rect, shown.clone())),
-        Kind::File(_)
-        | Kind::Page(_)
-        | Kind::Text(_)
-        | Kind::Group(_)
-        | Kind::Drawing(_)
-        | Kind::Shape(_)
-        | Kind::Mod(_) => None,
-    });
-    if let Some((rect, shown)) = beside {
-        let id = EntityId::from(app.fresh_id().as_str());
-        let rect = rect.translated(rect.width + COPY_GAP, 0.0);
-        let kind = Kind::File(FileRef {
-            file: copy,
-            ..shown
-        });
-        let command = Command::InsertEntity {
-            entity: Box::new(Entity::new(id, rect, kind)),
-            at: app.document.stack_len(),
-        };
-        update::document_step(app, command, effects);
-    } else {
+    if !show_beside(app, file, copy.clone(), effects) {
         tracing::warn!("{file} changed under an edit; the other text is in {copy}");
     }
     if let Some(save) = (app.session.editing.as_mut())
@@ -234,8 +212,43 @@ pub(crate) fn keep_both(
     write(app, file, ours, effects);
 }
 
+/// Shows the conflict copy `copy` of `file` next to the first entity that
+/// shows `file`, as one undo step. Whether one does.
+pub(crate) fn show_beside(
+    app: &mut App,
+    file: &str,
+    copy: String,
+    effects: &mut Vec<Effect>,
+) -> bool {
+    let beside = (app.document.entities()).find_map(|entity| match &entity.kind {
+        Kind::File(shown) if shown.file == file => Some((entity.rect, shown.clone())),
+        Kind::File(_)
+        | Kind::Page(_)
+        | Kind::Text(_)
+        | Kind::Group(_)
+        | Kind::Drawing(_)
+        | Kind::Shape(_)
+        | Kind::Mod(_) => None,
+    });
+    let Some((rect, shown)) = beside else {
+        return false;
+    };
+    let id = EntityId::from(app.fresh_id().as_str());
+    let rect = rect.translated(rect.width + COPY_GAP, 0.0);
+    let kind = Kind::File(FileRef {
+        file: copy,
+        ..shown
+    });
+    let command = Command::InsertEntity {
+        entity: Box::new(Entity::new(id, rect, kind)),
+        at: app.document.stack_len(),
+    };
+    update::document_step(app, command, effects);
+    true
+}
+
 /// `plan.md` as `plan (conflict a1b2c3).md`, in the same folder.
-fn conflict_name(file: &str, tag: &str) -> String {
+pub(crate) fn conflict_name(file: &str, tag: &str) -> String {
     let (stem, extension) = match file.rsplit_once('.') {
         Some((stem, extension)) if !extension.contains('/') => (stem, extension),
         _ => (file, "md"),

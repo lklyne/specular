@@ -36,11 +36,13 @@ use std::sync::Arc;
 
 mod chrome;
 mod edit;
+mod files;
 mod guests;
 mod live;
 mod local;
 mod notes;
 
+pub use files::{AssetUpload, MAX_UPLOAD_BYTES};
 pub use guests::GuestChange;
 
 use glam::Vec2;
@@ -53,6 +55,7 @@ use specular_interact::{
     PointerInput, ShellCaps, TextMeasure, Tool, WheelInput, update,
 };
 
+use self::files::decode;
 use crate::{Access, Policy};
 
 /// How far a press may move, in logical pixels, and still be a click.
@@ -185,6 +188,8 @@ pub struct Viewer {
     svg_jobs: Vec<SvgJob>,
     svgs_drawing: HashSet<ImageKey>,
     notes_waiting: Vec<String>,
+    /// Files dropped here and files fetched by hash.
+    transfers: files::Transfers,
     /// Where the tags of the Documents made here are drawn from.
     note_tags: u64,
     uploads: Vec<Upload>,
@@ -239,6 +244,7 @@ impl Viewer {
             svg_jobs: Vec::new(),
             svgs_drawing: HashSet::new(),
             notes_waiting: Vec::new(),
+            transfers: files::Transfers::default(),
             note_tags: id_seed,
             uploads: Vec::new(),
             remote: Vec::new(),
@@ -259,9 +265,12 @@ impl Viewer {
         };
         viewer.app.set_share_client(id_seed);
         // A browser hosts no live page, inspector, space folder or agent.
-        // An edit link makes Documents, whose text goes through the room.
+        // An edit link makes Documents and takes dropped files, whose text
+        // and bytes reach the space folder through the room.
+        let edits = access == Access::Edit;
         viewer.send(Event::ShellCaps(ShellCaps {
-            notes: access == Access::Edit,
+            notes: edits,
+            files: edits,
             ..ShellCaps::NONE
         }));
         // An edit link's page draws the app's palette over the canvas.
@@ -858,6 +867,8 @@ impl Viewer {
             Effect::WriteClipboard(text) => self.copied(text),
             Effect::ReadClipboard => self.clipboard_asked(),
             Effect::SaveToolDefaults(defaults) => self.tool_defaults_changed(&defaults),
+            Effect::CopyAsset { from, file } => self.copy_asset(&from, file),
+            Effect::WriteAsset { file, bytes } => self.write_asset(file, bytes.as_slice().into()),
             // There is no page to talk to, no disk and no agent.
             Effect::ApiReply { .. }
             | Effect::AgentGo { .. }
@@ -877,8 +888,8 @@ impl Viewer {
             | Effect::RenameCanvasFile { .. }
             | Effect::TrashCanvasFile { .. }
             | Effect::SaveSpaceMeta
-            | Effect::WriteAsset { .. }
-            | Effect::CopyAsset { .. }
+            | Effect::ShareUploadAsset { .. }
+            | Effect::ShareFetchAsset { .. }
             | Effect::InspectAt { .. }
             | Effect::SaveRepos
             | Effect::ChooseSpace { .. }
@@ -946,72 +957,6 @@ impl Viewer {
         }
     }
 
-    /// Answers `image` once its file arrives, an svg drawn at `size`
-    /// logical pixels when the app asks for one. A browser draws svgs, with
-    /// its own fonts, so they are handed to the page.
-    fn ask_image(&mut self, image: ImageKey, file: String, size: Option<PixelSize>) {
-        let device = |logical: u32| ((logical as f32 * self.scale).ceil() as u32).max(1);
-        let want = size.map(|size| PixelSize::new(device(size.width), device(size.height)));
-        self.images_waiting.push((image, file, want));
-        self.answer_waiting();
-    }
-
-    /// Answers the images and Documents asked for whose files have arrived,
-    /// and, once every file has, the ones that are not there.
-    fn answer_waiting(&mut self) {
-        let mut events: Vec<Event> = Vec::new();
-        let notes = std::mem::take(&mut self.notes_waiting);
-        for file in notes {
-            match self.note_text(&file) {
-                Some(notice) => events.push(Event::Note { file, notice }),
-                None => self.notes_waiting.push(file),
-            }
-        }
-        let complete = self.files_complete;
-        let files = &self.files;
-        let uploads = &mut self.uploads;
-        let svg_jobs = &mut self.svg_jobs;
-        let svgs_drawing = &mut self.svgs_drawing;
-        self.images_waiting.retain(|(image, file, want)| {
-            let notice = match files.get(file) {
-                Some(_) if is_svg(file) => {
-                    svg_jobs.retain(|job| job.image != *image);
-                    svg_jobs.push(SvgJob {
-                        image: *image,
-                        file: file.clone(),
-                        want: *want,
-                    });
-                    svgs_drawing.insert(*image);
-                    return false;
-                }
-                Some(bytes) => match decode(bytes) {
-                    Some((size, rgba)) => {
-                        uploads.push(Upload::Image {
-                            key: *image,
-                            size,
-                            rgba,
-                        });
-                        ImageNotice::Ready {
-                            width: size.width,
-                            height: size.height,
-                        }
-                    }
-                    None => ImageNotice::Failed,
-                },
-                None if complete => ImageNotice::Missing,
-                None => return true,
-            };
-            events.push(Event::Image {
-                image: *image,
-                notice,
-            });
-            false
-        });
-        for event in events {
-            self.send(event);
-        }
-    }
-
     /// Hands the renderer `page`'s snapshot as its frame and tells the app
     /// the page has loaded.
     fn show_snapshot(&mut self, page: &EntityId, host: Host) {
@@ -1038,19 +983,6 @@ impl Viewer {
     pub fn page_of(&self, entity: &EntityId) -> Option<PageId> {
         self.hosts.get(entity).map(|host| host.page)
     }
-}
-
-/// Whether the file at `path` is an svg.
-fn is_svg(path: &str) -> bool {
-    path.rsplit_once('.')
-        .is_some_and(|(_, extension)| extension.eq_ignore_ascii_case("svg"))
-}
-
-/// An image file's first frame as straight-alpha RGBA.
-fn decode(bytes: &[u8]) -> Option<(PixelSize, Vec<u8>)> {
-    let decoded = image::load_from_memory(bytes).ok()?.into_rgba8();
-    let size = PixelSize::new(decoded.width(), decoded.height());
-    Some((size, decoded.into_raw()))
 }
 
 /// Straight RGBA as the premultiplied BGRA a page frame is.

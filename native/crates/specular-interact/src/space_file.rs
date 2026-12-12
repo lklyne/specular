@@ -52,6 +52,15 @@ pub(crate) fn is_inside_space(file: &str) -> bool {
             .all(|part| matches!(part, Component::Normal(_) | Component::CurDir))
 }
 
+/// Whether a peer of a shared canvas may have `file` written into the space
+/// folder: an image or a markdown file inside it, outside any hidden
+/// folder. Anything else could be run or read by another tool that opens
+/// the folder, such as a git hook or a canvas.
+pub fn peer_may_write(file: &str) -> bool {
+    let hidden = file.split(['/', '\\']).any(|part| part.starts_with('.'));
+    is_inside_space(file) && !hidden && (crate::is_image_file(file) || crate::is_note_file(file))
+}
+
 /// The URL a page loads the file `file` from: the file on disk as a
 /// `file://` URL, so the files it links to are found next to it. A web URL
 /// is itself, and a file with no space folder to find it in is blank.

@@ -9,6 +9,7 @@ use specular_interact::{CanvasId, Event, ShareEvent};
 
 use super::runtime::{Runtime, ShellWindow};
 use super::share_snapshots::Snapshots;
+use crate::share::assets::AssetWorker;
 use crate::share::publish::{self, Note, Publish};
 use crate::share::{Incoming, LiveLink, ShareLink, revoke};
 
@@ -17,6 +18,10 @@ use crate::share::{Incoming, LiveLink, ShareLink, revoke};
 #[derive(Debug, Default)]
 pub(crate) struct Shares {
     live: HashMap<CanvasId, LiveLink>,
+    /// The link each live room was opened with, for its files.
+    pub(super) links: HashMap<CanvasId, ShareLink>,
+    /// The shared canvases' files on their way to or from the server.
+    pub(super) assets: AssetWorker,
     publishing: Vec<(CanvasId, Receiver<Note>)>,
     revoking: Vec<(CanvasId, Receiver<Result<(), String>>)>,
     pub(super) snapshots: Vec<Snapshots>,
@@ -70,11 +75,16 @@ impl<W: ShellWindow> Runtime<W> {
 
     pub(super) fn share_connect(&mut self, canvas: CanvasId, link: &str) {
         let started = ShareLink::parse(link).and_then(|link| {
-            LiveLink::start(link).map_err(|error| format!("cannot start the share thread: {error}"))
+            let live = LiveLink::start(link.clone());
+            live.map(|live| (link, live))
+                .map_err(|error| format!("cannot start the share thread: {error}"))
         });
         match started {
             // A canvas connected again replaces its old connection.
-            Ok(live) => drop(self.shares.live.insert(canvas, live)),
+            Ok((link, live)) => {
+                self.shares.links.insert(canvas.clone(), link);
+                self.shares.live.insert(canvas, live);
+            }
             Err(error) => tracing::warn!("the canvas is not shared: {error}"),
         }
     }
@@ -89,6 +99,7 @@ impl<W: ShellWindow> Runtime<W> {
 
     pub(super) fn share_disconnect(&mut self, canvas: &CanvasId) {
         self.shares.live.remove(canvas);
+        self.shares.links.remove(canvas);
     }
 
     /// Whether a room, a publish or a revoke may answer with no event to
@@ -98,6 +109,7 @@ impl<W: ShellWindow> Runtime<W> {
             || !self.shares.publishing.is_empty()
             || !self.shares.revoking.is_empty()
             || !self.shares.snapshots.is_empty()
+            || self.shares.assets.busy()
     }
 
     /// Tells the app what every publish, revoke and room answered since the
@@ -161,7 +173,9 @@ impl<W: ShellWindow> Runtime<W> {
         }
         for canvas in refused {
             self.shares.live.remove(&canvas);
+            self.shares.links.remove(&canvas);
         }
+        events.extend(self.take_asset_answers());
         for event in events {
             self.dispatch(Event::Share(event));
         }

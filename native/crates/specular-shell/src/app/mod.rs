@@ -29,6 +29,7 @@ mod retired_layouts;
 mod runtime;
 mod scripted;
 mod settings;
+mod share_assets_run;
 mod share_run;
 mod share_snapshots;
 mod shots;

@@ -116,8 +116,8 @@ fn shifted(
 }
 
 /// A peer's change landed: every file whose held text it changed is
-/// written. A peer may name any path, so only files inside the space
-/// folder are written.
+/// written. A peer may name any path, so only markdown files inside the
+/// space folder are written.
 pub(crate) fn write_received(
     app: &mut App,
     before: &[(String, String)],
@@ -128,12 +128,12 @@ pub(crate) fn write_received(
         if same {
             continue;
         }
-        if crate::space_file::is_inside_space(&file) {
+        if crate::space_file::peer_may_write(&file) && crate::is_note_file(&file) {
             note::write(app, &file, &text, effects);
         } else {
             tracing::warn!(
                 file,
-                "a peer's Document names a file outside the space; not written"
+                "a peer's Document names a file it may not write; not written"
             );
         }
     }
@@ -142,13 +142,13 @@ pub(crate) fn write_received(
 /// Whether the text read from `file` is to be held: on a shared canvas,
 /// by a shell with the space folder, whose files are what peers should see.
 pub(crate) fn holds_reads(app: &App) -> bool {
-    app.caps.files && app.history.is_shared()
+    app.caps.folder && app.history.is_shared()
 }
 
 /// Holds the text read for every Document the canvas shows, before it is
 /// shared, when the shell has the space folder.
 pub(crate) fn hold_read(app: &mut App) {
-    if !app.caps.files {
+    if !app.caps.folder {
         return;
     }
     let read: Vec<(String, String)> = (app.document.entities())

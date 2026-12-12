@@ -54,6 +54,8 @@ pub struct App {
     pub(crate) keymap: crate::Keymap,
     /// Comments shown on the active canvas that are kept elsewhere.
     pub(crate) guests: crate::guest_comments::Guests,
+    /// What has been done about each shared canvas's files.
+    pub(crate) assets: crate::shared_assets::SharedAssets,
     /// The yrs client id this app shares canvases as, when it is not a
     /// random one.
     pub(crate) share_client: Option<u64>,

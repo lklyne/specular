@@ -103,6 +103,7 @@ mod select_all;
 mod settings;
 mod share_button;
 mod shared;
+mod shared_assets;
 mod shell_caps;
 mod showing;
 mod sidebar;
@@ -236,7 +237,7 @@ pub use space::{
     Canvas, CanvasId, GitChoice, OpenedCanvas, OpenedSpace, Project, ProjectId, SavedCanvas, Space,
     TabRefError, canvas_file_name, folder_label, legacy_canvas_file_name,
 };
-pub use space_file::{file_url_path, resolve_file};
+pub use space_file::{file_url_path, peer_may_write, resolve_file};
 pub use specular_agent::{
     Artifact, ArtifactTarget, Image as ThreadImage, Index as ThreadIndex, MediaType,
     Message as ThreadMessage, Model, Models, ModelsNews, Notice, Progress, ProgressKind, Repos,

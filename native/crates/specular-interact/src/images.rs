@@ -274,6 +274,18 @@ pub(crate) fn on_notice(
     vector::request(app, effects);
 }
 
+/// Asks for the image of `file` again, as when it changed on disk, when it
+/// has been asked for. What is on screen stays until the new one is ready.
+pub(crate) fn reload(app: &mut App, file: &str, effects: &mut Vec<Effect>) {
+    if let Some(image) = app.session.images.by_file.get_mut(file) {
+        image.raster_width = None;
+        effects.push(Effect::LoadImage {
+            image: image.key,
+            file: file.to_owned(),
+        });
+    }
+}
+
 /// The clock moved: svgs whose raster no longer fits are asked for again,
 /// and animated images on screen move to the frame the clock is at.
 pub(crate) fn on_tick(app: &mut App, effects: &mut Vec<Effect>) {

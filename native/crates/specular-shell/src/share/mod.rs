@@ -7,6 +7,8 @@
 //! is down wait and go out once it is back.
 
 mod account;
+mod asset_disk;
+pub(crate) mod assets;
 mod link;
 pub(crate) mod publish;
 pub(crate) mod revoke;

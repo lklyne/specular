@@ -184,6 +184,32 @@ pub enum Effect {
         /// The canvas.
         canvas: CanvasId,
     },
+    /// Put the bytes of `file`, an image in the space folder that the shared
+    /// canvas `canvas` shows, on the share server, and answer with
+    /// [`ShareEvent::AssetShared`](crate::ShareEvent::AssetShared) and the
+    /// hash, so peers without the folder can load it.
+    ShareUploadAsset {
+        /// The canvas.
+        canvas: CanvasId,
+        /// The file, relative to the space folder.
+        file: String,
+    },
+    /// A peer named `hash` as the bytes of `file` on the shared canvas
+    /// `canvas`. A file there with those bytes is answered with
+    /// [`ShareEvent::AssetShared`](crate::ShareEvent::AssetShared); no
+    /// file, with the bytes fetched from the share server, checked against
+    /// the hash and written, and
+    /// [`ShareEvent::AssetWritten`](crate::ShareEvent::AssetWritten); other
+    /// bytes are kept, uploaded, and answered with
+    /// [`ShareEvent::AssetConflict`](crate::ShareEvent::AssetConflict).
+    ShareFetchAsset {
+        /// The canvas.
+        canvas: CanvasId,
+        /// The file, relative to the space folder.
+        file: String,
+        /// The hash of the bytes the peer named.
+        hash: String,
+    },
     /// A canvas was renamed: move its file, inside the space folder. What
     /// is unsaved goes to the old name first.
     RenameCanvasFile {

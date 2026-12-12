@@ -261,7 +261,7 @@ pub(super) fn session(account: &mut Account, server: &str) -> anyhow::Result<Str
 }
 
 /// Uploads `bytes` unless the server has them already; their asset id.
-fn upload(
+pub(super) fn upload(
     server: &str,
     doc: &str,
     token: &str,
@@ -314,13 +314,14 @@ fn files_of(canvas: &serde_json::Value) -> Vec<String> {
     files
 }
 
-fn content_type(file: &str) -> &'static str {
+pub(super) fn content_type(file: &str) -> &'static str {
     let extension = file.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
     match extension.as_str() {
         "png" => "image/png",
         "jpg" | "jpeg" => "image/jpeg",
         "gif" => "image/gif",
         "webp" => "image/webp",
+        "avif" => "image/avif",
         "svg" => "image/svg+xml",
         "md" | "markdown" => "text/markdown; charset=utf-8",
         _ => "application/octet-stream",

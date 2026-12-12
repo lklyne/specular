@@ -118,6 +118,9 @@ impl<W: ShellWindow> Runtime<W> {
             Effect::ShareDisconnect(canvas) => self.share_disconnect(&canvas),
             Effect::SharePublish { canvas, title } => self.share_publish(canvas, title),
             Effect::ShareRevoke { canvas } => self.share_revoke(&canvas),
+            effect @ (Effect::ShareUploadAsset { .. } | Effect::ShareFetchAsset { .. }) => {
+                self.share_asset(effect);
+            }
             Effect::InstallMods(needs) => self.install_mods(&needs),
             Effect::BundleMod(name) => self.bundle_mod(&name),
             Effect::LoadImage { image, file } => self.load_image(image, &file),
@@ -210,6 +213,8 @@ const fn leaves_memory(effect: &Effect) -> bool {
             | Effect::ShareConnect { .. }
             | Effect::SharePublish { .. }
             | Effect::ShareRevoke { .. }
+            | Effect::ShareUploadAsset { .. }
+            | Effect::ShareFetchAsset { .. }
             | Effect::InstallMods(_)
             | Effect::BundleMod(_)
     )

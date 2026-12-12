@@ -123,14 +123,14 @@ fn set_read_wait(socket: &mut Socket) -> anyhow::Result<()> {
     Ok(())
 }
 
-enum Redeem {
+pub(super) enum Redeem {
     Refused(String),
     Failed(anyhow::Error),
 }
 
 /// Trades the link token for a connection token, which lasts an hour; a
 /// connection made after that redeems again.
-fn redeem(link: &ShareLink) -> Result<String, Redeem> {
+pub(super) fn redeem(link: &ShareLink) -> Result<String, Redeem> {
     let body = serde_json::json!({ "token": link.token }).to_string();
     let answer = ureq::post(format!("{}/redeem", link.server))
         .content_type("application/json")

@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use specular_doc::{EntityId, Kind, Rect};
-use specular_interact::{Event, NoteLayout, NoteNotice};
+use specular_interact::{Event, NoteLayout};
 
 use super::Viewer;
 
@@ -35,22 +35,6 @@ impl Viewer {
     /// The app wrote `text` to `file`: later reads of it find the text.
     pub(super) fn write_note(&mut self, file: String, text: &str) {
         self.files.insert(file, Arc::from(text.as_bytes()));
-    }
-
-    /// What the browser answers a read of `file` with: the text the live
-    /// canvas holds, which is newer than any published file, then the
-    /// published file. `None` while the file may still arrive.
-    pub(super) fn note_text(&self, file: &str) -> Option<NoteNotice> {
-        if let Some(text) = self.app.document().note(file) {
-            return Some(NoteNotice::Text(text.to_owned()));
-        }
-        match self.files.get(file) {
-            Some(bytes) => Some(NoteNotice::Text(
-                String::from_utf8_lossy(bytes).into_owned(),
-            )),
-            None if self.files_complete => Some(NoteNotice::Missing),
-            None => None,
-        }
     }
 
     /// The renderer laid out the rows of the Documents it drew: how tall
