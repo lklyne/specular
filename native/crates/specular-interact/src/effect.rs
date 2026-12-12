@@ -154,6 +154,16 @@ pub enum Effect {
         /// The update.
         update: Vec<u8>,
     },
+    /// Tell the live room of the shared canvas `canvas` where this app's
+    /// pointer is (ADR 0066). Presence: the room passes it on and keeps
+    /// none of it, so a frame lost while the socket is down needs no
+    /// resending; only the newest one waiting matters.
+    SharePointer {
+        /// The canvas.
+        canvas: CanvasId,
+        /// The pointer and the name it goes by.
+        pointer: crate::PeerPointer,
+    },
     /// Connect the canvas `canvas` to the live room a share link opens.
     /// The room's first answer comes back as
     /// [`ShareEvent::Connected`](crate::ShareEvent::Connected).

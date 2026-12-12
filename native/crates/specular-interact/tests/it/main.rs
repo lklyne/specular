@@ -20,6 +20,7 @@ mod mods_off;
 mod motion;
 mod overlays;
 mod palette;
+mod peers;
 mod physical_key;
 mod presence;
 mod resizes;

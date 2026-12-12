@@ -1,7 +1,9 @@
 //! The live room (ADR 0050): what it sends comes in as share events, and an
 //! edit link's own changes go out through [`Viewer::take_live_updates`].
+//! Every link's pointer goes out through [`Viewer::take_presence`] once the
+//! canvas is live (ADR 0066).
 
-use specular_interact::{Event, ShareEvent};
+use specular_interact::{Event, ShareEvent, room_presence};
 
 use super::{Mode, Viewer};
 use crate::{Access, Policy};
@@ -71,6 +73,34 @@ impl Viewer {
         if self.policy() == Policy::Edit {
             self.live_out.push(update);
         }
+    }
+
+    /// Where the pointer is now, as the payload of the room's presence
+    /// frame, when that is news to the room. Only the live canvas has one:
+    /// before the room gives it, the published canvas is not the one the
+    /// others see.
+    pub fn take_presence(&mut self) -> Option<String> {
+        self.presence_out.take()
+    }
+
+    /// A presence frame's payload from the room: a peer moved, left the
+    /// canvas or closed its socket.
+    pub fn live_presence(&mut self, payload: &[u8]) {
+        let canvas = self.app.space().active().id.clone();
+        if let Some(event) = room_presence(canvas, payload) {
+            self.send(Event::Share(event));
+        }
+    }
+
+    /// The room's socket closed: its peers are forgotten until it is back.
+    pub fn live_dropped(&mut self) {
+        let canvas = self.app.space().active().id.clone();
+        self.send(Event::Share(ShareEvent::Dropped { canvas }));
+    }
+
+    /// The name the pointer goes by in the room.
+    pub fn set_presence_name(&mut self, name: &str) {
+        self.send(Event::Share(ShareEvent::Named(name.to_owned())));
     }
 
     /// Takes in what the room sent. The server's comments stay over it as

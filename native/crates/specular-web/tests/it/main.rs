@@ -9,5 +9,6 @@ mod chrome;
 mod clipboard;
 mod edit;
 mod notes;
+mod presence;
 mod support;
 mod viewer;

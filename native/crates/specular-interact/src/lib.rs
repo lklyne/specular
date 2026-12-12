@@ -84,6 +84,7 @@ mod page_state;
 mod pages;
 mod palette;
 pub mod panel;
+mod peers;
 mod physical_key;
 mod place;
 mod placement;
@@ -205,6 +206,10 @@ pub use panel::{
     PaintRole, Palette, ShareButton, SidebarButton, Stepper, Swatch, Swatches, ThemeButton, Toggle,
     ToolButton, ToolbarModel, ToolbarSection, UnknownControl, ViewStrip, ViewTab, context_menu,
     control_named, dock, field_action, tool_options, toolbar, view_strip,
+};
+pub use peers::{
+    HEARTBEAT_MS, MIN_GAP_MS, PEER_COLORS, PeerCursor, PeerPointer, RoomPeer, STALE_MS, peer_color,
+    room_presence,
 };
 pub use physical_key::{PhysicalKey, mac_key_input};
 pub use place::{PlaceDrag, PlacePreview};

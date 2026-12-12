@@ -123,6 +123,30 @@ pub enum ShareEvent {
         /// The hash of the bytes in the space folder.
         ours: String,
     },
+    /// A person in a canvas's live room moved their pointer, took it off
+    /// the canvas, or was there when this app connected (ADR 0066).
+    Peer {
+        /// The canvas.
+        canvas: CanvasId,
+        /// Who, and where they point.
+        peer: crate::RoomPeer,
+    },
+    /// A person's socket into a canvas's live room closed.
+    PeerLeft {
+        /// The canvas.
+        canvas: CanvasId,
+        /// The id the room gave them.
+        peer: String,
+    },
+    /// A canvas's room connection dropped. Its people are forgotten until
+    /// it is back and the room says who is there.
+    Dropped {
+        /// The canvas.
+        canvas: CanvasId,
+    },
+    /// What this app goes by in live rooms, in place of the owner or guest
+    /// it is to the canvas.
+    Named(String),
     /// A canvas's room refused it for good: the link was revoked or cannot
     /// edit. The canvas is no longer shared.
     Ended {
@@ -292,10 +316,12 @@ pub(crate) fn on_event(app: &mut App, event: ShareEvent, effects: &mut Vec<Effec
         ShareEvent::Receive { canvas, update } => receive(app, &canvas, &update, effects),
         ShareEvent::Connected { canvas, state } => {
             crate::shared_assets::forget(app, &canvas);
+            crate::peers::forget(app, &canvas);
             connected(app, &canvas, &state, effects);
         }
         ShareEvent::Stop => {
             crate::shared_assets::forget(app, &app.space.active().id.clone());
+            crate::peers::forget(app, &app.space.active().id.clone());
             if app.history.shared.take().is_some() {
                 effects.push(Effect::ShareDisconnect(app.space.active().id.clone()));
             }
@@ -317,7 +343,14 @@ pub(crate) fn on_event(app: &mut App, event: ShareEvent, effects: &mut Vec<Effec
         ShareEvent::RevokeFailed { canvas, reason } => {
             crate::share_button::revoke_failed(app, canvas, &reason);
         }
-        ShareEvent::Ended { canvas, reason } => crate::share_button::ended(app, &canvas, &reason),
+        ShareEvent::Ended { canvas, reason } => {
+            crate::peers::forget(app, &canvas);
+            crate::share_button::ended(app, &canvas, &reason);
+        }
+        ShareEvent::Peer { canvas, peer } => crate::peers::heard(app, canvas, peer),
+        ShareEvent::PeerLeft { canvas, peer } => crate::peers::left(app, canvas, peer),
+        ShareEvent::Dropped { canvas } => crate::peers::forget(app, &canvas),
+        ShareEvent::Named(name) => crate::peers::named(app, name),
         ShareEvent::AssetShared { canvas, file, hash } => {
             crate::shared_assets::shared(app, &canvas, file, hash);
         }

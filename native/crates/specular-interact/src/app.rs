@@ -61,6 +61,9 @@ pub struct App {
     pub(crate) share_client: Option<u64>,
     /// What the shell can host.
     pub(crate) caps: crate::ShellCaps,
+    /// The people in the shared canvases' live rooms, and where this app
+    /// last told them it points.
+    pub(crate) peers: crate::peers::Peers,
 }
 
 impl App {

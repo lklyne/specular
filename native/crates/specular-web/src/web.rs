@@ -370,6 +370,27 @@ impl WebViewer {
             .collect()
     }
 
+    /// Where the pointer is, as the JSON payload of a presence frame, when
+    /// the room has yet to hear it; `undefined` otherwise.
+    pub fn take_presence(&mut self) -> Option<String> {
+        self.viewer.take_presence()
+    }
+
+    /// A presence frame's payload from the live room.
+    pub fn live_presence(&mut self, payload: &Uint8Array) {
+        self.viewer.live_presence(&payload.to_vec());
+    }
+
+    /// The live room's socket closed.
+    pub fn live_dropped(&mut self) {
+        self.viewer.live_dropped();
+    }
+
+    /// The name this viewer's pointer goes by in the live room.
+    pub fn set_presence_name(&mut self, name: &str) {
+        self.viewer.set_presence_name(name);
+    }
+
     /// The room will not have this link again: the viewer only looks.
     pub fn link_ended(&mut self) {
         self.viewer.link_ended();

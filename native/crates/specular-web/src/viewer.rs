@@ -202,6 +202,8 @@ pub struct Viewer {
     outbox: Vec<Annotation>,
     /// An edit link's updates for the live room that have yet to be sent.
     live_out: Vec<Vec<u8>>,
+    /// Where the pointer is, for the live room, while it has yet to be sent.
+    presence_out: Option<String>,
     /// An edit link's changes to the server's comments, yet to be sent.
     guest_out: Vec<GuestChange>,
     /// The palette last given to the page, by its hash.
@@ -251,6 +253,7 @@ impl Viewer {
             posted: Vec::new(),
             outbox: Vec::new(),
             live_out: Vec::new(),
+            presence_out: None,
             guest_out: Vec::new(),
             chrome_shown: None,
             edit_field: None,
@@ -863,6 +866,7 @@ impl Viewer {
             }),
             Effect::SetCursor(cursor) => self.cursor = cursor,
             Effect::ShareSend { update, .. } => self.share_out(update),
+            Effect::SharePointer { pointer, .. } => self.presence_out = Some(pointer.to_json()),
             Effect::EditField(id) => self.edit_field = Some(id.as_str().to_owned()),
             Effect::WriteClipboard(text) => self.copied(text),
             Effect::ReadClipboard => self.clipboard_asked(),

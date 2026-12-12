@@ -12,11 +12,12 @@ use tungstenite::protocol::frame::coding::CloseCode;
 use tungstenite::stream::MaybeTlsStream;
 use tungstenite::{Message, WebSocket};
 
-use super::{Incoming, ShareLink};
+use super::{Incoming, Outgoing, ShareLink};
 
 /// The room's frame tags (`server/src/live-room.ts`).
 const STATE: u8 = 0;
 const UPDATE: u8 = 1;
+const PRESENCE: u8 = 2;
 /// The room's close codes for a link it will not have again: one that
 /// sent an edit and cannot edit, and one that was revoked or reset.
 const CANNOT_EDIT: u16 = 4003;
@@ -41,7 +42,7 @@ type Socket = WebSocket<MaybeTlsStream<TcpStream>>;
 
 pub(super) fn session(
     link: &ShareLink,
-    to_send: &Receiver<Vec<u8>>,
+    to_send: &Receiver<Outgoing>,
     sent: &Sender<Incoming>,
     stop: &AtomicBool,
 ) -> anyhow::Result<Ended> {
@@ -60,12 +61,20 @@ pub(super) fn session(
             let _ = socket.flush();
             return Ok(Ended::Stopped);
         }
+        // Updates go in order; of the presence frames waiting, the newest.
+        let mut presence = None;
         loop {
             match to_send.try_recv() {
-                Ok(update) => socket.send(Message::binary(framed(&update)))?,
+                Ok(Outgoing::Update(update)) => {
+                    socket.send(Message::binary(framed(UPDATE, &update)))?;
+                }
+                Ok(Outgoing::Presence(payload)) => presence = Some(payload),
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => return Ok(Ended::Stopped),
             }
+        }
+        if let Some(payload) = presence {
+            socket.send(Message::binary(framed(PRESENCE, &payload)))?;
         }
         if pinged.elapsed() >= PING_EVERY {
             socket.send(Message::Ping(Vec::new().into()))?;
@@ -76,6 +85,7 @@ pub(super) fn session(
                 let incoming = match bytes.split_first() {
                     Some((&STATE, state)) => Incoming::State(state.to_vec()),
                     Some((&UPDATE, update)) => Incoming::Update(update.to_vec()),
+                    Some((&PRESENCE, payload)) => Incoming::Presence(payload.to_vec()),
                     _ => continue,
                 };
                 if sent.send(incoming).is_err() {
@@ -105,10 +115,10 @@ pub(super) fn session(
     }
 }
 
-fn framed(update: &[u8]) -> Vec<u8> {
-    let mut frame = Vec::with_capacity(update.len() + 1);
-    frame.push(UPDATE);
-    frame.extend_from_slice(update);
+fn framed(tag: u8, payload: &[u8]) -> Vec<u8> {
+    let mut frame = Vec::with_capacity(payload.len() + 1);
+    frame.push(tag);
+    frame.extend_from_slice(payload);
     frame
 }
 

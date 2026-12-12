@@ -179,3 +179,16 @@ fn a_framed_screenshot_sits_on_its_devices_screen_in_clay_or_its_drawing() {
     loaded(&mut app, art, (1200, 1600));
     assert_scene_snapshot!(app);
 }
+
+#[test]
+fn a_peer_in_the_live_room_is_an_arrow_and_a_name_at_any_zoom() {
+    use specular_interact::{ShareEvent, room_presence};
+    let mut app = TestApp::with_pages(1);
+    app.send(Event::Share(ShareEvent::Start));
+    let canvas = app.app().space().active().id.clone();
+    let frame = br#"{"peer":"p1","name":"Ada","at":[300,250]}"#;
+    let peer = room_presence(canvas, frame).expect("a presence frame");
+    app.send(Event::Share(peer));
+    app.zoom(0.5);
+    assert_scene_snapshot!(app);
+}

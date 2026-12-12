@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
-use specular_interact::{CanvasId, Event, ShareEvent};
+use specular_interact::{CanvasId, Event, PeerPointer, ShareEvent, room_presence};
 
 use super::runtime::{Runtime, ShellWindow};
 use super::share_snapshots::Snapshots;
@@ -97,6 +97,12 @@ impl<W: ShellWindow> Runtime<W> {
         }
     }
 
+    pub(super) fn share_pointer(&mut self, canvas: &CanvasId, pointer: &PeerPointer) {
+        if let Some(live) = self.shares.live.get(canvas) {
+            live.send_presence(pointer.to_json().into_bytes());
+        }
+    }
+
     pub(super) fn share_disconnect(&mut self, canvas: &CanvasId) {
         self.shares.live.remove(canvas);
         self.shares.links.remove(canvas);
@@ -161,12 +167,14 @@ impl<W: ShellWindow> Runtime<W> {
         for (canvas, live) in &self.shares.live {
             while let Some(incoming) = live.take() {
                 let canvas = canvas.clone();
-                events.push(match incoming {
-                    Incoming::State(state) => ShareEvent::Connected { canvas, state },
-                    Incoming::Update(update) => ShareEvent::Receive { canvas, update },
+                events.extend(match incoming {
+                    Incoming::State(state) => Some(ShareEvent::Connected { canvas, state }),
+                    Incoming::Update(update) => Some(ShareEvent::Receive { canvas, update }),
+                    Incoming::Presence(payload) => room_presence(canvas, &payload),
+                    Incoming::Dropped => Some(ShareEvent::Dropped { canvas }),
                     Incoming::Refused(reason) => {
                         refused.push(canvas.clone());
-                        ShareEvent::Ended { canvas, reason }
+                        Some(ShareEvent::Ended { canvas, reason })
                     }
                 });
             }

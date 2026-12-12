@@ -182,6 +182,7 @@ pub fn update(app: &mut App, event: Event) -> Vec<Effect> {
     }
     crate::shared_assets::settle(app, &mut effects);
     crate::shared::flush(app, &mut effects);
+    crate::peers::settle(app, &mut effects);
     effects
 }
 
@@ -407,6 +408,7 @@ fn on_tick(app: &mut App, unix_ms: u64, effects: &mut Vec<Effect>) {
     crate::showing::turn::on_tick(app);
     sync::on_tick(app, effects);
     crate::presence::on_tick(app, effects);
+    crate::peers::on_tick(app);
     crate::presence::follow::on_tick(app, elapsed);
     crate::flick::on_tick(app, effects);
     crate::overlays::on_tick(app);
