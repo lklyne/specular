@@ -8785,6 +8785,7 @@ dependencies = [
  "specular-doc",
  "specular-interact",
  "specular-scene",
+ "specular-sync",
  "specular-testkit",
  "thiserror 2.0.21",
  "tracing",

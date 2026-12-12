@@ -15,6 +15,9 @@ const LIVE_STATE = 0;
 const LIVE_UPDATE = 1;
 /** The longest wait before the live room is tried again. */
 const LIVE_MOST_BACKOFF_MS = 30_000;
+/** How long, in ms, and how far, in CSS pixels, a press may be from the last and still add to its clicks. */
+const MULTI_CLICK_MS = 500;
+const MULTI_CLICK_SLOP = 4;
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("canvas");
@@ -45,6 +48,12 @@ const state = {
   sitesUrl: null,
   /** Each live HTML page's <iframe>, by its page's id. */
   siteFrames: new Map(),
+  /** The live room's socket, while one is open or opening. */
+  socket: null,
+  /** An edit link's updates for the live room, held while its socket is closed. */
+  liveOut: [],
+  /** The pan and comment buttons' mode as last shown. */
+  mode: "pan",
 };
 
 /** `?webgl` in the address draws on WebGL2 where WebGPU would be used. */
@@ -139,8 +148,9 @@ async function api(path, { method = "GET", body } = {}) {
 /**
  * Follows the canvas's live room (ADR 0050): its first frame is everything
  * shared so far and each one after is an edit, so the canvas moves as the
- * desktop does. A dropped socket comes back with a fresh connection token,
- * since the first one lasts an hour.
+ * desktop does. An edit link sends its own edits back (ADR 0065). A dropped
+ * socket comes back with a fresh connection token, since the first one
+ * lasts an hour.
  */
 function connectLive(backoff = 1000) {
   const badge = $("live");
@@ -149,6 +159,7 @@ function connectLive(backoff = 1000) {
   url.searchParams.set("token", state.token);
   const socket = new WebSocket(url);
   socket.binaryType = "arraybuffer";
+  state.socket = socket;
   socket.addEventListener("message", (event) => {
     if (typeof event.data === "string") return;
     const frame = new Uint8Array(event.data);
@@ -161,6 +172,7 @@ function connectLive(backoff = 1000) {
     if (live) backoff = 1000;
   });
   socket.addEventListener("close", async () => {
+    if (state.socket === socket) state.socket = null;
     badge.classList.add("away");
     await new Promise((resolve) => setTimeout(resolve, backoff));
     const redeemed = await fetch("/redeem", {
@@ -171,6 +183,24 @@ function connectLive(backoff = 1000) {
     if (redeemed?.ok) state.token = (await redeemed.json()).token;
     connectLive(Math.min(backoff * 2, LIVE_MOST_BACKOFF_MS));
   });
+}
+
+/**
+ * Sends what the viewer changed to the live room, each as an update frame.
+ * While the socket is closed they wait: the room merges them whenever they
+ * arrive, and reconnecting sends the whole canvas anyway.
+ */
+function sendLiveUpdates() {
+  for (const update of state.viewer.take_live_updates()) state.liveOut.push(update);
+  const socket = state.socket;
+  if (!state.liveOut.length || socket?.readyState !== WebSocket.OPEN) return;
+  for (const update of state.liveOut) {
+    const frame = new Uint8Array(update.length + 1);
+    frame[0] = LIVE_UPDATE;
+    frame.set(update, 1);
+    socket.send(frame);
+  }
+  state.liveOut = [];
 }
 
 async function asset(hash) {
@@ -227,7 +257,7 @@ async function main() {
     state.viewer = await module.WebViewer.create(
       canvas,
       canvasText,
-      state.canComment,
+      scope,
       seed[0] * 2 ** 21 + (seed[1] >>> 11),
       FORCE_WEBGL,
     );
@@ -326,6 +356,8 @@ function frame() {
     for (const job of viewer.take_svg_jobs()) drawSvg(job);
     canvas.style.cursor = viewer.cursor();
     sendNewComments();
+    sendLiveUpdates();
+    showMode(viewer.mode());
     const focused = viewer.focused_comment() ?? null;
     if (focused !== state.focused) {
       state.focused = focused;
@@ -405,7 +437,7 @@ function touchInput(viewer) {
     return { x: (ax + bx) / 2, y: (ay + by) / 2, apart: Math.hypot(bx - ax, by - ay) || 1 };
   };
   const press = () => {
-    viewer.pointer("down", ...waiting.at, 0, 0);
+    viewer.pointer("down", ...waiting.at, 0, 0, 1);
     pressed = waiting.id;
     waiting = null;
   };
@@ -433,13 +465,13 @@ function touchInput(viewer) {
         if (Math.hypot(x - waiting.at[0], y - waiting.at[1]) < TOUCH_SLOP) return;
         press();
       }
-      if (pressed === event.pointerId) viewer.pointer("move", ...local(event), 0, 0);
+      if (pressed === event.pointerId) viewer.pointer("move", ...local(event), 0, 0, 0);
     },
     up(event) {
       fingers.delete(event.pointerId);
       if (waiting?.id === event.pointerId) press();
       if (pressed === event.pointerId) {
-        viewer.pointer("up", ...local(event), 0, 0);
+        viewer.pointer("up", ...local(event), 0, 0, 1);
         pressed = null;
       }
       // The gesture lasts until every finger has lifted.
@@ -448,31 +480,54 @@ function touchInput(viewer) {
   };
 }
 
+/**
+ * Counts a mouse press's clicks, 2 for the second of a double click. A
+ * pointer event's `detail` is not the count in every browser, so presses
+ * close together in time and place are counted here.
+ */
+function clickCounter() {
+  let last = null;
+  return (event) => {
+    const [x, y] = local(event);
+    const near =
+      last &&
+      last.button === event.button &&
+      event.timeStamp - last.at < MULTI_CLICK_MS &&
+      Math.hypot(x - last.x, y - last.y) < MULTI_CLICK_SLOP;
+    const count = near ? last.count + 1 : 1;
+    last = { x, y, at: event.timeStamp, button: event.button, count };
+    return count;
+  };
+}
+
 function wireInput() {
   const viewer = state.viewer;
   const touch = touchInput(viewer);
+  const countClicks = clickCounter();
+  let clicks = 1;
   canvas.addEventListener("pointerdown", (event) => {
     canvas.focus();
     canvas.setPointerCapture(event.pointerId);
     event.preventDefault();
     if (event.pointerType === "touch") return touch.down(event);
-    viewer.pointer("down", ...local(event), event.button, modifiers(event));
+    clicks = countClicks(event);
+    viewer.pointer("down", ...local(event), event.button, modifiers(event), clicks);
   });
   canvas.addEventListener("pointermove", (event) => {
     if (event.pointerType === "touch") return touch.move(event);
-    viewer.pointer("move", ...local(event), event.button, modifiers(event));
+    viewer.pointer("move", ...local(event), event.button, modifiers(event), 0);
   });
   canvas.addEventListener("pointerup", (event) => {
     if (event.pointerType === "touch") return touch.up(event);
-    viewer.pointer("up", ...local(event), event.button, modifiers(event));
+    viewer.pointer("up", ...local(event), event.button, modifiers(event), clicks);
   });
   canvas.addEventListener("pointercancel", (event) => {
     if (event.pointerType === "touch") return touch.up(event);
-    viewer.pointer("up", ...local(event), event.button, modifiers(event));
+    viewer.pointer("up", ...local(event), event.button, modifiers(event), clicks);
   });
   canvas.addEventListener("pointerleave", (event) => {
     if (!canvas.hasPointerCapture(event.pointerId)) {
-      viewer.pointer("leave", ...local(event), 0, modifiers(event));
+      viewer.pointer("leave", ...local(event), 0, modifiers(event), 0);
     }
   });
   canvas.addEventListener("contextmenu", (event) => event.preventDefault());
@@ -481,7 +536,7 @@ function wireInput() {
     (event) => {
       event.preventDefault();
       const unit = event.deltaMode === 1 ? 40 : event.deltaMode === 2 ? canvas.clientHeight : 1;
-      viewer.pointer("move", ...local(event), 0, modifiers(event));
+      viewer.pointer("move", ...local(event), 0, modifiers(event), 0);
       viewer.wheel(event.deltaX * unit, event.deltaY * unit, modifiers(event));
     },
     { passive: false },
@@ -492,7 +547,7 @@ function wireInput() {
       event.preventDefault();
       return;
     }
-    if (!pressed || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (!pressed || event.metaKey || event.ctrlKey || event.altKey || viewer.can_edit()) return;
     if (event.key === "c" || event.key === "C") setMode("comment");
     else if (event.key === "v" || event.key === "V" || event.key === "h") setMode("pan");
   };
@@ -578,11 +633,18 @@ async function setMode(mode) {
     if (!state.canComment) return;
     if (storedName() === null) await askName();
   }
-  const now = state.viewer.set_mode(mode) ? mode : "pan";
-  $("mode-pan").setAttribute("aria-pressed", String(now === "pan"));
-  $("mode-comment").setAttribute("aria-pressed", String(now === "comment"));
-  $("hint").hidden = now !== "comment";
+  state.viewer.set_mode(mode);
+  showMode(state.viewer.mode());
   canvas.focus();
+}
+
+/** Presses the button of the mode the viewer is in: an edit link's keys pick tools too. */
+function showMode(mode) {
+  if (mode === state.mode) return;
+  state.mode = mode;
+  $("mode-pan").setAttribute("aria-pressed", String(mode === "pan"));
+  $("mode-comment").setAttribute("aria-pressed", String(mode === "comment"));
+  $("hint").hidden = mode !== "comment";
 }
 
 function askName() {

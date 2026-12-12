@@ -1,0 +1,9 @@
+//! The web viewer's tests, as one binary.
+#![expect(
+    clippy::panic,
+    reason = "a helper panics to fail the test it is called from"
+)]
+
+mod edit;
+mod support;
+mod viewer;

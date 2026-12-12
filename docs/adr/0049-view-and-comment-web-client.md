@@ -2,6 +2,7 @@
 
 **Status:** Proposed. Built as `native/crates/specular-web`, `web/` and `server/`, run end to end against a local `wrangler dev`, not deployed. The user has not reviewed this ADR.
 **Date:** 2026-10-27
+**Amended by:** [ADR 0065](./0065-edit-links-edit-in-the-browser.md): an edit link edits the live canvas in the browser.
 **Related:** [ADR 0018](./0018-cloud-sync-and-canvas-sharing.md), the Cloudflare plan this builds the first slice of. [ADR 0048](./0048-crdt-sync-as-a-yrs-mirror.md), the yrs mirror that live editing would use later. [ADR 0042](./0042-update-view-render-loop-effects-only-io.md), the update/view/render loop the viewer drives.
 **Code:** `native/crates/specular-web/src/{viewer,web,keys,bundle}.rs`, tests in `native/crates/specular-web/tests/viewer.rs`; `server/src/{published,comments,routes}.ts`; `web/app.js`; `server/scripts/share.ts`.
 

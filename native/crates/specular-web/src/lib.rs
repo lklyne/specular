@@ -1,6 +1,6 @@
-//! The view-and-comment web viewer (ADR 0018's web client, without live
-//! editing): a published canvas drawn in a browser by the same crates that
-//! draw it on the desktop.
+//! The web viewer (ADR 0049, 0065): a shared canvas drawn in a browser by
+//! the same crates that draw it on the desktop, viewed, commented on or
+//! edited as its link allows.
 //!
 //! ```text
 //! browser input --> Viewer (App + update) --> Scene --> Compositor (WebGPU or WebGL2)
@@ -16,12 +16,14 @@
 //! `web` module (wasm32 only) owns the canvas element and the compositor and
 //! is what JavaScript calls.
 
+mod access;
 mod bundle;
 mod keys;
 mod viewer;
 #[cfg(target_arch = "wasm32")]
 mod web;
 
+pub use access::{Access, Policy};
 pub use bundle::{FORMAT, Manifest, Snapshot};
-pub use keys::key_input;
-pub use viewer::{Access, Mode, SiteFrame, SvgJob, Upload, Viewer, ViewerError};
+pub use keys::{control_as_command, key_input};
+pub use viewer::{Mode, SiteFrame, SvgJob, Upload, Viewer, ViewerError};

@@ -8,14 +8,23 @@
 //! here touches the GPU; what has to reach the renderer comes out as
 //! [`Upload`]s.
 //!
-//! What a viewer may do is held two ways. Input is filtered first: in pan
-//! mode a drag moves the camera and a click only focuses a comment, and keys
-//! reach the app only while a comment is being written. After every input
-//! the canvas is checked against the last one accepted, so whatever slips
-//! through is put back: an entity, an edge or the stack order that changed,
-//! or a comment that was edited or removed. A comment that is new is kept,
-//! when the link allows comments, and goes out through
-//! [`Viewer::take_new_comments`].
+//! What input may do is the [`Policy`]: the link's [`Access`], and for an
+//! edit link whether the room has given it the canvas yet.
+//!
+//! - To view or comment, input is filtered first: in pan mode a drag moves
+//!   the camera and a click only focuses a comment, and keys reach the app
+//!   only while a comment is being written. After every input the canvas is
+//!   checked against the last one accepted, so whatever slips through is
+//!   put back: an entity, an edge or the stack order that changed, or a
+//!   comment that was edited or removed. A comment that is new is kept,
+//!   when the link allows comments, and goes out through
+//!   [`Viewer::take_new_comments`].
+//! - To edit, input reaches the app as on the desktop, keys through its
+//!   bindings, and its changes go to the live room through
+//!   [`Viewer::take_live_updates`]. The middle button still pans.
+//!
+//! The server's comments are guest comments either way (ADR 0065): drawn on
+//! the canvas, never sent to the room.
 //!
 //! An HTML file published with its site is not a snapshot: the page frames
 //! the live site over the canvas where the page is, placed by
@@ -25,6 +34,9 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+mod edit;
+mod live;
+
 use glam::Vec2;
 use specular_core::{
     Camera, CpuFrame, CssSize, Modifiers, PageId, PixelSize, PointerButton, PointerEventKind, Rect,
@@ -32,25 +44,19 @@ use specular_core::{
 use specular_doc::{Annotation, AnnotationId, CanvasError, Document, EntityId, Kind};
 use specular_interact::{
     Action, App, Appearance, Effect, Event, ImageKey, ImageNotice, KeyInput, NoteNotice,
-    PageNotice, PointerInput, ShareEvent, TextMeasure, Tool, WheelInput, update,
+    PageNotice, PointerInput, TextMeasure, Tool, WheelInput, update,
 };
+
+use crate::{Access, Policy};
 
 /// How far a press may move, in logical pixels, and still be a click.
 const CLICK_SLOP: f32 = 3.0;
 
-/// What the share link a viewer opened lets it do.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Access {
-    /// Look only.
-    View,
-    /// Look and comment.
-    Comment,
-}
-
 /// What a press on the canvas does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Mode {
-    /// A drag pans and a click focuses the comment under it.
+    /// A drag pans and a click focuses the comment under it. To edit, the
+    /// app's select tool.
     #[default]
     Pan,
     /// The app's comment tool: a click comments on a point, a drag on a
@@ -181,6 +187,8 @@ pub struct Viewer {
     posted: Vec<Annotation>,
     /// Comments made here that have yet to be sent.
     outbox: Vec<Annotation>,
+    /// An edit link's updates for the live room that have yet to be sent.
+    live_out: Vec<Vec<u8>>,
     /// The server's list waited for a draft to close before it was shown.
     comments_waiting: bool,
     press: Option<Press>,
@@ -218,6 +226,7 @@ impl Viewer {
             remote: Vec::new(),
             posted: Vec::new(),
             outbox: Vec::new(),
+            live_out: Vec::new(),
             comments_waiting: false,
             press: None,
             viewport: None,
@@ -232,7 +241,12 @@ impl Viewer {
     }
 
     fn can_comment(&self) -> bool {
-        self.access == Access::Comment
+        self.access.can_comment()
+    }
+
+    /// What input may do now.
+    pub fn policy(&self) -> Policy {
+        Policy::of(self.access, self.is_live())
     }
 
     /// The app as it stands, for the scene.
@@ -267,7 +281,7 @@ impl Viewer {
     pub fn cursor(&self) -> specular_core::Cursor {
         if self.press.is_some_and(|press| press.moved) {
             specular_core::Cursor::Grabbing
-        } else if self.mode == Mode::Pan {
+        } else if self.mode == Mode::Pan && self.policy() != Policy::Edit {
             match self.cursor {
                 specular_core::Cursor::Pointer => specular_core::Cursor::Pointer,
                 _ => specular_core::Cursor::Grab,
@@ -279,6 +293,15 @@ impl Viewer {
 
     /// What a press does now.
     pub fn mode(&self) -> Mode {
+        // To edit, keys pick tools too; any but the comment tool is the
+        // pan button's.
+        if self.policy() == Policy::Edit {
+            return if self.app.session().tool == Tool::Comment {
+                Mode::Comment
+            } else {
+                Mode::Pan
+            };
+        }
         self.mode
     }
 
@@ -337,6 +360,10 @@ impl Viewer {
     /// Where each live HTML page is framed, back to front.
     pub fn site_frames(&self) -> Vec<SiteFrame> {
         let camera = self.app.session().camera;
+        // To edit, a page entered as on the desktop takes the pointer.
+        let entered = (self.policy() == Policy::Edit)
+            .then(|| self.app.session().focus.page())
+            .flatten();
         (self.app.document().entities())
             .filter_map(|entity| {
                 let file = self.site_file(&entity.id)?;
@@ -357,7 +384,8 @@ impl Viewer {
                     visible: self
                         .viewport
                         .is_some_and(|view| camera.is_visible(rect, view)),
-                    active: self.active_site.as_ref() == Some(&entity.id),
+                    active: self.active_site.as_ref() == Some(&entity.id)
+                        || entered.is_some_and(|page| *page == entity.id),
                 })
             })
             .collect()
@@ -448,8 +476,13 @@ impl Viewer {
         }
     }
 
-    /// The pointer moved, pressed or released at `screen`.
+    /// The pointer moved, pressed or released at `screen`. A press's click
+    /// count is the browser's.
     pub fn pointer(&mut self, kind: PointerEventKind, screen: Vec2, modifiers: Modifiers) {
+        if self.policy() == Policy::Edit {
+            self.edit_pointer(kind, screen, modifiers);
+            return;
+        }
         let pans = |button| button == PointerButton::Middle;
         match kind {
             PointerEventKind::Down { button, .. }
@@ -553,6 +586,9 @@ impl Viewer {
     /// page can keep the browser from acting on it too.
     pub fn key(&mut self, input: KeyInput) -> bool {
         use specular_interact::Key;
+        if self.policy() == Policy::Edit {
+            return self.edit_key(input);
+        }
         let shortcut = input.modifiers.meta || input.modifiers.control;
         // Undo would step back through the canvas, which a viewer has no
         // history of.
@@ -646,50 +682,6 @@ impl Viewer {
         }
     }
 
-    /// The live room's whole state, the first frame of each connection to
-    /// it (ADR 0050). From the first one the canvas is the live one, not
-    /// the published one, and every [`live_update`](Self::live_update)
-    /// moves it on. An empty state is a room nobody has shared into yet.
-    pub fn live_state(&mut self, state: Vec<u8>) {
-        if state.is_empty() {
-            return;
-        }
-        let event = if self.app.is_shared() {
-            let canvas = self.app.space().active().id.clone();
-            ShareEvent::Receive {
-                canvas,
-                update: state,
-            }
-        } else {
-            ShareEvent::Join(state)
-        };
-        self.live(event);
-    }
-
-    /// One update from the live room. The first into a room that was
-    /// empty is the sharer's whole canvas, which the viewer joins.
-    pub fn live_update(&mut self, update: Vec<u8>) {
-        let event = if self.app.is_shared() {
-            let canvas = self.app.space().active().id.clone();
-            ShareEvent::Receive { canvas, update }
-        } else {
-            ShareEvent::Join(update)
-        };
-        self.live(event);
-    }
-
-    /// Whether the canvas is the live one.
-    pub fn is_live(&self) -> bool {
-        self.app.is_shared()
-    }
-
-    /// Takes in what the room sent, as the canvas a viewer may not change.
-    /// The server's comments stay over it as guests.
-    fn live(&mut self, event: ShareEvent) {
-        self.send(Event::Share(event));
-        self.accept();
-    }
-
     /// The comments made here since the last call, for the page to send.
     pub fn take_new_comments(&mut self) -> Vec<Annotation> {
         std::mem::take(&mut self.outbox)
@@ -708,9 +700,13 @@ impl Viewer {
         self.input(Event::Action(action));
     }
 
-    /// Sends input from the viewer, then holds the canvas to what a viewer
-    /// may change.
+    /// Sends input from the viewer, then, unless it may edit, holds the
+    /// canvas to what it may change.
     fn input(&mut self, event: Event) {
+        if self.policy() == Policy::Edit {
+            self.send(event);
+            return;
+        }
         let checks = !matches!(
             event,
             Event::Pointer(PointerInput {
@@ -821,6 +817,7 @@ impl Viewer {
                 grabs: Vec::new(),
             }),
             Effect::SetCursor(cursor) => self.cursor = cursor,
+            Effect::ShareSend { update, .. } => self.share_out(update),
             // There is no page to talk to, no disk, no clipboard and no
             // agent.
             Effect::ApiReply { .. }
@@ -875,7 +872,6 @@ impl Viewer {
             | Effect::SaveTheme(_)
             | Effect::SetPageColorScheme { .. }
             | Effect::SetPageDevice { .. }
-            | Effect::ShareSend { .. }
             | Effect::ShareConnect { .. }
             | Effect::ShareDisconnect(_)
             | Effect::SharePublish { .. }

@@ -19,11 +19,12 @@ use wasm_bindgen::prelude::*;
 use web_sys::HtmlCanvasElement;
 use web_time::Instant;
 
-use crate::keys::key_input;
+use crate::keys::{control_as_command, key_input};
 use specular_doc::AnnotationId;
 use specular_interact::ImageKey;
 
-use crate::viewer::{Access, Mode, Upload, Viewer};
+use crate::Access;
+use crate::viewer::{Mode, Upload, Viewer};
 
 /// The GPU the canvas element draws with.
 #[derive(Debug)]
@@ -47,6 +48,18 @@ pub struct WebViewer {
     /// Whether the last frame drawn owes another: its text held at an
     /// older zoom's raster, or laid out a part of a pixel off.
     owed: bool,
+    /// Whether the browser runs on a Mac, where Command makes the chords.
+    mac: bool,
+}
+
+/// Whether the browser runs on a Mac, from `navigator.platform`.
+fn on_a_mac() -> bool {
+    let platform = js_sys::Reflect::get(&js_sys::global(), &"navigator".into())
+        .and_then(|navigator| js_sys::Reflect::get(&navigator, &"platform".into()))
+        .ok()
+        .and_then(|platform| platform.as_string())
+        .unwrap_or_default();
+    platform.starts_with("Mac") || platform.starts_with("iP")
 }
 
 /// Modifier keys as the page packs them: shift 1, control 2, alt 4, meta 8.
@@ -74,13 +87,14 @@ fn error(message: impl std::fmt::Display) -> JsValue {
 
 #[wasm_bindgen]
 impl WebViewer {
-    /// Opens `canvas_text` in `canvas`. `can_comment` is what the link
-    /// allows; `seed` starts the ids of comments made here. `webgl` draws
-    /// on WebGL2 even where the browser has WebGPU.
+    /// Opens `canvas_text` in `canvas`. `scope` is what the link allows:
+    /// `view`, `comment` or `edit`. `seed` starts the ids of what is made
+    /// here and the client id the live room knows this viewer by. `webgl`
+    /// draws on WebGL2 even where the browser has WebGPU.
     pub async fn create(
         canvas: HtmlCanvasElement,
         canvas_text: String,
-        can_comment: bool,
+        scope: String,
         seed: f64,
         webgl: bool,
     ) -> Result<WebViewer, JsValue> {
@@ -130,11 +144,7 @@ impl WebViewer {
         let format = config.format;
         surface.configure(&device, &config);
         let compositor = Compositor::new(device.clone(), queue.clone(), format);
-        let access = if can_comment {
-            Access::Comment
-        } else {
-            Access::View
-        };
+        let access = Access::from_scope(&scope);
         let mut viewer = Viewer::new(&canvas_text, access, seed.to_bits()).map_err(error)?;
         viewer.set_text_measure(Arc::new(compositor.text_measure()));
         Ok(Self {
@@ -150,6 +160,7 @@ impl WebViewer {
             viewport: Vec2::ZERO,
             scale: 1.0,
             owed: false,
+            mac: on_a_mac(),
         })
     }
 
@@ -266,17 +277,19 @@ impl WebViewer {
     }
 
     /// A pointer event: `kind` is `move`, `down`, `up` or `leave`, at CSS
-    /// pixels from the canvas element's top-left.
-    pub fn pointer(&mut self, kind: &str, x: f32, y: f32, button_index: u8, mods: u8) {
+    /// pixels from the canvas element's top-left. `clicks` is a press's
+    /// click count, 2 for the second of a double click.
+    pub fn pointer(&mut self, kind: &str, x: f32, y: f32, button_index: u8, mods: u8, clicks: u8) {
         let button = button(button_index);
+        let click_count = clicks.max(1);
         let kind = match kind {
             "down" => PointerEventKind::Down {
                 button,
-                click_count: 1,
+                click_count,
             },
             "up" => PointerEventKind::Up {
                 button,
-                click_count: 1,
+                click_count,
             },
             "leave" => PointerEventKind::Leave,
             _ => PointerEventKind::Move,
@@ -294,8 +307,12 @@ impl WebViewer {
     /// A key event. Returns whether the viewer used it, so the page can
     /// call `preventDefault`.
     pub fn key(&mut self, code: &str, key: &str, pressed: bool, repeat: bool, mods: u8) -> bool {
+        let mut modifiers = modifiers(mods);
+        if !self.mac {
+            modifiers = control_as_command(modifiers);
+        }
         self.viewer
-            .key(key_input(code, key, pressed, repeat, modifiers(mods)))
+            .key(key_input(code, key, pressed, repeat, modifiers))
     }
 
     /// `pan` or `comment`. Returns whether the mode is now the one asked for.
@@ -306,6 +323,21 @@ impl WebViewer {
             Mode::Pan
         };
         self.viewer.set_mode(mode)
+    }
+
+    /// What a press does now, `pan` or `comment`: the edit link's keys can
+    /// change it.
+    pub fn mode(&self) -> String {
+        match self.viewer.mode() {
+            Mode::Pan => "pan",
+            Mode::Comment => "comment",
+        }
+        .to_owned()
+    }
+
+    /// Whether input edits the canvas: an edit link on the live one.
+    pub fn can_edit(&self) -> bool {
+        self.viewer.policy() == crate::Policy::Edit
     }
 
     /// The CSS cursor for the canvas element.
@@ -330,6 +362,14 @@ impl WebViewer {
     /// One update from the live room.
     pub fn live_update(&mut self, update: &Uint8Array) {
         self.viewer.live_update(update.to_vec());
+    }
+
+    /// What this viewer changed since the last call, for the page to send
+    /// to the live room as update frames, oldest first.
+    pub fn take_live_updates(&mut self) -> js_sys::Array {
+        (self.viewer.take_live_updates().iter())
+            .map(|update| JsValue::from(Uint8Array::from(update.as_slice())))
+            .collect()
     }
 
     /// Whether the canvas shown is the live one.

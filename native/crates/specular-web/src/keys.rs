@@ -49,6 +49,20 @@ pub fn key_input(
     }
 }
 
+/// `modifiers` off a Mac, where Control is what Command is on one: held
+/// without Command, it makes the chords the app binds to Command.
+pub fn control_as_command(modifiers: Modifiers) -> Modifiers {
+    if modifiers.control && !modifiers.meta {
+        Modifiers {
+            control: false,
+            meta: true,
+            ..modifiers
+        }
+    } else {
+        modifiers
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -79,5 +93,21 @@ mod tests {
                 "{code} {key}"
             );
         }
+    }
+
+    #[test]
+    fn control_is_command_off_a_mac() {
+        let control = Modifiers {
+            control: true,
+            shift: true,
+            ..Modifiers::default()
+        };
+        let chord = control_as_command(control);
+        assert!(chord.meta && chord.shift && !chord.control);
+        let both = Modifiers {
+            meta: true,
+            ..control
+        };
+        assert_eq!(control_as_command(both), both, "Command held stays itself");
     }
 }
