@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-12 — Bug Fixes
+
+### Fixes
+
+- Signing in with Google, or any site that offers a passkey, no longer quits the app. Specular now asks before using Bluetooth, which signing in with a passkey on your phone needs. Sites can ask for your camera and microphone the same way.
+
 ## [0.12.0] - 2026-11-30 — Themes, Mods, Projects in the Sidebar
 
 ### New
