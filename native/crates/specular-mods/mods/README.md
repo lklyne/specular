@@ -499,9 +499,20 @@ publishes the `call` key, `{command, number, args}`: act once per `number`.
 `icon` is one of the app's glyphs by its kebab-case name.
 
 **Versions.** `api` is `1` (1.0), `"1.1"`, `"1.2"` (the whole window,
-above), `"1.3"` (chat threads anywhere, below) `"1.4"` (shapes, below), `"1.5"` (agents) or `"1.6"` (a tool's `stroke`,
-`tool.stroke`, brush paths). A mod loads on an app of the same generation whose revision is at
-least its own.
+above), `"1.3"` (chat threads anywhere, below), `"1.4"` (shapes, below),
+`"1.5"` (agents), `"1.6"` (a tool's `stroke`, `tool.stroke`, brush paths),
+`"1.7"` (projects, below), `"1.8"` (sidebar sections, below), `"1.9"`
+(sidebar menus: `menu.open {target: canvas}`, a canvas row's `renaming`,
+`Field {control}`), `"1.10"` (hover cards: `overlay.hover`,
+`overlay.unhover`), `"1.11"` (the `Tip` component, `hoverColor` and
+`group` on `Icon`), `"1.12"` (the `sidebar` material, a block's
+`material` in its props), `"1.13"` (rounded boxes: a row, column or
+stack's `radius`, `"radius": "concentric"`, a block's `background` in its
+props), `"1.14"` (themes: `corner(points)`, a theme folder's own mods) or
+`"1.15"` (comment drafts: `draft` in `chat/context`, `chat.drop-draft`,
+`dismiss: outside` on `overlay.open`). Declare the highest version whose
+features the mod uses. A mod loads on an app of the same generation whose
+revision is at least its own.
 
 ## Shapes (API 1.4)
 
