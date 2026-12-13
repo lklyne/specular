@@ -21,6 +21,16 @@ import urllib.request
 CLI, SPACE = sys.argv[1], sys.argv[2]
 ONLY = set(sys.argv[3:])
 DISCOVERY = os.environ["SPECULAR_DISCOVERY_FILE"]
+# run.sh's scratch folder, which holds the space and is removed after the
+# run: every folder a case makes goes in it.
+RUN_DIR = os.path.realpath(os.path.dirname(SPACE))
+
+
+def scratch_folder():
+    """A new folder in the run's scratch folder."""
+    import tempfile
+
+    return tempfile.mkdtemp(dir=RUN_DIR)
 
 
 class Failed(Exception):
@@ -701,9 +711,7 @@ def mod_verbs_read_the_mods_and_check_one():
             check(field in entry, f"a mod's stats have {field}: {entry}")
     refused("usage: specular mod", "mod")
 
-    import tempfile
-
-    work = tempfile.mkdtemp()
+    work = scratch_folder()
     fixture = os.path.join(work, "state.json")
     with open(fixture, "w") as f:
         f.write(cli("state").out)
@@ -732,11 +740,10 @@ def mod_verbs_read_the_mods_and_check_one():
 @case
 def mod_clone_writes_only_where_it_is_sure():
     import shutil
-    import tempfile
 
     # Every write and delete below is under the run's scratch folder. The
     # app must say its mods are there before anything is touched.
-    run_dir = os.path.realpath(os.path.dirname(SPACE))
+    run_dir = RUN_DIR
     scratch = os.path.realpath(os.environ["SPECULAR_NATIVE_CONFIG_DIR"])
     check(scratch.startswith(run_dir + os.sep), f"the scratch config {scratch} is in the run folder {run_dir}")
     folder = ok("mod", "stats").get("folder")
@@ -753,13 +760,23 @@ def mod_clone_writes_only_where_it_is_sure():
     for path in [*clones.values(), custom, custom_error]:
         check(not os.path.exists(path), f"{path} is there before the case; the case stops here")
 
-    created = []  # what this case made, the only things it removes
-    work = tempfile.mkdtemp(dir=run_dir)
+    # What this case made, the only things it removes: each path was
+    # checked absent above and is recorded once a step has made it.
+    created = []
+    work = scratch_folder()
     shown = ok("state", "layout")["name"]
 
-    def made(path):
-        created.append(path)
-        return path
+    def making(path, step):
+        """Runs `step`, then records `path` if the step made it."""
+        try:
+            return step()
+        finally:
+            if os.path.lexists(path) and path not in created:
+                created.append(path)
+
+    def write_json(path, value):
+        with open(path, "w") as f:
+            json.dump(value, f)
 
     def show_custom():
         for _ in range(25):
@@ -775,8 +792,7 @@ def mod_clone_writes_only_where_it_is_sure():
     try:
         # With the environment naming nothing, the running app's folder.
         unset = {"SPECULAR_NATIVE_CONFIG_DIR": "", "HOME": os.path.join(work, "home")}
-        made(clones["e2e-toast"])
-        ran = cli("mod", "clone", "toast", "e2e-toast", env=unset)
+        ran = making(clones["e2e-toast"], lambda: cli("mod", "clone", "toast", "e2e-toast", env=unset))
         equal(ran.out.splitlines()[0], clones["e2e-toast"], "with the environment unset")
         with open(os.path.join(clones["e2e-toast"], "mod.json")) as f:
             equal(json.load(f).get("cloned_from"), "toast", "the clone is marked")
@@ -787,8 +803,10 @@ def mod_clone_writes_only_where_it_is_sure():
         elsewhere = os.path.join(work, "elsewhere")
         os.makedirs(elsewhere)
         named = {"SPECULAR_NATIVE_CONFIG_DIR": elsewhere}
-        made(clones["e2e-refused"])
-        ran = refused("Nothing was written", "mod", "clone", "tabs", "e2e-refused", "--use", env=named)
+        ran = making(
+            clones["e2e-refused"],
+            lambda: refused("Nothing was written", "mod", "clone", "tabs", "e2e-refused", "--use", env=named),
+        )
         check(home in ran.err and elsewhere in ran.err, f"it names both folders:\n{ran.err}")
         check("Unset SPECULAR_NATIVE_CONFIG_DIR" in ran.err, f"and how to choose:\n{ran.err}")
         check(not os.path.exists(clones["e2e-refused"]), "no clone in the app's folder")
@@ -799,27 +817,29 @@ def mod_clone_writes_only_where_it_is_sure():
         # was, without the clone; --use says so rather than claim a switch.
         with open(os.path.join(home, "themes", "default", "layout.json")) as f:
             shipped = json.load(f)
-        with open(made(custom), "w") as f:
-            json.dump(shipped, f)
+        making(custom, lambda: write_json(custom, shipped))
         show_custom()
-        with open(custom, "w") as f:
-            json.dump(dict(shipped, type="nope"), f)  # the CLI reads it, the app does not
-        made(custom_error)
-        for _ in range(25):
-            if os.path.exists(custom_error):
-                break
-            time.sleep(0.2)
+        write_json(custom, dict(shipped, type="nope"))  # the CLI reads it, the app does not
+
+        def wait_for_error():
+            for _ in range(25):
+                if os.path.exists(custom_error):
+                    return
+                time.sleep(0.2)
+
+        making(custom_error, wait_for_error)
         check(os.path.exists(custom_error), "the app wrote custom.error beside the unreadable layout")
-        made(clones["e2e-stale"])
-        ran = refused("does not name `e2e-stale`", "mod", "clone", "tabs", "e2e-stale", "--use", env=unset)
+        ran = making(
+            clones["e2e-stale"],
+            lambda: refused("does not name `e2e-stale`", "mod", "clone", "tabs", "e2e-stale", "--use", env=unset),
+        )
         check("now shows" not in ran.out, f"no claim it switched:\n{ran.out}")
         check(not binds("e2e-stale"), "the app shows the stale layout")
 
         # A custom layout the app reads is shown with the clone in it.
         os.remove(custom)
         os.remove(custom_error)
-        made(clones["e2e-tabs"])
-        ran = cli("mod", "clone", "tabs", "e2e-tabs", "--use", env=unset)
+        ran = making(clones["e2e-tabs"], lambda: cli("mod", "clone", "tabs", "e2e-tabs", "--use", env=unset))
         check("The app now shows the `custom` layout with `e2e-tabs`" in ran.out, f"--use read the switch back:\n{ran.out}")
         equal(ok("state", "layout")["name"], "custom", "the app shows it")
         check(binds("e2e-tabs"), "with the clone in it")
@@ -853,10 +873,8 @@ def skill_prints_the_mod_manual():
 
 @case
 def shot_saves_the_canvas_as_a_png():
-    import tempfile
-
     fresh("Shot", notes=True)
-    path = os.path.join(tempfile.mkdtemp(), "canvas.png")
+    path = os.path.join(scratch_folder(), "canvas.png")
     shot = ok("shot", path)
     equal(shot.get("path"), path, "shot prints where it wrote")
     check(shot.get("width", 0) > 0 and shot.get("height", 0) > 0, f"and the size: {shot}")

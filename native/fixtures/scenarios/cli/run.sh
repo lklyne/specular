@@ -36,9 +36,15 @@ cli="${CLI:-$target/specular-cli}"
 # ends TMPDIR in a slash; a doubled one would make the app's paths and the
 # cases' differ as text.
 tmp="${TMPDIR:-/tmp}"
-work="$(mktemp -d "${tmp%/}/specular-cli.XXXXXX")"
-mkdir -p "$out" "$work/space" "$work/config"
-out="$(cd "$out" && pwd)"
+work="$(mktemp -d "${tmp%/}/specular-cli.XXXXXX")" || work=""
+# Every path below is made from $work: with no scratch folder they would
+# be /space, /config and the rest, so the run stops instead.
+case "$work" in
+  "${tmp%/}"/specular-cli.?*) [[ -d "$work" ]] ;;
+  *) false ;;
+esac || { echo "could not make a scratch folder under $tmp" >&2; exit 2; }
+mkdir -p "$out" "$work/space" "$work/config" "$work/tmp" || exit 2
+out="$(cd "$out" && pwd)" || exit 2
 pid=""
 cleanup() {
   [[ -n "$pid" ]] && kill "$pid" 2>/dev/null && wait "$pid" 2>/dev/null
@@ -54,6 +60,9 @@ export SPECULAR_NATIVE_CONFIG_DIR="$work/config"
 export SPECULAR_PORT=0
 export SPECULAR_ERROR_LOG="$work/errors.log"
 export SPECULAR_REPOS_FILE="$work/config/repos.json"
+# The app, the CLI and what the cases start (`mod check`'s data folder, a
+# session file) keep their temporary files in the run too.
+export TMPDIR="$work/tmp"
 # The agent-browser the browse verbs would run is never reached here.
 export SPECULAR_SESSION_ID="cli-e2e"
 RUST_LOG=info "$app" --source synthetic "$work/space/Home.canvas" > "$out/app.log" 2>&1 &

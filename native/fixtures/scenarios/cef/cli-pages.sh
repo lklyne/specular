@@ -12,6 +12,10 @@
 #               (default target/debug/specular.app/Contents/MacOS/specular)
 #   out-dir     where transcript.txt and the PNGs go (default runs/a3-cli-pages)
 set -uo pipefail
+# None of the caller's SPECULAR_ variables reach the app or the CLI: the
+# diagnostic ones name files outside the run, and the rest change what
+# runs. The ones the run needs are set below, into its own folder.
+while IFS= read -r name; do unset "$name"; done < <(compgen -e | grep '^SPECULAR_')
 
 here="$(cd "$(dirname "$0")" && pwd)"
 native="$(cd "$here/../../.." && pwd)"
@@ -21,8 +25,11 @@ out="${2:-$native/runs/a3-cli-pages}"
 cli="${CLI:-$native/target/debug/specular-cli}"
 [[ -x "$cli" ]] || { echo "missing $cli; cargo build -p specular-cli" >&2; exit 2; }
 
-work="$(mktemp -d)"
-mkdir -p "$out" "$work/space" "$work/config" "$work/outside" "$work/bin"
+work="$(mktemp -d)" || work=""
+# Every path below is made from $work: with no scratch folder they would
+# be /space, /config and the rest, so the run stops instead.
+[[ -n "$work" && "$work" != / && -d "$work" ]] || { echo "could not make a scratch folder" >&2; exit 2; }
+mkdir -p "$out" "$work/space" "$work/config" "$work/outside" "$work/bin" || exit 2
 ln -s "$cli" "$work/bin/specular"
 export PATH="$work/bin:$PATH"
 out="$(cd "$out" && pwd)"
@@ -58,6 +65,11 @@ open(sys.argv[1], "wb").write(png)
 PY
 
 export SPECULAR_DISCOVERY_FILE="$work/discovery.json"
+# What the app would keep in the person's folders goes into the run: its
+# error log (else ~/Library/Logs/Specular), kept beside the transcript,
+# and the repos file.
+export SPECULAR_ERROR_LOG="$out/errors.log"
+export SPECULAR_REPOS_FILE="$work/config/repos.json"
 # A session of this run's own: the app holds input only for a caller that
 # names itself, and an agent-browser daemon left by an earlier run under the
 # same name would answer with that run's refs.

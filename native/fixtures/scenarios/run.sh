@@ -95,12 +95,23 @@ failed=""
 for name in "$@"; do
     script=$folder/$name.txt
     run=$out/$name
+    # The run folder is removed and remade: a name that is empty or climbs
+    # out of $out would name something else.
+    case $name in
+        "" | /* | ../* | */../* | */.. | ..)
+            echo "not a scenario name: '$name'" >&2
+            exit 2 ;;
+    esac
+    case $out in
+        "" | /) echo "no output folder" >&2; exit 2 ;;
+    esac
     rm -rf "$run"
-    mkdir -p "$run"
+    mkdir -p "$run" "$run/tmp" || exit 2
+    run=$(cd "$run" && pwd) || exit 2
     log=$run/stderr.log
     case $mode in
         headless)
-            (cd "$run" && "$app" --script "$script" 2>"$log") ;;
+            (cd "$run" && TMPDIR="$run/tmp" "$app" --script "$script" 2>"$log") ;;
         cef)
             sed "s#{site}#$site#g" "$script" > "$run/$name.txt"
             canvas=$(canvas_of "$script")
@@ -122,7 +133,7 @@ for name in "$@"; do
                 [ -e "$beside" ] && cp -R "$beside" "$space/"
             done
             (cd "$run" && SPECULAR_SHELL_SCRIPT_FILE="$script" \
-                SPECULAR_FLOAT_WINDOW=1 \
+                SPECULAR_FLOAT_WINDOW=1 TMPDIR="$run/tmp" \
                 SPECULAR_NATIVE_CONFIG_DIR="$run/config" \
                 SPECULAR_PORT=0 SPECULAR_DISCOVERY_FILE="$run/discovery.json" \
                 SPECULAR_ERROR_LOG="$run/errors.log" \

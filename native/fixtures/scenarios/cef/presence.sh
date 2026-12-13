@@ -19,6 +19,10 @@
 #               (default runs/scenarios/cef/presence)
 #   CASES=a,b   run only the named cases (see presence.py)
 set -uo pipefail
+# None of the caller's SPECULAR_ variables reach the app or the CLI: the
+# diagnostic ones name files outside the run, and the rest change what
+# runs. The ones the run needs are set below, into its own folder.
+while IFS= read -r name; do unset "$name"; done < <(compgen -e | grep '^SPECULAR_')
 
 here="$(cd "$(dirname "$0")" && pwd)"
 native="$(cd "$here/../../.." && pwd)"
@@ -32,8 +36,11 @@ if [[ -z "${AGENT_BROWSER_PATH:-}" ]]; then
 fi
 export AGENT_BROWSER_PATH
 
-work="$(mktemp -d)"
-mkdir -p "$out" "$work/space" "$work/config" "$work/bin"
+work="$(mktemp -d)" || work=""
+# Every path below is made from $work: with no scratch folder they would
+# be /space, /config and the rest, so the run stops instead.
+[[ -n "$work" && "$work" != / && -d "$work" ]] || { echo "could not make a scratch folder" >&2; exit 2; }
+mkdir -p "$out" "$work/space" "$work/config" "$work/bin" || exit 2
 ln -s "$cli" "$work/bin/specular"
 export PATH="$work/bin:$PATH"
 out="$(cd "$out" && pwd)"
@@ -58,6 +65,11 @@ cat > "$work/space/Pages.canvas" <<JSON
 JSON
 
 export SPECULAR_DISCOVERY_FILE="$work/discovery.json"
+# What the app would keep in the person's folders goes into the run: its
+# error log (else ~/Library/Logs/Specular), kept beside the transcript,
+# and the repos file.
+export SPECULAR_ERROR_LOG="$out/errors.log"
+export SPECULAR_REPOS_FILE="$work/config/repos.json"
 export PRESENCE_LOG="$out/app.log" PRESENCE_OUT="$out" PRESENCE_SITE="$site"
 SPECULAR_NATIVE_CONFIG_DIR="$work/config" SPECULAR_PORT=0 \
   RUST_LOG="info,specular_shell=debug,specular_shell::cdp::hub=trace" \
