@@ -4,7 +4,7 @@
 //! was busy.
 
 use std::ffi::c_void;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -75,7 +75,15 @@ pub(crate) fn start() {
 /// Writes the ledger to its file. Does nothing while the ledger is off, and
 /// may be called again: each call writes everything held.
 pub(crate) fn flush() {
-    let (Some(path), Some(text)) = (PATH.get(), ledger::text()) else {
+    if let Some(path) = PATH.get() {
+        write(path, ledger::text());
+    }
+}
+
+/// Replaces `path` with `text`, the whole ledger; `None`, a ledger that is
+/// off, leaves it alone.
+fn write(path: &Path, text: Option<String>) {
+    let Some(text) = text else {
         return;
     };
     if let Err(error) = std::fs::write(path, text) {
@@ -83,5 +91,26 @@ pub(crate) fn flush() {
             "specular: writing the resize ledger to {}: {error}",
             path.display()
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A second flush holds the whole ledger once, not the first flush's
+    /// lines again, which the resize report would count twice.
+    #[test]
+    fn each_write_leaves_the_ledger_as_held() {
+        let path =
+            std::env::temp_dir().join(format!("specular-ledger-{}.jsonl", std::process::id()));
+        let first = "{\"t\":1,\"e\":\"tick\"}\n";
+        let both = format!("{first}{{\"t\":2,\"e\":\"step\",\"n\":5}}\n");
+        write(&path, Some(first.to_owned()));
+        write(&path, Some(both.clone()));
+        write(&path, None);
+        let written = std::fs::read_to_string(&path);
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(written.ok(), Some(both));
     }
 }

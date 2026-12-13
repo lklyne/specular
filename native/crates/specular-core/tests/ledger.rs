@@ -1,5 +1,6 @@
 //! The resize ledger's JSON lines, which `specular-bench resize-report`
-//! reads, byte for byte. Times are zeroed: they are the clock's.
+//! reads, byte for byte. Times are zeroed, since they are the clock's, once
+//! each is seen to be a whole number of microseconds.
 
 use specular_core::ledger::{self, Entry, PageDrawn, PaintFacts};
 use specular_core::{CssSize, PixelSize};
@@ -53,12 +54,21 @@ fn entries() -> Vec<Entry> {
     ]
 }
 
-/// `text` with every `"t":<n>` written as `"t":0`.
-fn zero_times(text: &str) -> String {
-    text.lines()
-        .map(|line| match line.split_once(',') {
-            Some((head, rest)) if head.starts_with("{\"t\":") => format!("{{\"t\":0,{rest}\n"),
-            _ => format!("{line}\n"),
+/// `text` with every line's leading `"t":<n>` written as `"t":0`, each
+/// line kept as written, its newline included. A time that is not one or
+/// more ASCII digits, as the resize report reads it into a `u64`, is an
+/// error.
+fn zero_times(text: &str) -> Result<String, String> {
+    (text.split_inclusive('\n'))
+        .map(|line| {
+            let (time, rest) = (line.strip_prefix(r#"{"t":"#))
+                .and_then(|rest| rest.split_once(','))
+                .ok_or_else(|| format!("no leading time: {line:?}"))?;
+            let digits = !time.is_empty() && time.bytes().all(|byte| byte.is_ascii_digit());
+            if !digits || time.parse::<u64>().is_err() {
+                return Err(format!("the time is not a u64: {line:?}"));
+            }
+            Ok(format!(r#"{{"t":0,{rest}"#))
         })
         .collect()
 }
@@ -101,5 +111,5 @@ fn the_ledger_writes_one_json_line_an_entry() {
         r#"{"t":0,"e":"step","n":5}"#,
         "\n",
     );
-    assert_eq!(zero_times(&text), expected);
+    assert_eq!(zero_times(&text), Ok(expected.to_owned()));
 }
