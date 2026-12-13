@@ -238,7 +238,7 @@ pub(crate) fn run_from_env(window: AnyWindowHandle, cx: &mut App) {
             }
             if let Err(error) = run::step(step, &mut checks, window, cx).await {
                 fail(&format!("script step `{text}`: {error}"));
-                specular_core::ledger::flush();
+                crate::resize_trace::flush();
                 cx.update(shell::begin_exit);
                 return;
             }
@@ -250,7 +250,7 @@ pub(crate) fn run_from_env(window: AnyWindowHandle, cx: &mut App) {
                 files_loaded(cx).await;
             }
         }
-        specular_core::ledger::flush();
+        crate::resize_trace::flush();
         if script.ends {
             cx.update(shell::begin_exit);
         }

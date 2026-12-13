@@ -395,3 +395,52 @@ Gate: `cargo fmt --all --check` clean; `cargo clippy -p specular-doc -p
 specular-scene -p specular-interact --all-targets -- -D warnings` clean;
 `cargo test -p specular-doc -p specular-scene -p specular-interact`: 145
 passed, 0 failed.
+
+### 4b. Resize ledger
+
+Before (characterized from the code):
+
+- `SPECULAR_RESIZE_TRACE=<path>` turned it on: `specular_core::ledger::init_from_env`
+  read the variable and kept the path; `ledger::flush` wrote the ring with
+  `std::fs::write` and printed `specular: writing the resize ledger to
+  <path>: <error>` on failure. That was the only file write and env read in
+  `specular-core/src/ledger.rs`.
+- Only the Kit window starts and writes it: `kit/resize_trace.rs` `start`
+  (from `kit/main.rs`), `flush` from `kit/shell.rs` `finish` and from
+  `kit/debug_input.rs` after a script ends or a step fails. Headless
+  `--snapshot`/`--script` never turn it on. `specular-cef`,
+  `specular-compositor` and the Kit record entries; they never read the
+  variable or write the file.
+- Format: JSON lines, one entry a line, oldest first, `{"t":<us since
+  start>,"e":"<kind>",...}` with kinds `live.begin`, `live.end`,
+  `win.size`, `slot`, `ask`, `cef.view_rect`, `cef.paint`, `cef.drop`,
+  `pump`, `tick`, `frame`, `import`, `loop`, `step`
+  (`specular-core/src/ledger/json.rs`).
+- Reader: `specular-bench resize-report <ledger.jsonl>...`
+  (`specular-bench/src/resize_report.rs`), run by
+  `fixtures/scenarios/resize/run.sh`, which sets the variable per run.
+
+After: core keeps the collector (`ledger::start()`, the record calls, and
+`ledger::text() -> Option<String>`) with no `std::env` or `std::fs`. The
+shell's `kit/resize_trace.rs` owns `TRACE_ENV`, reads it in `start`, keeps
+the path, and `resize_trace::flush` writes `ledger::text()` with the same
+error line. Variable name, path and bytes are unchanged.
+
+Proof: `specular-core/tests/ledger.rs`,
+`the_ledger_writes_one_json_line_an_entry`, records one entry of every kind
+and compares the text, times zeroed, byte for byte. Its expected text was
+captured from the old code first (the test's first form set the variable,
+called `init_from_env`, `flush`, and read the file) and the new test
+compares against those same bytes. `cargo run -p specular-bench --
+resize-report` on the captured file parses it and prints a row.
+
+Unverified: a real ledger from a window run. Only the Kit window starts the
+ledger, page entries need CEF, and this step does not start the app. The
+command a person would run, with a release CEF bundle and
+`specular-bench` built: `fixtures/scenarios/resize/run.sh after-483` (or
+`SPECULAR_RESIZE_TRACE=/tmp/l.jsonl` on the bundle's inner binary with a
+script), then compare its `resize-report` row with one from before.
+
+Gate: fmt clean; `cargo clippy -p specular-core -p specular-shell
+--all-targets -- -D warnings` clean; `cargo test -p specular-core -p
+specular-shell`: 47 passed, 0 failed, 2 ignored.
