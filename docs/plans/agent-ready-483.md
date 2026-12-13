@@ -590,6 +590,26 @@ Gate: fmt clean; `cargo clippy -p specular-shell --all-targets -- -D
 warnings` clean; `cargo test -p specular-shell`: 41 passed, 0 failed, 2
 ignored.
 
+### Resize ledger, real window
+
+Closes the "Unverified" line under 4b for the shell's env read and write.
+An isolated scripted Kit window (synthetic pages, scratch config, port 0,
+`SPECULAR_FLOAT_WINDOW=1`) with
+`SPECULAR_RESIZE_TRACE=/private/tmp/claude-501/s/493483636023/scratchpad/sidebar/e/resize.jsonl`
+ran `/private/tmp/claude-501/s/493483636023/scratchpad/sidebar/e/resize.txt`
+(`resize 1200 800`, `resize-drag 120 60 600`, `resize 1400 900`, `quit`)
+and exited 0.
+
+- The file was written: 792 lines, 40528 bytes. Every line matches
+  `^{"t":<digits>,"e":"`. Kinds: `loop` 436, `tick` 184, `win.size` 68,
+  `frame` 64, `slot` 34, `step` 4, `live.begin` 1, `live.end` 1.
+- `target/debug/specular-bench resize-report <file>` exit 0:
+  `live ms 589, steps 61, frames 33 (56 fps), tick 29 Hz, step>frame
+  7.3/14.9/23.7, asks/reqs 0/0, paints 0`.
+- Not exercised: the page entries (`ask`, `cef.view_rect`, `cef.paint`,
+  `cef.drop`, `pump`, `import`). They need CEF pages; this run used the
+  synthetic source.
+
 ## Step 0: frozen tasks
 
 `native/fixtures/agent-tasks/` holds the prompt, fixture and acceptance
@@ -685,3 +705,336 @@ coding agent working one step, under an orchestrating Claude Fable 5.2
 session, with no person present. The baselines in
 `native/fixtures/agent-tasks/README.md` were run by the orchestrating
 session.
+
+## Step 2: CLI against an isolated instance
+
+Closes step 2's third checkbox. Instance: `target/debug/specular` on a
+scratch copy of `fixtures/kitchen-sink.canvas`, started by a script that
+holds it open with `wait`, with `SPECULAR_NATIVE_CONFIG_DIR`,
+`SPECULAR_PORT=0`, `SPECULAR_DISCOVERY_FILE` and `SPECULAR_ERROR_LOG` in
+`/private/tmp/claude-501/s/493483636023/scratchpad/sidebar/d/inst/`. CLI:
+`target/debug/specular-cli`, with `specular-mod-check` beside it, and
+`SPECULAR_DISCOVERY_FILE` and `SPECULAR_NATIVE_CONFIG_DIR` set to the
+instance's. Each check below names its steps; who ran them is at the end
+of step 5.
+
+| Check | Observation | Result |
+|---|---|---|
+| `specular --skill` | prints the mods manual, 184 lines, from `# specular mods: change the person's window` | pass |
+| `specular state layout`, `state panels/sidebar` | `default`, sidebar block `{"mod":"sidebar","props":{"material":"sidebar"}}`; one project section `sidebar.project.1` ("space") with its canvas rows | pass |
+| `specular mod stats` | 11 mods listed (`sidebar` renders 1) | pass, see the stats finding below |
+| `specular mod clone sidebar my-sidebar --use` | writes `mods/my-sidebar` (`cloned_from: sidebar`) and `layouts/custom.json` naming it; prints that `specular run layout.switch '{"name":"custom"}'` shows it; after that run, `state layout` is `custom` with `{"mod":"my-sidebar"}` | pass |
+| Edit the clone (a star before each canvas name, and `control: row.id` on the row's glyph) | the window showed the stars within 4 s with no restart (`/private/tmp/claude-501/s/493483636023/scratchpad/sidebar/d/d3-edit.png`) | pass |
+| Real clicks on the cloned sidebar, after a restart on the same config | `control sidebar.canvas.2` then `expect canvas Canvas 2`, and back, passed with no "not drawn" line: the clone's rows are marks (`# kit-control sidebar.canvas.1 at 24 92`) | pass |
+| `specular mod check <clone>` | exit 0 on a good file; exit 1 with `SyntaxError: Unexpected token ';' at .../main.js:179:6` on a broken one | pass |
+
+Findings:
+
+- `specular mod clone` finds the app's folder from
+  `SPECULAR_NATIVE_CONFIG_DIR`, else Application Support, not from the app
+  the discovery file names (`specular-cli/src/mod_clone.rs` `app_home`).
+  The first attempt set only the discovery file. It wrote
+  `~/Library/Application Support/Specular/mods/my-sidebar` and
+  `layouts/custom.json` there, then asked the isolated app to switch to
+  `custom`, which it does not have, and printed "the app now shows the
+  `custom` layout" though `state layout` stayed `default`. Both paths had
+  been created at that second (birth times checked; `custom.json` did not
+  exist before) and were removed at once. Nothing else in that folder was
+  touched. Two defects: the clone goes to a folder other than the
+  running app's, and the success line is printed without checking it.
+- `specular mod stats` lists the sidebar copy with `reads: []` (it reads
+  `panels/sidebar`). After the swap to the clone it showed `renders: 0`
+  while the window drew the clone, and it stayed at 0 after the edit. The
+  hot reload was confirmed from screenshots, not from stats.
+
+## Step 5: sidebar parity
+
+All window runs: `target/debug/specular` (debug, synthetic pages), a
+1600x1000 pt window on a 2x display, one window at a time,
+`SPECULAR_FLOAT_WINDOW=1`, scratch config and space. Evidence is in
+`/private/tmp/claude-501/s/493483636023/scratchpad/sidebar/`.
+
+### A. Baseline gate
+
+`fixtures/scenarios/run.sh --kit sidebar sidebar-rows` at `1a972a0f`:
+
+```
+pass sidebar
+FAIL sidebar-rows
+    specular: `sidebar.pages.p2` is not drawn; pressed from the models
+    specular: script step `expect camera -1869,271,1`: camera is -1871,269,1, expected -1869,271,1
+1 passed, failed: sidebar-rows
+```
+
+`sidebar-rows` fails the same way on every Kit run (seven, under both
+layouts, sections on and off). It passes headless. The 2 pt offset is
+between the Kit's and the headless run's idea of the part the sidebar
+leaves free; it does not depend on which sidebar draws. Not fixed here.
+
+### B. Ownership (5a)
+
+- **Model, Rust.** `specular-interact/src/sidebar.rs` decides everything a
+  click does and every row's state: canvas rows named by place
+  (`sidebar.canvas.<n>`, since a canvas id differs between a window and a
+  headless run), each with its `Action` (switch, rename field, delete),
+  section heads and folds from `SidebarView` in the session, Notes and
+  Pages rows (`partition`, `opened`: a group starts closed, a page open,
+  ids `sidebar.<section>.<entity>`), projects (`sidebar/projects.rs`),
+  `title` while the sidebar holds the window's top, `edge` for the resize
+  strip. `begin_rename` refuses while the sidebar is hidden. Duplicate
+  canvas names in a project are refused in `space/ops.rs:258`.
+- **Projection.** `state/panels.rs` `sidebar_json` turns the same
+  `SidebarModel` into `panels/sidebar`: one Canvases section when there
+  is no project, else one `kind: "project"` section each (with `add`,
+  `details`, `reveal`, `close`, `git`, `origins` as control ids), then
+  `notes` and `pages`. A canvas row carries `rename` and `renaming`.
+  No rect in any key.
+- **Republish gate.** `state/revisions.rs`: `publish` bumps a key's
+  revision only when its JSON value changed; the Kit renders a mod only
+  when a key it read moved (`kit/mods.rs` `Mods::sync`, `ModSet::refresh`).
+- **Presentation, mod.** `mods/sidebar/main.js` draws the projects or the
+  Canvases section, the title row (traffic-light room, toggle, palette
+  `sidebar.palette`, Open project `sidebar.open`), places
+  `SidebarSections`, and adds what the model has no say in: the pill,
+  double click opening the `prompt` dialog, right press via `menu.open`,
+  the project hover card and right-press card (`overlay.hover`,
+  `openOverlay("project")`), `props.hidden`.
+- **Presentation, native.** `kit/view/sidebar.rs` draws the same model:
+  project heads only when there are several projects or no section mods,
+  else a flat list under a Canvases head with `+`; an active check;
+  double click begins the inline Kit field; right click is a Kit
+  context menu filled from `context_menu(app, Canvas)`; a "New project"
+  footer. It places the section mods from `kit/mods.rs`
+  `sidebar_sections()`.
+- **Host.** A layout block's `Content::Mod` is drawn by
+  `kit/view/frame.rs` from `Mods::copy` (its view, or `error_card` when it
+  failed); `Content::Panel(Sidebar)` by `ShellView::sidebar`. The resize
+  strip (`sidebar_resize.rs`) and the slide (`sidebar_slide.rs`) are the
+  window's, over either.
+- **One command.** A mod click runs `control.press {id}` through
+  `KitHost::run` (`run_named`, deferred out of the script call), which
+  resolves the id to the model control and dispatches its `Action`. A
+  native click runs the model's `Action` directly. Same `Action`, same
+  `update`. A scripted `control NAME` clicks the Kit mark of that name;
+  a name with no mark is pressed from the models and logged
+  `is not drawn; pressed from the models` (`kit/debug_input/run.rs`
+  `press_control`).
+
+### B. Comparison under identical conditions
+
+`run.sh --kit` gained `KIT_CONFIG` (b3362780): a folder copied into each
+run's settings folder. The native seed is `layouts/mine.json`, the shipped
+`default` with the sidebar block's content `{"panel": "sidebar"}` and its
+title changed, nothing else (`/private/tmp/claude-501/s/493483636023/scratchpad/sidebar/seed/native/layouts/mine.json`). The
+`-sections` seeds add `preferences.json` `{"modsOn":["notes","pages"]}`.
+Script: `/private/tmp/claude-501/s/493483636023/scratchpad/sidebar/compare.sh`, which runs
+
+```sh
+KIT_CONFIG=<seed> SCENARIO_OUT=<out> fixtures/scenarios/run.sh --kit sidebar sidebar-rows
+grep -c 'is not drawn' <out>/<name>/stderr.log
+```
+
+| Layout | sidebar | sidebar-rows | sidebar.txt steps not drawn (after the C addition) |
+|---|---|---|---|
+| default (mod) | pass | FAIL, camera 2 pt (as A) | 17 (20) |
+| explicit `{"panel":"sidebar"}` | pass | FAIL, same | 13 (14) |
+| mod, Notes and Pages on | pass | FAIL, same | 17 (20) |
+| native, Notes and Pages on | pass | FAIL, same | 9 (10) |
+
+The pass/fail lines match, but "pass" under the mod is not parity by real
+clicks: in the mod run every sidebar control the script names was pressed
+from the models, `sidebar.canvas.<n>` and `sidebar.add` included. The
+mod's only marks are the title buttons (`sidebar.toggle`,
+`sidebar.palette`, `sidebar.open`); a mark comes from an `Icon` or
+`Favicon` with a `control` prop (`kit/mods/host.rs` `marked`), and
+`main.js` gives one only in `titleButton`. Under the native panel the
+canvas rows are real clicks; with section mods on, `sidebar.add` and
+`sidebar.head.canvases` too. The Notes and Pages rows are drawn by the
+section mods under both and are never marks.
+
+Named manual check "real clicks in both sidebars": scripts
+`/private/tmp/claude-501/s/493483636023/scratchpad/sidebar/real-mod.txt` and `/private/tmp/claude-501/s/493483636023/scratchpad/sidebar/real-native.txt` (kitchen sink, two `canvas.new`,
+then `click` on the row coordinates read from a screenshot, `expect canvas
+Canvas 2`, `expect canvas Canvas 1`, `right-click`, `double-click`, `move`
+onto the head, `click` the head). Both passed. Screenshots `/private/tmp/claude-501/s/493483636023/scratchpad/sidebar/looks/`:
+
+| Behaviour | Mod | Native |
+|---|---|---|
+| Row click switches | pass | pass |
+| Right click a canvas row | app menu at the pointer, "Rename canvas", "Delete canvas"; `menu open` in state | Kit context menu, same two items; app state `menu closed` |
+| Double click a canvas row | switches, then the `prompt` dialog "Rename" over a scrim | switches, inline name field with the name selected |
+| Pointer on the head | project head shows `+` and chevron, project card opens beside it | no card (native has none) |
+| Click the head | project folds | Canvases head folds, titled by the active canvas |
+| Drag the strip at the edge, 100 pt | `covered-left` 262 to 363 | 262 to 363 |
+| `theme dark` | readable | readable |
+| Accessibility (`accessibility` step) | only the window's AXGroup and traffic lights | same: nothing in the sidebar is exposed |
+
+Visible differences with one project and the section mods on
+(`/private/tmp/claude-501/s/493483636023/scratchpad/sidebar/looks/mod-sections-look.png`, `/private/tmp/claude-501/s/493483636023/scratchpad/sidebar/looks/native-sections-look.png`): the mod
+shows the project head "space" where the native panel shows "Canvases" and
+`+`; the mod marks the active canvas with a filled pill, native with a
+check; the mod has palette and Open project in the title row, native a
+"New project" footer. On this Mac in the light theme, the mod's muted text
+sat on a dark grey sidebar vibrancy (the root and block `material:
+"sidebar"` shows what is behind the window) and the project head and
+inactive rows were hard to read. The native panel paints its own fill.
+Not established whether it is the desktop behind or a bug.
+
+### C. Coverage (5b)
+
+Addition to `sidebar.txt` (b3362780): rename the third canvas to "Canvas
+1"; the name is refused, the row keeps its place and its name. Headless
+`SCENARIO=sidebar cargo test -p specular-shell --test scenarios`: `2
+passed`. Kit, all four configs: `pass sidebar`.
+
+| Item | Mod | Native | Gap |
+|---|---|---|---|
+| Empty and multiple projects | `specular-mods/tests/panels/sidebar.rs` fixtures "two projects", "no project" (30-76, 136-185) | none drawn in a test; Kit runs open one project | native multi-project untested; a project with no canvases untested in both |
+| Duplicate names | `sidebar.txt` (new block), model press | same, real field typing | across projects untested |
+| Long lists | kitchen sink's Notes overflows both (screenshots) | same | scrolling untested in both; an out-of-view row is pressed from the models |
+| Folds | `sidebar.txt` heads (model press); real click on the project head | real click on the Canvases head | project fold in native draws only with several projects or no sections |
+| Hover | `hover-control sidebar.notes.group-b` finds nothing to point at in either; real `move` opened the project card | no card | row hover visuals not verified |
+| Keyboard navigation | none in `main.js` | none in `sidebar.rs` | absent in both; not a test gap |
+| Switching | `sidebar.txt`, `canvases.txt` (model press in Kit); real click passes | real click | mod rows not scriptable by name |
+| Creation | `sidebar.add` drawn only with no project; project `+` shows on hover | `sidebar.add` drawn when section mods are on | not drawn in either in the default Kit run |
+| Rename commit/cancel | `sidebar.txt` Enter and Escape (menu pressed from the models, Kit field typed) | same | double click differs (dialog vs inline) |
+| Context menus | gate test `a_right_press_opens_a_canvas_menu_or_a_project_card_through_the_host`; real right click | real right click | native has no project card |
+| Drag | none | none | reordering canvases or rows does not exist in either |
+| Resizing | strip is the window's; real drag 262 to 363 | same | model limits in `specular-interact/tests/it/layout.rs:407-416` |
+| Custom sections | `notes`/`pages` via `SidebarSections`; `tests/it/mods_off.rs:86` | same slots (`sidebar_sections()`) | their rows are never marks |
+| Theme changes | `themes.txt` (classic, retro, both the mod); `theme dark` probe | `theme dark` probe | light-theme contrast on vibrancy (B) |
+| High DPI | every Kit run at 2x (3200x2000 px shots) | same | 1x not covered: needs a 1x display |
+| Accessibility | nothing exposed | nothing exposed | gap in both; VoiceOver not run |
+| Focus restoration | not checked | not checked | gap |
+| Stable ids through the host | ids in `panels/sidebar` and gate test `a_click_on_a_row_or_a_button_presses_it_through_the_host`; real Kit host only through a clone that adds `control` (step 2) | marks on every row and head | shipped mod lacks marks |
+
+Not verified, needs a person (exact steps): (1) VoiceOver: Command+F5,
+VO+arrow into the sidebar under each layout, note what is read for a
+canvas row and a head. (2) Focus: rename a canvas from the menu, press
+Return, then press `v`; the select tool must take it. Repeat with Escape,
+and after the mod's rename dialog. (3) Row hover: rest the pointer on an
+inactive canvas row under each layout; the mod brightens the text, the
+native panel fills the row. (4) 1x: drag the window to a 1x display and
+compare the two screenshots.
+
+The one-line fix that makes the mod's rows scriptable (`control: row.id`
+on the canvas row's `Icon`, as the clone in step 2 shows) is listed, not
+applied to the shipped mod.
+
+### D. Clone lifecycle (5c)
+
+Steps 1-3 are under step 2 above. Instance as there.
+
+- **Restart.** Stopped the instance by pid, restarted on the same config:
+  `layouts/.state/active` was `custom`, the clone with its edit drew
+  (`/private/tmp/claude-501/s/493483636023/scratchpad/sidebar/d/crop-d4.png`). Pass.
+- **Failed edit.** Removed a `)` in the clone's `main.js` (twice, then
+  three more rounds). Each time: `mods/my-sidebar.error` written
+  (`loading mod `sidebar`: SyntaxError: Unexpected token ';' at
+  .../main.js:179:6`); the window kept the last good build (stars still
+  drawn, no error card, no native panel; `/private/tmp/claude-501/s/493483636023/scratchpad/sidebar/d/crop-d5.png`); `specular mod
+  check` exit 1 with the same error; `mod stats` still one sidebar copy
+  among 11 mods. Restoring a good file reloaded with no restart and took
+  `.error` away. In the first round the fix had not loaded after 4 s
+  (`.error` still there, old build shown); rounds 2-5 reloaded within
+  2-4 s. The error names the copy (`sidebar`), not `my-sidebar`. Pass.
+- **Restore.** `specular run layout.switch '{"name":"default"}'`: layout
+  `default`, shipped `sidebar`; `.state/active` `default`. `specular run
+  ui.reset` from `custom`: the same. Scripted `key ctrl+alt+shift+escape`
+  from `custom`: `settings has theme default yes`. After each,
+  `mods/my-sidebar/` and `layouts/custom.json` were unchanged (the star
+  line and `"mod": "my-sidebar"` still there). Pass.
+- **Explicit legacy layout** `{"panel":"sidebar"}`: run B's native half.
+  Pass.
+- **Shipped `classic`** (`.state/active` `classic`): opens; its sidebar
+  is the mod (`themes/classic/layout.json` names `{"mod":"sidebar"}`), so
+  `classic` is not a native-panel layout. Pass.
+- **Sidebar mod off** (`preferences.json` `{"modsOff":["sidebar"]}`):
+  the native panel drew, with `sidebar.project.1`, `.add`,
+  `sidebar.canvas.1` as marks (`/private/tmp/claude-501/s/493483636023/scratchpad/sidebar/e7/crop-off.png`). Pass.
+- **First-load failure**, a `mine.json` naming a clone with a syntax
+  error: the window opens, canvas and tabs work, and the sidebar block
+  is an error card ("The mod `sidebar` did not load: ...
+  bad-sidebar/main.js:178:36") drawn over the traffic lights, with no
+  canvas list (`/private/tmp/claude-501/s/493483636023/scratchpad/sidebar/e7/crop-broken.png`); `bad-sidebar.error` written. A
+  layout naming a mod that does not exist: the same card ("...
+  no-such-mod/mod.json: No such file or directory"). The native panel is
+  not the fallback for a failed mod. The way out is the reset key,
+  `layout.switch` or Settings > Mods. Recorded, not fixed.
+- **Layout file that is not JSON** (`mine.json` = `{"id":`): `mine.error`
+  ("EOF while parsing a value at line 2 column 0"), the app opened on
+  `default`. Pass.
+- **Shipped mod edited in place before start**: with no `.shipped`
+  marker (a fresh folder) the edit was overwritten silently; after one
+  start wrote the marker, an edit was moved to `sidebar-edited`
+  (`cloned_from: sidebar`), the shipped file written back, and the app
+  opened on it. Pass.
+
+### E. Resize ledger
+
+Under step 4, "Resize ledger, real window".
+
+### F. ADR 0059 and the deletion gate (5d, 5e)
+
+Nothing was deleted.
+
+- **Release.** `f586562e` (2026-11-27, "draw every panel of the default
+  layout with a mod") put `{"mod": "sidebar"}` in the default layout.
+  Tags containing it: `v0.12.0` (2026-11-30, "Themes, Mods, Projects in
+  the Sidebar") and `v0.12.1` (2026-12-12). Both ship
+  `themes/default/layout.json` with the mod sidebar; so do `classic` and
+  `retro`. The "default for a release" half of ADR 0059's rule is met.
+- **Full parity.** Not met, per B and C: the shipped mod's rows are not
+  reachable by name in the real host, a sidebar mod that fails to load
+  leaves no canvas list, and the two differ in what they show (Canvases
+  head and `+` vs project head; check vs pill; inline rename vs dialog;
+  native lacks the project card, palette button and `hidden`).
+  Accessibility, keyboard navigation and focus are equal, by being absent
+  or unchecked in both.
+- **Blockers keeping retirement open.**
+  1. Recovery: when the sidebar mod fails on first load the window has no
+     sidebar (error card only). Deleting the native panel removes the
+     only drawing that works with mods off (`modsOff`), which is today's
+     documented way to get the app's own sidebar back.
+  2. Scriptable parity: the shipped mod has no marks on rows, heads and
+     `+`, so `run.sh --kit sidebar` proves nothing about the mod's rows.
+  3. Undecided presentation differences listed above.
+  4. Unverified by a person: VoiceOver, focus restoration, row hover, 1x.
+- **Callers of `kit/view/sidebar.rs`** (`ShellView::sidebar`, from
+  `kit/view/frame.rs:310` `panel(Region::Sidebar)`):
+  - a person's layout with `{"panel": "sidebar"}` (none shipped);
+  - any layout whose sidebar mod is in `modsOff`
+    (`Layout::without_mods`, `chrome/layout.rs:219`);
+  - `Layout::classic()` (`chrome/layout.rs:96`), the code fallback when
+    the shipped default does not parse (`Layout::shipped`);
+  - `kit/view.rs:133` `begin_rename` takes the native inline path when
+    the layout's sidebar is not a mod;
+  - headless: neither is drawn; `control` presses the model in both;
+  - tests: no test draws the native view; the mod's gate is
+    `specular-mods/tests/panels/sidebar.rs`. Its doc comment at lines
+    84-86 says the mod does not draw `sidebar.add`; `main.js` does, for
+    canvases in no project. Stale.
+  - not a caller: a mod that fails to load (error card, `kit/mods.rs`
+    `error_card`).
+- **Rollback test.** Switching the layout back to the native panel and
+  rerunning the sidebar scenarios is B's native half: `pass sidebar`,
+  `sidebar-rows` failing only on the shared 2 pt camera line. Turning the
+  mod off (D) also returns the native panel. Both ran.
+
+### Checkboxes
+
+- 5a: closed by B (ownership map, and the comparison with `KIT_CONFIG`
+  and the named check "real clicks in both sidebars").
+- 5b: open. C covers each item; focus restoration, accessibility beyond
+  the AX dump, row hover and 1x need a person, and scrolling has no check.
+- 5c: closed by the named checks in D and step 2.
+- 5d: open. A release shipped the mod as default, but without full
+  parity; blockers 1-4 above. Rollback tested.
+- 5e: open. The inventory is above; the gate is not passed.
+- Step 2, third checkbox: closed by "Step 2: CLI against an isolated
+  instance", with the two CLI findings.
+
+### Who ran these checks
+
+Run on 2026-12-13 on an Apple M3 Max, macOS 27.0, by a Claude Opus agent
+under the orchestrating Claude Fable 5.2 session, no person present.
