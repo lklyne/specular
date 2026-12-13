@@ -409,6 +409,10 @@ A mod (ADR 0055) is a folder of `mod.json` and `main.js`, run by
   item.
 - **Checking and measuring.** `specular mod check <dir> [--state
   fixture.json]` (the `specular-mod-check` crate) renders a mod headless.
+  It exits 1 when the mod does not load or render, and on a `problem:`
+  line: an icon with no glyph, or an `api` lower than what
+  `specular-mods/src/lint/` sees the mod use (dated in
+  `specular-interact/src/mods/versions.rs`).
   `specular mod stats` is `GET /mods`. `specular mod clone <name>
   [new-name] [--use]` copies a mod to one the person owns. `specular shot
   [file.png]` is `POST /window/screenshot`, the canvas as a PNG.
