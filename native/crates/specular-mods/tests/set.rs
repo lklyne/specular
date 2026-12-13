@@ -4,6 +4,7 @@
 //! that breaks a running mod keeps it running and writes the file too. A
 //! sidebar block whose mod never loaded shows the shipped sidebar.
 
+use std::path::Path;
 use std::rc::Rc;
 
 use gpui::{TestAppContext, VisualTestContext};
@@ -244,5 +245,94 @@ fn a_sidebar_mod_that_never_loaded_shows_the_shipped_sidebar(cx: &mut TestAppCon
         dock.iter()
             .any(|copy| copy.id == "dock" && copy.stand_in.is_none())
     );
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+/// The stand-in is this build's own sidebar whatever is already in its
+/// folder, `mods/.pristine/sidebar`: a manifest the loader would prefer, an
+/// edit, an older build's files. Through a link it is not written at all,
+/// and the block says why its mod failed instead.
+/// Does something to the stand-in's folder (the first path), given a
+/// folder outside the mods folder (the second).
+type Spoil = fn(&Path, &Path);
+
+#[gpui::test]
+fn the_stand_in_is_this_builds_own_sidebar(cx: &mut TestAppContext) {
+    let layout = Layout::parse(
+        r#"{ "type": "row", "children": [
+            { "id": "sidebar", "type": "block", "size": { "px": 256 }, "content": { "mod": "mine" } },
+            { "id": "canvas", "type": "block", "content": "canvas" } ] }"#,
+    )
+    .expect("layout");
+    let copies = ModCopy::of_layout(&layout);
+    let shipped = shipped::named("sidebar").expect("the shipped sidebar");
+    let window = cx.add_window(|_, _| gpui::Empty);
+    let mut vcx = VisualTestContext::from_window(*window, cx);
+    let home = std::env::temp_dir().join(format!("specular-pristine-{}", std::process::id()));
+    let cases: [(&str, Spoil); 4] = [
+        ("a manifest the loader prefers", |pristine, _| {
+            std::fs::write(
+                pristine.join("gpui-shell.json"),
+                r#"{ "entry": "other.js" }"#,
+            )
+            .expect("manifest");
+            std::fs::write(pristine.join("other.js"), BROKEN).expect("other.js");
+        }),
+        ("an edit", |pristine, _| {
+            std::fs::write(pristine.join("main.js"), BROKEN).expect("edit");
+        }),
+        ("an older build's files", |pristine, _| {
+            std::fs::write(pristine.join("main.js"), FIXED).expect("older main.js");
+            std::fs::write(pristine.join("mod.json"), r#"{ "api": 1, "title": "Old" }"#)
+                .expect("older mod.json");
+        }),
+        ("a link", |pristine, outside| {
+            let top = pristine.parent().expect(".pristine");
+            std::fs::remove_dir_all(top).expect("no .pristine");
+            std::os::unix::fs::symlink(outside, top).expect("link");
+        }),
+    ];
+    for (case, spoil) in cases {
+        let _ = std::fs::remove_dir_all(&home);
+        let mods = home.join("mods");
+        let outside = home.join("outside");
+        std::fs::create_dir_all(&outside).expect("outside");
+        shipped::install(&mods).expect("installed");
+        let pristine = shipped::write_pristine(&mods, "sidebar")
+            .expect("shipped")
+            .expect("written");
+        spoil(&pristine, &outside);
+
+        let mut set = ModSet::new(mods.clone(), Hosting::new(Rc::new(Quiet)));
+        vcx.update(|window, cx| set.sync(&copies, window, cx));
+        if case == "a link" {
+            vcx.update(|_, cx| {
+                assert!(
+                    matches!(
+                        set.placed("sidebar", cx),
+                        Some(Placed::Failed { name: "mine", .. })
+                    ),
+                    "{case}"
+                );
+            });
+            let written = std::fs::read_dir(&outside).expect("outside").count();
+            assert_eq!(written, 0, "{case}: nothing is written through the link");
+            continue;
+        }
+        vcx.update(|_, cx| {
+            assert!(
+                matches!(set.placed("sidebar", cx), Some(Placed::View(_))),
+                "{case}"
+            );
+        });
+        assert_eq!(set.stand_ins().len(), 1, "{case}");
+        for left in ["gpui-shell.json", "other.js"] {
+            assert!(!pristine.join(left).exists(), "{case}: {left} is gone");
+        }
+        for file in shipped.files {
+            let text = std::fs::read_to_string(pristine.join(file.name)).expect("file");
+            assert_eq!(text, file.text, "{case}: {}", file.name);
+        }
+    }
     let _ = std::fs::remove_dir_all(&home);
 }

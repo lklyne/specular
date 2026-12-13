@@ -4,8 +4,9 @@
 //! `Layout::fill`): Command+B shows and hides it, and with its mod turned
 //! off it shows the app's own sidebar. When the mod it names fails its
 //! first load, or is not there at all, it shows the shipped `sidebar` mod
-//! instead, loaded from this build's own copy of it (`mods/.pristine`), so
-//! a person who broke the shipped folder in place, or a damaged install,
+//! instead, loaded from this build's own copy of it (`mods/.pristine`,
+//! written afresh and read back each time, never through a link), so a
+//! person who broke the shipped folder in place, or a damaged install,
 //! still gets the canvas list. The broken mod's `.error` is written as for
 //! any copy, a save that fixes it swaps it in, and the window names it in a
 //! notice ([`ModSet::stand_ins`]). A mod that loaded once and then broke
