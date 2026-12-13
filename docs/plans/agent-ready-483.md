@@ -346,3 +346,52 @@ The null is in the declarations, but the host's jsconfig does not enforce it.
   `CommandArgs`. The Rust test covers `edit.select` only through behaviour.
 - The repo check resolves `specular` through `paths`, not the ambient block
   in `gpui-kit.d.ts`. The two were compared once by hand, not in CI.
+
+## Step 4: duplication and boundaries
+
+### 4a. Shape label bounds
+
+Before: two identical tables of the label box, as percentages of the
+shape's rect.
+
+- Drawing and clipping: `specular-scene/src/view/shape_path.rs`
+  `label_box` (f32, the scene's `Rect`), used by `view/shape.rs` for the
+  label's clip and the editing selection and caret clips.
+- Editing: `specular-interact/src/edit/frame.rs` `label_box` (f64, the
+  document's `Rect`), used by `label_frame`, the `TextFrame` the editor
+  lays the label out in (`App::text_frame`). The scene sets the drawn run in
+  that frame too.
+- Diamond (25,25,50,50), triangle (20,48,60,42), chevron (5,15,60,70),
+  cylinder (8,28,84,58); every other kind and custom (mod) shapes use the
+  whole rect. A custom shape's outline (`specular-doc/src/custom_shape.rs`)
+  carries no label box of its own; it takes the `ShapeKind::Custom` arm in
+  both tables. Drawing and editing agreed for every kind; no disagreement
+  to record.
+
+Pin: `specular-scene/tests/shape_label.rs`,
+`a_shape_label_is_drawn_and_edited_in_the_same_box`, one row each for
+diamond, triangle, chevron, cylinder, rectangle, ellipse and a custom
+shape. It reads the drawn label's clip from `view` and the editor's frame
+from `App::text_frame` (padding 12 by 8 put back), asserts they match and
+that both are the named percentages. It passed at the old code. Changing
+the scene's diamond to 26 made it fail with `Diamond: drawn [26.0, 25.0,
+50.0, 50.0], edited [25.0, 25.0, 50.0, 50.0]` (reverted).
+
+Owner: `ShapeKind::label_box() -> Option<(x, y, w, h)>` in
+`specular-doc/src/kinds.rs`, beside the enum. Doc is the lowest crate both
+callers depend on (scene depends on interact, so interact cannot use the
+scene's), and the box is a fact of the shape kind, like the kind itself.
+It returns percentages, not a rect: the scene works in f32 and the editor in
+f64, and each keeps its own arithmetic, so no value moves by a rounding.
+Both duplicate tables are gone.
+
+Visual pin: `cargo run -p specular-shell -- --snapshot <png>
+fixtures/kitchen-sink.canvas` before and after: `cmp` reports the two PNGs
+byte-identical. kitchen-sink has every built-in kind with a label (diamond
+4, triangle 3, chevron 3, cylinder 3, ...) but no custom shape, so the
+custom row is pinned only by the test.
+
+Gate: `cargo fmt --all --check` clean; `cargo clippy -p specular-doc -p
+specular-scene -p specular-interact --all-targets -- -D warnings` clean;
+`cargo test -p specular-doc -p specular-scene -p specular-interact`: 145
+passed, 0 failed.

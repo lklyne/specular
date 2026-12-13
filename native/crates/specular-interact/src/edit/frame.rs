@@ -60,19 +60,10 @@ fn text_line_height(size: f32) -> f32 {
 /// The box a shape's label is set in: the rect, pulled in where the
 /// silhouette is narrower than it.
 fn label_box(kind: ShapeKind, rect: Rect) -> Rect {
-    let (x, y, width, height) = match kind {
-        ShapeKind::Diamond => (25.0, 25.0, 50.0, 50.0),
-        ShapeKind::Triangle => (20.0, 48.0, 60.0, 42.0),
-        ShapeKind::Chevron => (5.0, 15.0, 60.0, 70.0),
-        ShapeKind::Cylinder => (8.0, 28.0, 84.0, 58.0),
-        ShapeKind::Rectangle
-        | ShapeKind::Rounded
-        | ShapeKind::Ellipse
-        | ShapeKind::Hexagon
-        | ShapeKind::Pill
-        | ShapeKind::Parallelogram
-        | ShapeKind::Custom => return rect,
+    let Some((x, y, width, height)) = kind.label_box() else {
+        return rect;
     };
+    let [x, y, width, height] = [x, y, width, height].map(f64::from);
     Rect::new(
         rect.x + rect.width * x / 100.0,
         rect.y + rect.height * y / 100.0,

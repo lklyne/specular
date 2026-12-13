@@ -148,18 +148,8 @@ pub(crate) fn overlay(kind: ShapeKind, rect: Rect) -> Option<Vec<PathCommand>> {
 /// The box the label is laid out in: the part of `rect` the silhouette
 /// covers well enough to hold text.
 pub(crate) fn label_box(kind: ShapeKind, rect: Rect) -> Rect {
-    let (x, y, width, height) = match kind {
-        ShapeKind::Diamond => (25.0, 25.0, 50.0, 50.0),
-        ShapeKind::Triangle => (20.0, 48.0, 60.0, 42.0),
-        ShapeKind::Chevron => (5.0, 15.0, 60.0, 70.0),
-        ShapeKind::Cylinder => (8.0, 28.0, 84.0, 58.0),
-        ShapeKind::Rectangle
-        | ShapeKind::Rounded
-        | ShapeKind::Ellipse
-        | ShapeKind::Hexagon
-        | ShapeKind::Pill
-        | ShapeKind::Parallelogram
-        | ShapeKind::Custom => return rect,
+    let Some((x, y, width, height)) = kind.label_box() else {
+        return rect;
     };
     let origin = normalized(rect, x, y);
     Rect::new(
