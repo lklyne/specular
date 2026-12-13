@@ -18,6 +18,9 @@
 #           the window floats above the others. KIT_APP names another build
 #           (a bundle's inner binary), KIT_ARGS adds arguments
 #           (`--source cef`), KIT_WRAP wraps each run (`lockf /tmp/w.lock`).
+#           KIT_CONFIG names a folder copied into each run's settings
+#           folder first: a `layouts/mine.json` there is the layout the
+#           window opens with, a `preferences.json` its settings.
 # --cef     cef/*.txt on real pages, then cef/cli-pages.sh and
 #           cef/presence.sh when the `specular` CLI is installed. It needs a
 #           bundled debug CEF build (see native/README.md); CEF_APP names its
@@ -103,6 +106,7 @@ for name in "$@"; do
             canvas=$(canvas_of "$script")
             space=$run/space
             mkdir -p "$space" "$run/config"
+            [ -n "${KIT_CONFIG:-}" ] && cp -R "$KIT_CONFIG"/. "$run/config/"
             cp "$canvas" "$space/Canvas 1.canvas"
             for beside in "$(dirname "$canvas")"/*.md "$(dirname "$canvas")"/assets; do
                 [ -e "$beside" ] && cp -R "$beside" "$space/"

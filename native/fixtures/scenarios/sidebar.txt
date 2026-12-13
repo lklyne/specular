@@ -34,6 +34,19 @@ key escape
 control sidebar.canvas.3
 expect canvas Canvas 3
 
+# a name another canvas of the project has is refused, and the row keeps
+# its place and its old name
+control sidebar.canvas.3.menu.rename
+key cmd+a
+type Canvas 1
+key enter
+control sidebar.canvas.3
+expect canvas Canvas 3
+expect count canvases 3
+control sidebar.canvas.1
+expect canvas Canvas 1
+expect count entities 165
+
 # the menu's Delete takes the second canvas away
 control sidebar.canvas.1
 control sidebar.canvas.2.menu.delete
