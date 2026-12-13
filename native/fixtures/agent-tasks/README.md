@@ -57,4 +57,7 @@ too: the revision is later, the folder is still left out.
 The runs and their scores are in `docs/plans/agent-ready-483.md`, "Step
 0: the runs". `task-1-installed-panel/submission-2026-12-13/` is what the
 agent made for task 1, kept as an example: the `origins` mod and the
-layout that places it.
+layout that places it. It is kept as submitted, so it understates its
+minimum API: its `mod.json` declares `api` 1.2, and its `main.js` calls
+`corner`, which arrived in 1.14. Neither the app nor `specular mod check`
+compares what a mod calls with the `api` it declares.
