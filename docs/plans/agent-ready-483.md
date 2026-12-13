@@ -1409,3 +1409,90 @@ highest single render 1.14 ms (dock); budgets 2 ms and 8 ms.
 Found and not built: `mod check` could report an unknown icon name; no
 test ties the manual's icon list to the `Icon` enum; a parser-only
 argument key is not caught by the new help-text test.
+
+## Third review (gpt-6.3-astra, over `3a7758fd..b2fe5095`)
+
+Kept as `native/runs/agent-tasks/astra-second-review.md`. Verdict:
+request changes. It accepts 13 of 33 boxes: the 11 ticked, plus steps 3
+(compare contract surfaces) and 4 (ledger and routes), each with a note
+the tick must carry. It rejects re-ticking the other four.
+
+### Corrections this review forces on the sections above
+
+- **Task 1's replay is an invalid measurement, not a PASS.**
+  `fixture.md` requires an enforced filesystem boundary and
+  `acceptance.md` (line 44, lines 503 to 509) makes a missing
+  prerequisite an invalid measurement. The agent wrote
+  `/tmp/origins-final.png` and kept its real `HOME`. The baseline
+  `*.error` scan was also not run. What the replay did observe stands:
+  ten rows each selecting their own id, the held-drag refusal and
+  recovery, restart and restore, 0 hints. So both installed measurements
+  are invalid; neither shows a behavioural failure of the submission.
+- The replay had **17** scripted launches, not 18; all exited 0 on their
+  own. The offline checker run is not a launch.
+- The task agent's shell was limited to `specular`, `ls`, `grep` and
+  `cat` by allow-list, but read-only commands the harness auto-allows
+  also ran (`diff`, `find`) and so did one `rm` of its own screenshot.
+  Its refused calls were five; they were not all writes to `/tmp`.
+- `run.sh --kit sidebar` under the default layout went from **19 to 13**
+  controls pressed from the models, plus one hover not found in each
+  run; not 20 to 14.
+- A mod's `control` mark is read by a scripted window's `control NAME`,
+  hover and hold steps, not by `control NAME` alone.
+- The step 0 box "rerun and held-back task" holds for the order of the
+  runs only: task 4 ran once, last. Its submission's parent is
+  `1a972a0f`, where `task-4-held-back/fixture.md` pins `db40c76d`; the
+  agents for tasks 2 to 4 also inherited the orchestrating session's
+  context, as task 1's first agent did.
+- Step 0's "not captured" note says performance baselines need a release
+  CEF build. Synthetic baselines do not (`native/README.md`, "Bench");
+  they were simply not captured.
+- Step 7's open performance box: the optimized panel tests also check
+  idle, hover and camera invalidation, not budgets alone. The phase
+  separation and matched workloads the box asks for are still absent.
+
+### Failed attempts and detours in the task runs
+
+Left out of "What the runs turned up":
+
+- Task 3: an invalid step name (`mark before text`; mark names take no
+  spaces); expected values read off deliberately failing `expect` lines;
+  a broken comment wrap. Read and unrelated: `asset.rs`, the `text`
+  builder in `place.rs`.
+- Task 4: one broken `expect order` line and two wrong expected
+  positions in its own scenario; a grep that matched the wrong lines.
+  Read and unrelated: the `--gap` packing route, the `.canvas` number
+  writer.
+- Task 2 (both runs): checked `hit.rs` for label hit-testing; unrelated.
+
+### Notes the two accepted ticks carry
+
+- Step 3, compare: covers the three pilot contracts. The `CommandSpec`
+  check compares argument names and the refusal of malformed values, not
+  optionality or type text. The selection check exercises the API behind
+  the CLI. Shipped examples were type-checked once by hand against old
+  and new declarations; the tsc project holds fixtures only.
+- Step 4, routes: legacy routes are classified with known internal
+  consumers, the limits of each replacement and a retirement condition.
+  External consumers are unknown. The registry check proves a named
+  command exists, not that it is equivalent; no removal is approved.
+
+### New defects it found, being fixed
+
+`mod clone` can still reach a real profile (an answering app wins over an
+explicit config override; a failed `/mods` falls back silently); the new
+CLI case trusts the reported folder and deletes fixed names; a relative
+config path resolves against the CLI; `--use` checks the layout's name
+only; the wrappers inherit the resize trace; the sidebar test cannot see
+swapped marks; guidance that overstates. Its merge blockers are the first
+two.
+
+### What cannot be repaired on this branch
+
+- The installed task ran after the typed contracts, and the gate was not
+  run before every commit. Both are history.
+- A valid comparable study needs the protocol amended first: the frozen
+  base `db40c76d` cannot run the scripted window at all (`1a972a0f`), so
+  a compliant run needs a declared, repaired baseline, an enforced
+  filesystem sandbox, and a new held-back task. That is a new study, not
+  a replay.
