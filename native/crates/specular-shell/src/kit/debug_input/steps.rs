@@ -200,6 +200,7 @@ fn window(step: WindowStep) -> Do {
         WindowStep::MenuDump(path) => Do::MenuDump(path),
         WindowStep::MenuChoose(item) => Do::MenuChoose(item),
         WindowStep::Accessibility(path) => Do::Accessibility(path),
+        WindowStep::DoubleControl(name) => Do::Click(Place::Control(name), 2),
         WindowStep::Quit => Do::Quit,
     }
 }

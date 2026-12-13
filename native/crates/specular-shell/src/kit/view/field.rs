@@ -266,6 +266,17 @@ pub(crate) fn field(model: &Field, window: &mut Window, cx: &mut App) -> AnyElem
     field_styled(model, FieldStyle::default(), window, cx)
 }
 
+/// The input of `model` alone, as a row's label it stands in for: no
+/// caption and no least width, with a mod's `style` over the app's look.
+pub(crate) fn inline_styled(
+    model: &Field,
+    style: FieldStyle,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    input_styled(model, false, style, window, cx)
+}
+
 /// [`field`], drawn with a mod's `style` over the app's look.
 pub(crate) fn field_styled(
     model: &Field,

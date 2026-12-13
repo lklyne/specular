@@ -71,7 +71,10 @@ use gpui_kit::{
 use specular_interact::{Action, CanvasAction, Event, Region, SidebarAction, ToolsPlace};
 
 pub(crate) use self::chat::{composer_box, paste};
-pub(crate) use self::field::{FieldStyle, field_styled as model_field, typed as typed_field};
+pub(crate) use self::field::{
+    FieldStyle, field_styled as model_field, inline_styled as model_inline_field,
+    typed as typed_field,
+};
 pub(crate) use self::material::{make as make_material, material};
 pub(crate) use self::named::{mod_control_at, mod_controls, mod_mark, shown as shown_controls};
 pub(crate) use self::palette::toggle as toggle_palette;

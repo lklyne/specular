@@ -173,20 +173,22 @@ pub(super) fn components(revisions: Rc<RefCell<Revisions>>) -> Components {
             let Some(id) = args.props().get("control").and_then(HostValue::as_str) else {
                 return super::text_field::field(args.props(), style, &revisions, window, cx);
             };
-            let model = canvas::models().and_then(|models| {
-                let controls = [models.dock.as_ref(), models.tool_options.as_ref()];
-                (controls.into_iter().flatten())
-                    .find_map(|controls| controls.field(id).cloned())
-                    .or_else(|| {
-                        // A canvas's name field, while its row is renamed.
-                        (models.sidebar.canvases.iter())
-                            .map(|row| &row.rename)
-                            .find(|field| field.id.as_str() == id)
-                            .cloned()
-                    })
-            });
-            match model {
-                Some(model) => crate::view::model_field(&model, style, window, cx),
+            let Some(models) = canvas::models() else {
+                return div().into_any_element();
+            };
+            let controls = [models.dock.as_ref(), models.tool_options.as_ref()];
+            if let Some(model) =
+                (controls.into_iter().flatten()).find_map(|controls| controls.field(id))
+            {
+                return crate::view::model_field(model, style, window, cx);
+            }
+            // A canvas's name field, while its row is renamed: in place of
+            // the row's label, as the app's own sidebar draws it.
+            match (models.sidebar.canvases.iter())
+                .map(|row| &row.rename)
+                .find(|field| field.id.as_str() == id)
+            {
+                Some(model) => crate::view::model_inline_field(model, style, window, cx),
                 None => div().into_any_element(),
             }
         })

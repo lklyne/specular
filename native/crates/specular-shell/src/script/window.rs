@@ -54,6 +54,10 @@ pub enum WindowStep {
     MenuChoose(String),
     /// `accessibility PATH`: what the window exposes to assistive apps.
     Accessibility(PathBuf),
+    /// `double-control NAME`: two clicks in a row on the control where the
+    /// window draws it, such as a sidebar row's double click that renames
+    /// it. One that is not drawn fails: the models have no double click.
+    DoubleControl(String),
     /// `quit`: ends the run.
     Quit,
 }
@@ -98,10 +102,11 @@ pub(super) fn step(verb: &str, rest: &str) -> anyhow::Result<Option<WindowStep>>
         ("menu-dump", _) => WindowStep::MenuDump(path()?),
         ("menu-choose", _) => WindowStep::MenuChoose(text()?),
         ("accessibility", _) => WindowStep::Accessibility(path()?),
+        ("double-control", [name]) => WindowStep::DoubleControl((*name).to_owned()),
         ("quit", []) => WindowStep::Quit,
         (
             "keycode" | "cmd-key" | "shift-key" | "keys" | "pan" | "resize-drag" | "swipe" | "drop"
-            | "resize" | "window-to" | "full-screen" | "quit",
+            | "resize" | "window-to" | "full-screen" | "double-control" | "quit",
             _,
         ) => bail!("the wrong arguments"),
         _ => return Ok(None),
