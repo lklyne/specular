@@ -45,8 +45,11 @@ Event -> update(&mut App, Event) -> Vec<Effect>     pure, no I/O
   own `Document`, `History`, camera and selection. `app.document` is the
   active canvas's. Canvas operations are `Action::Canvas`, and the file
   work comes back as effects.
-- Only the shell and the CEF crate do I/O. Everything else is testable with
-  no window, GPU or CEF.
+- The pure crates (`PURE` in `specular-shell/tests/layers.rs`) do no I/O.
+  The shell and the CEF crates do it, and so do the mod host
+  (`specular-mods`, which reads and writes mod folders, and
+  `specular-mod-check`) and the CLI. Everything pure is testable with no
+  window, GPU or CEF.
 - `specular-cef-helper` is the executable in the bundle's five
   `Helper*.app`s, which Chromium's child processes run. It depends on `cef`
   alone. Keep the app's crates out of it: each one linked in is paid for

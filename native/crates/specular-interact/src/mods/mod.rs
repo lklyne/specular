@@ -34,6 +34,7 @@ mod shape;
 mod stand_in;
 mod state;
 mod tool;
+mod versions;
 
 pub use self::action::ModAction;
 pub(crate) use self::action::run;
@@ -46,8 +47,8 @@ pub(crate) use self::install::{decline, install_missing, install_notice, missing
 pub use self::live::NewModItem;
 pub(crate) use self::live::{ModState, add_item, on_catalog, on_draw, set_props, turn};
 pub use self::manifest::{
-    ADDED, API, ApiVersion, FILE, Feature, ItemSpec, ManifestError, ModCommand, ModManifest,
-    PaletteEntry, SectionPlace, ShapeSpec, ToolSpec, added_in,
+    API, ApiVersion, FILE, ItemSpec, ManifestError, ModCommand, ModManifest, PaletteEntry,
+    SectionPlace, ShapeSpec, ToolSpec,
 };
 pub use self::pane::ModRow;
 pub(crate) use self::pane::mods_pane;
@@ -64,3 +65,4 @@ pub(crate) use self::stand_in::{
 pub(crate) use self::state::{mod_items_json, tool_json};
 pub use self::tool::{ModStroke, ModToolId, StrokePhase, tool_is_live};
 pub(crate) use self::tool::{begin_stroke, cancel_stroke, drag_stroke, finish_stroke};
+pub use self::versions::{ADDED, Feature, added_in};
