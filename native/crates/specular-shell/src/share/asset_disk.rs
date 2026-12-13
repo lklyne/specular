@@ -43,9 +43,29 @@ pub(crate) fn inside(space: &Path, file: &str) -> anyhow::Result<PathBuf> {
     Ok(space.join(relative))
 }
 
+/// Refuses `path` unless what already exists of it, every link followed,
+/// is inside `space`: a file or folder linked out of the space is neither
+/// read nor made into.
+fn stays_inside(space: &Path, path: &Path) -> anyhow::Result<()> {
+    let space = space.canonicalize()?;
+    let mut existing = path;
+    loop {
+        match existing.canonicalize() {
+            Ok(real) if real.starts_with(&space) => return Ok(()),
+            Ok(_) => bail!("{} leads outside the space folder", path.display()),
+            Err(error) if error.kind() == ErrorKind::NotFound => {
+                existing = (existing.parent())
+                    .ok_or_else(|| anyhow!("{} is in no folder", path.display()))?;
+            }
+            Err(error) => return Err(error).context(format!("look at {}", path.display())),
+        }
+    }
+}
+
 /// The bytes of `file` in `space`, to upload.
 pub(crate) fn read(space: &Path, file: &str) -> anyhow::Result<Vec<u8>> {
     let path = inside(space, file)?;
+    stays_inside(space, &path)?;
     let size = std::fs::metadata(&path)
         .with_context(|| format!("read {file}"))?
         .len();
@@ -64,6 +84,7 @@ pub(crate) fn place(
     fetch: impl FnOnce() -> anyhow::Result<Vec<u8>>,
 ) -> anyhow::Result<Placed> {
     let path = inside(space, file)?;
+    stays_inside(space, &path)?;
     if let Some(placed) = compare(&path, hash)? {
         return Ok(placed);
     }
@@ -74,12 +95,9 @@ pub(crate) fn place(
     let folder = path
         .parent()
         .ok_or_else(|| anyhow!("{file} has no folder"))?;
+    // Checked again: a link may have been made while the bytes came.
+    stays_inside(space, &path)?;
     std::fs::create_dir_all(folder).with_context(|| format!("make the folder of {file}"))?;
-    // A folder linked out of the space is not followed.
-    let (folder, space) = (folder.canonicalize()?, space.canonicalize()?);
-    if !folder.starts_with(&space) {
-        bail!("{file} would land outside the space folder");
-    }
     let created = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -177,5 +195,28 @@ mod tests {
         assert!(forged.is_err(), "bytes that are not the hash were written");
         assert!(!space.0.join("c.png").exists());
         assert!(!space.0.parent().unwrap().join("out.png").exists());
+    }
+
+    #[test]
+    fn a_folder_linked_out_of_the_space_is_neither_read_nor_made_into() {
+        let space = Space::new("linked");
+        let outside = Space::new("linked-outside");
+        std::fs::write(outside.0.join("b.png"), b"not shared").unwrap();
+        std::os::unix::fs::symlink(&outside.0, space.0.join("linked")).unwrap();
+        let peer = b"peer bytes";
+        let hash = hash_of(peer);
+
+        let made = place(&space.0, "linked/sub/a.png", &hash, served(peer));
+        assert!(made.is_err(), "a file was written through the link");
+        assert!(
+            !outside.0.join("sub").exists(),
+            "a folder was made through the link"
+        );
+        let there = place(&space.0, "linked/b.png", &hash, never);
+        assert!(
+            there.is_err(),
+            "a file through the link was read: {there:?}"
+        );
+        assert!(read(&space.0, "linked/b.png").is_err());
     }
 }
