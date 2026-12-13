@@ -38,11 +38,16 @@ cleanup() {
 trap cleanup EXIT
 
 echo '{"nodes":[],"edges":[]}' > "$work/space/Home.canvas"
+# Everything the app and the CLI would keep in the person's folders goes
+# into the scratch folder instead, for both.
 export SPECULAR_DISCOVERY_FILE="$work/discovery.json"
+export SPECULAR_NATIVE_CONFIG_DIR="$work/config"
+export SPECULAR_PORT=0
+export SPECULAR_ERROR_LOG="$work/errors.log"
+export SPECULAR_REPOS_FILE="$work/config/repos.json"
 # The agent-browser the browse verbs would run is never reached here.
 export SPECULAR_SESSION_ID="cli-e2e"
-SPECULAR_NATIVE_CONFIG_DIR="$work/config" SPECULAR_PORT=0 RUST_LOG=info \
-  "$app" "$work/space/Home.canvas" > "$out/app.log" 2>&1 &
+RUST_LOG=info "$app" "$work/space/Home.canvas" > "$out/app.log" 2>&1 &
 pid=$!
 for _ in $(seq 1 150); do [[ -s "$SPECULAR_DISCOVERY_FILE" ]] && break; sleep 0.2; done
 [[ -s "$SPECULAR_DISCOVERY_FILE" ]] || { echo "the app wrote no discovery file; see $out/app.log" >&2; exit 2; }

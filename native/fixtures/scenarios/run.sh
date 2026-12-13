@@ -118,6 +118,7 @@ for name in "$@"; do
                 SPECULAR_FLOAT_WINDOW=1 \
                 SPECULAR_NATIVE_CONFIG_DIR="$run/config" \
                 SPECULAR_PORT=0 SPECULAR_DISCOVERY_FILE="$run/discovery.json" \
+                SPECULAR_ERROR_LOG="$run/errors.log" \
                 ${KIT_WRAP:-} perl -e 'alarm 300; exec @ARGV' \
                 "$app" ${KIT_ARGS:-} "$space/Canvas 1.canvas" 2>"$log") ;;
     esac
