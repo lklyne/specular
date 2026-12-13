@@ -2,18 +2,21 @@
 //! layout it pointed at the clone.
 //!
 //! A running app names its mods folder in `GET /mods`, and its home is the
-//! folder that holds it, so a clone lands where the app the CLI talks to
-//! will load it, whatever this process's environment says. With no app
-//! running, the folder is found as the app finds it
-//! (`SPECULAR_NATIVE_CONFIG_DIR`, else Application Support on macOS, else
-//! the XDG config folder).
+//! folder that holds it. A clone goes there, so it lands where the app the
+//! CLI talks to will load it. When `SPECULAR_NATIVE_CONFIG_DIR` names
+//! another folder, which one the person meant is unknown, so nothing is
+//! written. An app the discovery file names that answers but does not say
+//! where its mods are is refused the same way. Only with no app running
+//! (no discovery file, or nothing listening where it says) is the folder
+//! found as the app finds it: `SPECULAR_NATIVE_CONFIG_DIR`, else
+//! Application Support on macOS, else the XDG config folder.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use crate::client::Client;
+use crate::client::{self, Client};
 
 /// How long `--use` waits for the app to list a layout file it has not
 /// read yet. The app looks at its layouts folder every half second.
@@ -26,37 +29,74 @@ pub(crate) struct Home {
     pub(crate) folder: PathBuf,
     /// The running app whose folder this is, if one answered.
     pub(crate) app: Option<Client>,
-    /// The folder `SPECULAR_NATIVE_CONFIG_DIR` named, when a running app
-    /// keeps another.
-    pub(crate) overridden: Option<PathBuf>,
 }
 
-/// The running app's home when one answers with its mods folder, else the
-/// one this process's environment names.
-pub(crate) fn find() -> Option<Home> {
-    if let Some((client, folder)) = running_app() {
-        let overridden = named_home().filter(|named| !same_folder(named, &folder));
-        return Some(Home {
+/// The running app's home, else with no app running the one this
+/// process's environment names. A destination that is not certain is the
+/// reason nothing can be written.
+pub(crate) fn find() -> Result<Home, String> {
+    let named = named_home();
+    if let Some((client, folder)) = running_app()? {
+        if let Some(named) = named.filter(|named| !same_folder(named, &folder)) {
+            return Err(format!(
+                "The running app keeps its data in {}, but SPECULAR_NATIVE_CONFIG_DIR names {}. \
+                 Nothing was written. Unset SPECULAR_NATIVE_CONFIG_DIR to clone into the running \
+                 app, or set SPECULAR_DISCOVERY_FILE to the discovery file of the app that uses {}.",
+                folder.display(),
+                named.display(),
+                named.display()
+            ));
+        }
+        return Ok(Home {
             folder,
             app: Some(client),
-            overridden,
         });
     }
-    Some(Home {
-        folder: named_home().or_else(standard_home)?,
-        app: None,
-        overridden: None,
-    })
+    let folder = named.or_else(standard_home).ok_or_else(|| {
+        "No home folder to find the app's mods in. Set SPECULAR_NATIVE_CONFIG_DIR.".to_owned()
+    })?;
+    Ok(Home { folder, app: None })
 }
 
-/// A running app and its home: the folder holding the mods folder its
-/// `GET /mods` names.
-fn running_app() -> Option<(Client, PathBuf)> {
-    let client = Client::new(None);
-    let mods = client.get("/mods").ok()?;
-    let folder = PathBuf::from(mods.get("folder")?.as_str()?);
-    let home = folder.parent()?.to_path_buf();
-    Some((client, home))
+/// The app the discovery file names and its home, the folder holding the
+/// mods folder its `GET /mods` names. `None` when no app is running. The
+/// discovery file is read once, so every later request goes to this app.
+fn running_app() -> Result<Option<(Client, PathBuf)>, String> {
+    let refused = |why: String| {
+        format!(
+            "{why}. Nothing was written. Quit that app, or set SPECULAR_DISCOVERY_FILE to the app to clone into."
+        )
+    };
+    let discovery = match client::read_discovery() {
+        Ok(Some(discovery)) => discovery,
+        Ok(None) => return Ok(None),
+        Err(error) => {
+            return Err(refused(format!(
+                "The discovery file cannot be used ({error:#})"
+            )));
+        }
+    };
+    let client = Client::pinned(discovery);
+    let mods = match client.get("/mods") {
+        Ok(mods) => mods,
+        Err(error) if client::unreachable(&error) => return Ok(None),
+        Err(error) => {
+            return Err(refused(format!(
+                "The running app did not say where its mods are ({error:#})"
+            )));
+        }
+    };
+    let folder = (mods.get("folder").and_then(Value::as_str)).map(PathBuf::from);
+    let home = (folder.as_deref())
+        .filter(|folder| folder.is_absolute())
+        .and_then(Path::parent);
+    let Some(home) = home else {
+        return Err(refused(
+            "The running app named no absolute mods folder in GET /mods".to_owned(),
+        ));
+    };
+    let home = home.to_path_buf();
+    Ok(Some((client, home)))
 }
 
 /// The home `SPECULAR_NATIVE_CONFIG_DIR` names.
@@ -79,19 +119,24 @@ fn standard_home() -> Option<PathBuf> {
     Some(config?.join("Specular"))
 }
 
-/// Whether `a` and `b` name one folder, through links.
+/// Whether `a` and `b` name one folder, through links. A relative path is
+/// read from this process's working directory.
 fn same_folder(a: &Path, b: &Path) -> bool {
-    match (a.canonicalize(), b.canonicalize()) {
-        (Ok(a), Ok(b)) => a == b,
-        _ => a == b,
-    }
+    let resolve = |path: &Path| {
+        path.canonicalize()
+            .or_else(|_| std::path::absolute(path))
+            .unwrap_or_else(|_| path.to_path_buf())
+    };
+    resolve(a) == resolve(b)
 }
 
-/// Asks `app` to show the layout `name` and reads back that it does. A
-/// layout file just written is listed once the app has looked at its
-/// folder again, so the switch is asked for until it shows or the tries
-/// run out.
-pub(crate) fn switch_layout(app: &Client, name: &str) -> Result<(), String> {
+/// Asks `app` to show the layout `name` and reads back that the layout it
+/// shows is `name` and binds the mod `binds`. A layout file just written
+/// is read once the app has looked at its folder again, so the switch is
+/// asked for until it shows or the tries run out. A theme of the same name
+/// shows instead of the file, and a file the app cannot read leaves the
+/// last one it read: neither binds the new mod.
+pub(crate) fn switch_layout(app: &Client, name: &str, binds: &str) -> Result<(), String> {
     let body = json!({ "name": "layout.switch", "args": { "name": name } });
     let mut last = String::new();
     for _ in 0..SWITCH_TRIES {
@@ -101,11 +146,30 @@ pub(crate) fn switch_layout(app: &Client, name: &str) -> Result<(), String> {
             .get("/state?key=layout")
             .map_err(|error| format!("{error:#}"))?;
         let active = shown.get("name").and_then(Value::as_str).unwrap_or("");
-        if active == name {
+        if active != name {
+            last = format!("The app still shows the `{active}` layout.");
+        } else if names_mod(&shown["file"], binds) {
             return Ok(());
+        } else {
+            last = format!(
+                "The app shows a `{name}` layout that does not name `{binds}`: a theme named \
+                 `{name}` shows instead of the file, or the app could not read the file (see \
+                 `{name}.error` beside it)."
+            );
         }
-        active.clone_into(&mut last);
         std::thread::sleep(SWITCH_PAUSE);
     }
-    Err(format!("the app still shows the `{last}` layout"))
+    Err(last)
+}
+
+/// Whether some block or overlay in the layout `node` shows the mod `name`.
+fn names_mod(node: &Value, name: &str) -> bool {
+    match node {
+        Value::Object(object) => {
+            object.get("mod").and_then(Value::as_str) == Some(name)
+                || object.values().any(|value| names_mod(value, name))
+        }
+        Value::Array(items) => items.iter().any(|value| names_mod(value, name)),
+        _ => false,
+    }
 }

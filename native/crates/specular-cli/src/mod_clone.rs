@@ -5,7 +5,8 @@
 //! the copy wherever it named the original.
 //!
 //! The copy is plain file work in the app's home folder, so it needs no
-//! running app; which folder that is, is `mod_home`'s.
+//! running app; which folder that is, and when there is none it can be
+//! sure of, is `mod_home`'s.
 
 use std::path::{Path, PathBuf};
 
@@ -115,7 +116,7 @@ fn point_layout(
     if named.is_empty() {
         let Some(place) = place else {
             return Err(format!(
-                "the layout does not name `{from}` and its mod.json has no `place`; set a block's \"content\" to {{\"mod\": \"{to}\"}} in {}",
+                "The layout does not name `{from}` and its mod.json has no `place`. Set a block's \"content\" to {{\"mod\": \"{to}\"}} in {}.",
                 layout.display()
             ));
         };
@@ -126,7 +127,7 @@ fn point_layout(
                 }
                 None => {
                     return Err(format!(
-                        "the layout has no block or overlay `{place}` for `{to}`; set a block's \"content\" to {{\"mod\": \"{to}\"}} in {}",
+                        "The layout has no block or overlay `{place}` for `{to}`. Set a block's \"content\" to {{\"mod\": \"{to}\"}} in {}.",
                         layout.display()
                     ));
                 }
@@ -191,7 +192,7 @@ fn fill_block(node: &mut Map<String, Value>, id: &str, to: &str) -> bool {
 fn clone_mod(home: &Path, from: &str, to: &str, use_it: bool) -> Result<Cloned, String> {
     if !plain_name(to) {
         return Err(format!(
-            "`{to}` is not a mod name: use letters, digits, - and _"
+            "`{to}` is not a mod name. Use letters, digits, - and _."
         ));
     }
     let mods = home.join("mods");
@@ -204,13 +205,13 @@ fn clone_mod(home: &Path, from: &str, to: &str, use_it: bool) -> Result<Cloned, 
     };
     if !plain || !source.join("mod.json").is_file() {
         return Err(format!(
-            "no mod `{from}` in {}; start Specular once to write the shipped mods",
+            "No mod `{from}` in {}. Start Specular once to write the shipped mods.",
             mods.display()
         ));
     }
     let dir = mods.join(to);
     if dir.exists() {
-        return Err(format!("{} is there already", dir.display()));
+        return Err(format!("{} is there already.", dir.display()));
     }
     copy_folder(&source, &dir)?;
     let manifest_path = dir.join("mod.json");
@@ -245,7 +246,7 @@ fn own_layout(home: &std::path::Path) -> Result<PathBuf, String> {
             .and_then(|layout| std::fs::write(&custom, layout));
         started.map_err(|error| {
             format!(
-                "{} not started from the shipped layout: {error}",
+                "{} was not started from the shipped layout: {error}",
                 custom.display()
             )
         })?;
@@ -262,41 +263,37 @@ pub(crate) fn clone(args: &Args) -> anyhow::Result<i32> {
     let to = args
         .nth(2)
         .map_or_else(|| format!("my-{own}"), str::to_owned);
-    let Some(home) = mod_home::find() else {
-        return refuse("no home folder to find the app's mods in; set SPECULAR_NATIVE_CONFIG_DIR");
+    let home = match mod_home::find() {
+        Ok(home) => home,
+        Err(reason) => return refuse(&reason),
     };
     let cloned = match clone_mod(&home.folder, from, &to, args.switch("use")) {
         Ok(cloned) => cloned,
         Err(reason) => return refuse(&reason),
     };
     output::text_line(&format!("{}", cloned.dir.display()));
-    if let Some(named) = &home.overridden {
-        output::text_line(&format!(
-            "the running app's home is {}, not {} as SPECULAR_NATIVE_CONFIG_DIR says",
-            home.folder.display(),
-            named.display()
-        ));
-    }
     let Some((layout, regions)) = cloned.layout else {
         return Ok(0);
     };
     output::text_line(&format!(
-        "{} now names `{to}` for {}",
+        "{} now names `{to}` for {}.",
         layout.display(),
         regions.join(", ")
     ));
-    let how = format!("`specular run layout.switch '{{\"name\":\"{CUSTOM}\"}}'` shows it");
+    let how = format!("`specular run layout.switch '{{\"name\":\"{CUSTOM}\"}}'` shows it.");
     let Some(app) = &home.app else {
-        output::text_line(&format!("the app is not running; once it is, {how}"));
+        output::text_line(&format!("The app is not running. Once it is, {how}"));
         return Ok(0);
     };
-    match mod_home::switch_layout(app, CUSTOM) {
+    match mod_home::switch_layout(app, CUSTOM, &to) {
         Ok(()) => {
-            output::text_line(&format!("the app now shows the `{CUSTOM}` layout"));
+            output::text_line(&format!(
+                "The app now shows the `{CUSTOM}` layout with `{to}` in it."
+            ));
             Ok(0)
         }
         Err(reason) => refuse(&format!(
-            "the app did not switch to `{CUSTOM}`: {reason}; {how}"
+            "The app did not show `{to}` in the `{CUSTOM}` layout. {reason} Once it can, {how}"
         )),
     }
 }

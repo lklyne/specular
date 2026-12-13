@@ -30,6 +30,9 @@ pub(crate) struct Client {
     name: String,
     /// The `--tab` ref, sent with every request.
     tab: Option<String>,
+    /// The app every request goes to, when it was found once up front;
+    /// else each request reads the discovery file.
+    discovery: Option<Discovery>,
 }
 
 fn agent(timeout: Duration) -> ureq::Agent {
@@ -56,23 +59,56 @@ fn discovery_path() -> Option<PathBuf> {
     Some(PathBuf::from(home).join(".specular").join(DISCOVERY_FILE))
 }
 
-fn load_discovery() -> anyhow::Result<Discovery> {
-    let read = || -> anyhow::Result<Discovery> {
-        let path = discovery_path().context("no home folder to find the app from")?;
-        let text = std::fs::read_to_string(&path)
-            .with_context(|| format!("no discovery file at {}", path.display()))?;
-        let discovery: Discovery = serde_json::from_str(&text)
-            .with_context(|| format!("{} is not a discovery file", path.display()))?;
-        if discovery.version != VERSION {
-            bail!(
-                "App control API version mismatch. Expected {VERSION}, got {}.",
-                discovery.version
-            );
-        }
-        Ok(discovery)
+/// The app the discovery file names. `None` when there is no file, so no
+/// app has said it is running; an error when the file is there but cannot
+/// be used.
+pub(crate) fn read_discovery() -> anyhow::Result<Option<Discovery>> {
+    let Some(path) = discovery_path() else {
+        return Ok(None);
     };
-    read()
-        .map_err(|error| anyhow!("Specular app is not available. Launch the app first. {error:#}"))
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(anyhow!("reading {}: {error}", path.display())),
+    };
+    let discovery: Discovery = serde_json::from_str(&text)
+        .with_context(|| format!("{} is not a discovery file", path.display()))?;
+    if discovery.version != VERSION {
+        bail!(
+            "App control API version mismatch. Expected {VERSION}, got {}.",
+            discovery.version
+        );
+    }
+    Ok(Some(discovery))
+}
+
+fn load_discovery() -> anyhow::Result<Discovery> {
+    let found = read_discovery().and_then(|found| {
+        found.with_context(|| match discovery_path() {
+            Some(path) => format!("no discovery file at {}", path.display()),
+            None => "no home folder to find the app from".to_owned(),
+        })
+    });
+    found.map_err(|error| anyhow!("Specular app is not available. Launch the app first. {error:#}"))
+}
+
+/// The error a request fails with when nothing listens where the discovery
+/// file says: the app is not running, as against an app that answered
+/// badly.
+#[derive(Debug)]
+pub(crate) struct Unreachable(String);
+
+impl std::fmt::Display for Unreachable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Unreachable {}
+
+/// Whether `error` is a request that found no app listening.
+pub(crate) fn unreachable(error: &anyhow::Error) -> bool {
+    error.downcast_ref::<Unreachable>().is_some()
 }
 
 /// `text` as JavaScript's `encodeURIComponent` writes it: a header is
@@ -101,6 +137,16 @@ impl Client {
                 .map(str::trim)
                 .filter(|tab| !tab.is_empty())
                 .map(str::to_owned),
+            discovery: None,
+        }
+    }
+
+    /// A client for the app `discovery` names, which every request goes
+    /// to however the discovery file changes meanwhile.
+    pub(crate) fn pinned(discovery: Discovery) -> Self {
+        Self {
+            discovery: Some(discovery),
+            ..Self::new(None)
         }
     }
 
@@ -144,7 +190,10 @@ impl Client {
         path: &str,
         body: Option<&Value>,
     ) -> anyhow::Result<Value> {
-        let discovery = load_discovery()?;
+        let discovery = match &self.discovery {
+            Some(discovery) => discovery.clone(),
+            None => load_discovery()?,
+        };
         let url = format!("http://127.0.0.1:{}{path}", discovery.port);
         let mut request = ureq::http::Request::builder()
             .method(method)
@@ -159,10 +208,20 @@ impl Client {
         let text = body.map_or_else(String::new, Value::to_string);
         let request = request.body(text)?;
         let mut response = agent.run(request).map_err(|error| {
-            anyhow!(
+            let message = format!(
                 "could not reach the app on port {}: {error}",
                 discovery.port
-            )
+            );
+            let refused = match &error {
+                ureq::Error::ConnectionFailed => true,
+                ureq::Error::Io(io) => io.kind() == std::io::ErrorKind::ConnectionRefused,
+                _ => false,
+            };
+            if refused {
+                anyhow::Error::new(Unreachable(message))
+            } else {
+                anyhow!(message)
+            }
         })?;
         let status = response.status().as_u16();
         let payload: Option<Value> = response

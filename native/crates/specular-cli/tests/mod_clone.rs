@@ -1,11 +1,17 @@
-//! `specular mod clone`: a copy of a mod the app never writes over, made
-//! with no app running, and the layout pointed at it with `--use`.
+//! `specular mod clone`: a copy of a mod the app never writes over, the
+//! layout pointed at it with `--use`, and which home it goes into: the
+//! running app's, the environment's with no app running, and none when
+//! that is not certain.
 
 #![expect(clippy::expect_used, reason = "a test fails by panicking")]
 
+mod fake_app;
+
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+use fake_app::FakeApp;
 use serde_json::{Value, json};
 
 /// An app home holding shipped `tabs`, `toolbar` and `toast` mods and the
@@ -45,15 +51,61 @@ fn home(name: &str) -> PathBuf {
     home
 }
 
-fn clone(home: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_specular-cli"))
+/// Runs `mod clone` with nothing from this process's environment: `HOME`
+/// and `TMPDIR` in `scratch`, and `vars` on top.
+fn clone_with(scratch: &Path, vars: &[(&str, PathBuf)], args: &[&str]) -> Output {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_specular-cli"));
+    command
         .args(["mod", "clone"])
         .args(args)
-        .env("SPECULAR_NATIVE_CONFIG_DIR", home)
-        // No app answers, so the clone goes where the environment says.
-        .env("SPECULAR_DISCOVERY_FILE", home.join("no-app.json"))
-        .output()
-        .expect("the CLI runs")
+        .env_clear()
+        .env("HOME", scratch.join("home"))
+        .env("TMPDIR", scratch);
+    for (name, value) in vars {
+        command.env(name, value);
+    }
+    command.output().expect("the CLI runs")
+}
+
+/// `mod clone` with `home` named in the environment and no app running.
+fn clone(home: &Path, args: &[&str]) -> Output {
+    let vars = [
+        ("SPECULAR_NATIVE_CONFIG_DIR", home.to_path_buf()),
+        ("SPECULAR_DISCOVERY_FILE", home.join("no-app.json")),
+    ];
+    clone_with(home, &vars, args)
+}
+
+/// What the CLI printed on both streams.
+fn said(out: &Output) -> String {
+    format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    )
+}
+
+/// The routes of an app that answers `GET /mods` with `mods` and shows
+/// `layout` under the name `custom`.
+fn routes(mods: (u16, Value), layout: &Value) -> BTreeMap<String, (u16, Value)> {
+    BTreeMap::from([
+        ("/mods".to_owned(), mods),
+        ("/run".to_owned(), (200, json!({ "ok": true }))),
+        (
+            "/state?key=layout".to_owned(),
+            (200, json!({ "name": "custom", "file": layout })),
+        ),
+    ])
+}
+
+/// The answer to `GET /mods` from an app whose home is `home`.
+fn mods_in(home: &Path) -> (u16, Value) {
+    (200, json!({ "mods": [], "folder": home.join("mods") }))
+}
+
+/// Whether `home` holds no clone and no custom layout.
+fn untouched(home: &Path) -> bool {
+    !home.join("mods/my-tabs").exists() && !home.join("layouts/custom.json").exists()
 }
 
 fn read(path: &Path) -> Value {
@@ -152,18 +204,176 @@ fn a_clone_without_use_leaves_the_layout_and_refuses_what_it_cannot_do() {
     );
     for (args, why) in [
         (&["tabs", "row"][..], "is there already"),
-        (&["nope"], "no mod `nope`"),
+        (&["nope"], "No mod `nope`"),
         (&["tabs", "../out"], "is not a mod name"),
         (&[], "usage: specular mod clone"),
     ] {
         let out = clone(&home, args);
         assert!(!out.status.success(), "{args:?} is refused");
-        let said = format!(
-            "{}{}",
-            String::from_utf8_lossy(&out.stdout),
-            String::from_utf8_lossy(&out.stderr)
-        );
+        let said = said(&out);
         assert!(said.contains(why), "{args:?}: {said}");
     }
     let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
+fn with_the_environment_naming_nothing_the_running_app_gets_the_clone() {
+    let scratch = home("app");
+    let app_home = home("app-home");
+    let app = FakeApp::start(
+        routes(mods_in(&app_home), &json!({})),
+        &scratch.join("app.json"),
+    );
+    let vars = [("SPECULAR_DISCOVERY_FILE", scratch.join("app.json"))];
+    let out = clone_with(&scratch, &vars, &["tabs"]);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(
+        read(&app_home.join("mods/my-tabs/mod.json"))["cloned_from"],
+        "tabs"
+    );
+    assert!(untouched(&scratch), "the folder HOME implies is left alone");
+    assert!(
+        !scratch.join("home").exists(),
+        "nothing under HOME: {}",
+        said(&out)
+    );
+    assert_eq!(app.paths(), ["/mods"]);
+    let _ = std::fs::remove_dir_all(&scratch);
+    let _ = std::fs::remove_dir_all(&app_home);
+}
+
+#[test]
+fn a_running_app_and_another_folder_in_the_environment_write_nothing() {
+    let named = home("named");
+    let app_home = home("named-app");
+    let app = FakeApp::start(
+        routes(mods_in(&app_home), &json!({})),
+        &named.join("app.json"),
+    );
+    let vars = [
+        ("SPECULAR_NATIVE_CONFIG_DIR", named.clone()),
+        ("SPECULAR_DISCOVERY_FILE", named.join("app.json")),
+    ];
+    let out = clone_with(&named, &vars, &["tabs", "--use"]);
+    assert!(!out.status.success(), "{out:?}");
+    let said = said(&out);
+    for want in [
+        app_home.display().to_string(),
+        named.display().to_string(),
+        "Unset SPECULAR_NATIVE_CONFIG_DIR".to_owned(),
+        "SPECULAR_DISCOVERY_FILE".to_owned(),
+        "Nothing was written".to_owned(),
+    ] {
+        assert!(said.contains(&want), "it says {want}: {said}");
+    }
+    assert!(untouched(&app_home) && untouched(&named), "{said}");
+    assert_eq!(app.paths(), ["/mods"], "nothing asked of the app");
+    // Naming the app's own folder is no conflict.
+    let vars = [
+        ("SPECULAR_NATIVE_CONFIG_DIR", app_home.clone()),
+        ("SPECULAR_DISCOVERY_FILE", named.join("app.json")),
+    ];
+    let out = clone_with(&named, &vars, &["tabs"]);
+    assert!(out.status.success(), "{out:?}");
+    assert!(app_home.join("mods/my-tabs").is_dir());
+    let _ = std::fs::remove_dir_all(&named);
+    let _ = std::fs::remove_dir_all(&app_home);
+}
+
+#[test]
+fn an_app_that_does_not_say_where_its_mods_are_writes_nothing() {
+    let home = home("unsaid");
+    let answers = [
+        (500, json!({ "error": "broken" })),
+        (200, json!({ "mods": [] })),
+        (200, json!({ "mods": [], "folder": "relative/mods" })),
+    ];
+    for answer in answers {
+        let app = FakeApp::start(routes(answer.clone(), &json!({})), &home.join("app.json"));
+        let vars = [
+            ("SPECULAR_NATIVE_CONFIG_DIR", home.clone()),
+            ("SPECULAR_DISCOVERY_FILE", home.join("app.json")),
+        ];
+        let out = clone_with(&home, &vars, &["tabs"]);
+        assert!(!out.status.success(), "{answer:?}: {out:?}");
+        assert!(said(&out).contains("Nothing was written"), "{}", said(&out));
+        assert!(
+            untouched(&home),
+            "no fallback to the environment: {answer:?}"
+        );
+        assert_eq!(app.paths(), ["/mods"]);
+    }
+    std::fs::write(home.join("app.json"), "{ not json").expect("a broken file");
+    let vars = [
+        ("SPECULAR_NATIVE_CONFIG_DIR", home.clone()),
+        ("SPECULAR_DISCOVERY_FILE", home.join("app.json")),
+    ];
+    let out = clone_with(&home, &vars, &["tabs"]);
+    assert!(
+        !out.status.success(),
+        "a discovery file that cannot be read: {out:?}"
+    );
+    assert!(untouched(&home), "{}", said(&out));
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
+fn nothing_listening_where_the_discovery_file_says_is_no_app() {
+    let home = home("gone");
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .and_then(|listener| listener.local_addr())
+        .expect("a port")
+        .port();
+    let file = json!({ "port": port, "secret": "s", "version": specular_api::VERSION });
+    std::fs::write(home.join("app.json"), file.to_string()).expect("discovery");
+    let vars = [
+        ("SPECULAR_NATIVE_CONFIG_DIR", home.clone()),
+        ("SPECULAR_DISCOVERY_FILE", home.join("app.json")),
+    ];
+    let out = clone_with(&home, &vars, &["tabs", "--use"]);
+    assert!(out.status.success(), "{out:?}");
+    assert!(home.join("mods/my-tabs").is_dir());
+    assert!(
+        said(&out).contains("The app is not running"),
+        "{}",
+        said(&out)
+    );
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
+fn use_succeeds_only_when_the_shown_layout_binds_the_clone() {
+    let scratch = home("bind");
+    // A stale `custom`, or a theme of that name, shows without the clone.
+    let stale = json!({ "id": "root", "children": [{ "content": { "mod": "tabs" } }] });
+    let stale_home = home("bind-stale");
+    FakeApp::start(
+        routes(mods_in(&stale_home), &stale),
+        &scratch.join("app.json"),
+    );
+    let vars = [("SPECULAR_DISCOVERY_FILE", scratch.join("app.json"))];
+    let out = clone_with(&scratch, &vars, &["tabs", "--use"]);
+    assert!(!out.status.success(), "{out:?}");
+    let said_stale = said(&out);
+    assert!(
+        said_stale.contains("does not name `my-tabs`"),
+        "{said_stale}"
+    );
+    assert!(!said_stale.contains("now shows"), "{said_stale}");
+    let fresh = json!({ "id": "root", "children": [{ "content": { "mod": "my-tabs" } }] });
+    let app_home = home("bind-fresh");
+    FakeApp::start(
+        routes(mods_in(&app_home), &fresh),
+        &scratch.join("app.json"),
+    );
+    let out = clone_with(&scratch, &vars, &["tabs", "--use"]);
+    assert!(out.status.success(), "{out:?}");
+    assert!(
+        said(&out).contains("The app now shows the `custom` layout with `my-tabs`"),
+        "{}",
+        said(&out)
+    );
+    for folder in [scratch, stale_home, app_home] {
+        let _ = std::fs::remove_dir_all(folder);
+    }
 }
