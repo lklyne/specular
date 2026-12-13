@@ -83,14 +83,14 @@ retire: not planned
 
 (Get, ["state"])
 origin: native
-product: CLI `state`, `mod state`, `mod check` (the running app's state); the page bridge (src/bridge.rs); native/CLAUDE.md
-tests: tests/api/commands.rs
+product: CLI `state`, `mod state`, `mod check` (the running app's state), `mod clone --use` (reads back the layout it showed); the page bridge (src/bridge.rs); native/CLAUDE.md
+tests: tests/api/commands.rs, verbs.rs (`selection`)
 replacement: none
 retire: not planned
 
 (Get, ["mods"])
 origin: native
-product: CLI `mod stats`
+product: CLI `mod stats`, `mod clone` (the running app's mods folder)
 tests: none
 replacement: none
 retire: not planned
