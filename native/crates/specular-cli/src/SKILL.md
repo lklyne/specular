@@ -161,9 +161,12 @@ specular shot <name>.png   # then look at the picture; or a path the person pick
 `check` loads the mod with no window, renders it once against the running
 app's state (a fresh app's when none answers; it says which on stderr), or
 `--state fixture.json` from `specular state > fixture.json`, and
-prints its element tree and its `console.log` lines. It exits nonzero with
-the exact error and writes `<name>.error`. Never call a mod done without a
-passing check.
+prints its element tree and its `console.log` lines. It exits 1 with the
+exact error and writes `<name>.error` when the mod does not load or render.
+It also exits 1, leaving `<name>.error` alone, with a `problem:` line for
+each icon the app lacks and for an `api` lower than what the mod uses. A
+`warning:` line does not fail it. Never call a mod done without a passing
+check.
 
 `stats` must show no renders while nothing changes. A mod that renders when
 idle is a bug.

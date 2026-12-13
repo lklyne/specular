@@ -46,6 +46,7 @@ fn an_understated_api_is_a_problem_for_each_use(cx: &mut TestAppContext) {
         "{VIEW}import {{ corner, state, Icon }} from \"specular\";\n\
          export default class U extends View {{ render() {{ state(\"projects\"); \
          return div().rounded(corner(4)).child(Icon.new(\"u.glyph\", {{ name: \"x\" }}))\
+         .child(Icon.new(\"u.blob\", {{ name: {{ shape: \"blob\" }} }}))\
          .child(Icon.new(\"u.x\", {{ name: \"x\" }})); }} }}\n"
     );
     let report = checked(
@@ -58,6 +59,8 @@ fn an_understated_api_is_a_problem_for_each_use(cx: &mut TestAppContext) {
         report.problems,
         [
             "no icon named `x`: did you mean `close`?",
+            "no icon `{\"shape\":\"blob\"}`: an icon is a name such as `close`, or \
+             `{\"shape\": …}` with one of the shape tool's shapes",
             "declares api 1.2, uses `corner` from 1.14",
             "declares api 1.2, uses the `projects` key from 1.7",
         ],

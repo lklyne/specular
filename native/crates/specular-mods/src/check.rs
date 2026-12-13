@@ -12,7 +12,7 @@ use serde_json::{Map, Value, json};
 use specular_interact::{Event, state, update};
 
 use crate::host::{Hosting, ModHost, RunError};
-use crate::lint::{take_unknown_icons, understated_api, unknown_icon};
+use crate::lint::{take_malformed_icons, take_unknown_icons, understated_api, unknown_icon};
 use crate::manifest::read_manifest;
 use crate::runner::Mod;
 
@@ -25,7 +25,7 @@ pub struct CheckReport {
     pub runs: Vec<String>,
     /// The lines it showed with `notify`, `level: text` each.
     pub notices: Vec<String>,
-    /// What is wrong though it rendered: an icon name with no glyph, in
+    /// What is wrong though it rendered: an icon with no glyph, in
     /// `mod.json` or drawn, and an `api` lower than what it is seen to use.
     /// Each fails the check.
     pub problems: Vec<String>,
@@ -111,16 +111,17 @@ pub fn check(
         }
     }
     take_unknown_icons();
+    take_malformed_icons();
     let tree = Mod::check(&name, dir, data_dir, &hosting, window, cx)?;
     let manifest = read_manifest(dir)?;
-    let drawn = take_unknown_icons();
-    let icons = (manifest.icons().map(str::to_owned).collect::<BTreeSet<_>>())
-        .into_iter()
-        .chain(drawn);
-    let mut problems: Vec<String> = icons.filter_map(|icon| unknown_icon(&icon)).collect();
-    problems.dedup();
+    let mut icons: BTreeSet<String> = manifest.icons().map(str::to_owned).collect();
+    icons.extend(take_unknown_icons());
+    let mut problems: Vec<String> = icons.iter().filter_map(|icon| unknown_icon(icon)).collect();
+    problems.extend(take_malformed_icons());
     let (api, warnings) = understated_api(dir, manifest.api);
     problems.extend(api);
+    let mut said = BTreeSet::new();
+    problems.retain(|problem| said.insert(problem.clone()));
     Ok(CheckReport {
         tree,
         runs: recorder.runs.take(),

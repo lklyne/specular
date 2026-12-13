@@ -843,8 +843,13 @@ Elements a mod places but cannot draw itself, imported from `specular`:
   window, renders it once against the running app's state (or a fresh
   app's when none answers, or `--state fixture.json` from `specular state >
   fixture.json`), and prints its element tree with
-  ids and its `console.log` lines. It exits non-zero and writes
-  `<name>.error` when the mod fails.
+  ids and its `console.log` lines. It fails, exiting 1, in one of two
+  ways. A mod that does not load or render prints the error and gets it in
+  `<name>.error`, as the app writes when the mod fails there. A mod that
+  renders but names an icon with no glyph or declares too low an `api`
+  prints a `problem:` line for each and leaves `<name>.error` as it was:
+  the app loads such a mod. Only a clean pass, exit 0, takes `<name>.error`
+  away. `warning:` lines never fail it.
 - `specular mod clone <name> [new-name] [--use]` copies a mod to a folder
   you own (`my-<name>` by default) and prints where it is. `--use` names
   the copy wherever your own layout, `layouts/custom.json` (started from the
@@ -922,11 +927,13 @@ specular mod stats
 specular shot <name>.png   # --whole for a panel; or a path the person picks
 ```
 
-`check` loads and renders the mod. It exits nonzero with the exact error,
-or with a `problem:` line for each icon name the app has no glyph for and
-for an `api` lower than a feature the mod uses (``declares api 1.2, uses
-`corner` from 1.14``). The app still loads such a mod; fix it anyway. Run
-it after every change. `stats` must show no renders while nothing
+`check` loads and renders the mod. It exits 1 with the exact error when
+the mod does not load or render (and writes `<name>.error`), or with a
+`problem:` line for each icon the app has no glyph for and for an `api`
+lower than a feature the mod uses (``declares api 1.2, uses `corner` from
+1.14``). The app still loads a mod with problems; fix them anyway. A
+`warning:` line is a use the checker is not sure of, and does not fail it.
+Run it after every change. `stats` must show no renders while nothing
 changes. Then look at the picture.
 
 ## A canvas mod

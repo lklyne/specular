@@ -261,9 +261,7 @@ fn icon(props: &HostValue, appearance: Appearance) -> AnyElement {
         return div().size(px(size as f32)).into_any_element();
     };
     let Ok(icon) = serde_json::from_value::<Icon>(name.clone()) else {
-        if let Some(name) = name.as_str() {
-            crate::lint::note_unknown_icon(name);
-        }
+        crate::lint::note_bad_icon(&name);
         return div().size(px(size as f32)).into_any_element();
     };
     let current = (props.get("color").and_then(HostValue::as_str))
