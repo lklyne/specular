@@ -16,6 +16,7 @@ mod dock;
 mod items;
 mod menu;
 mod palette;
+mod project;
 mod share;
 mod sidebar;
 mod tabs;

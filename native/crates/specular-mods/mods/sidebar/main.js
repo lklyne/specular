@@ -6,7 +6,8 @@
 // right, its fold chevron. The title row ends in the command palette and a
 // circled + that opens a folder or a repo as a project. A click presses a
 // row by its id, as the app's own sidebar does; a double click on a canvas
-// asks for its new name in the `prompt` dialog.
+// asks for its new name in the `prompt` dialog. Each row and button marks
+// its glyph with that id (`control`), so a scripted window clicks it by name.
 // A right press on a canvas opens its menu at the pointer (`menu.open`),
 // whose Rename types the name in place. Resting the pointer on a project's
 // head shows the project's card (the `project` mod) beside the sidebar as a
@@ -178,7 +179,7 @@ function canvasRow(row, k) {
     })
     .on_mouse_down("right", canvasMenu(row))
     .child(
-      Icon.new(`${row.id}.glyph`, { name: "canvas", size: CANVAS_ICON, color: active ? k.text : rowText(k), hoverColor: k.text, group: row.id }),
+      Icon.new(`${row.id}.glyph`, { control: row.id, name: "canvas", size: CANVAS_ICON, color: active ? k.text : rowText(k), hoverColor: k.text, group: row.id }),
     )
     .child(
       row.renaming
@@ -188,8 +189,9 @@ function canvasRow(row, k) {
 }
 
 // A button on a project's head: a glyph in a box filled under the pointer.
-// With no `onPress` (the chevron) a press on it is the head's, which folds.
-function headButton(id, icon, size, text, k, onPress) {
+// With no `onPress` (the chevron) a press on it is the head's, which folds,
+// so its glyph carries the head's `control` mark.
+function headButton(id, icon, size, text, k, onPress, control = id) {
   const button = Button.new(id)
     .relative()
     .size(HEAD_BUTTON)
@@ -199,7 +201,7 @@ function headButton(id, icon, size, text, k, onPress) {
     .justify_center()
     .rounded(corner(6))
     .hover((el) => el.bg(k.interactive))
-    .child(Icon.new(`${id}.glyph`, { name: icon, size, color: k.textMuted }))
+    .child(Icon.new(`${id}.glyph`, { control, name: icon, size, color: k.textMuted }))
     .child(tip(id, text));
   if (onPress == null) return button;
   return button.on_click((event, cx) => {
@@ -236,8 +238,8 @@ function projectHead(section, k) {
         .child(headButton(section.add, "plus", ICON, "New canvas in this project", k, () => press(section.add)))
         .child(
           section.folded
-            ? headButton(`${section.id}.fold`, "chevron-right", FOLD, "Expand project", k)
-            : headButton(`${section.id}.fold`, "chevron-down", FOLD, "Collapse project", k),
+            ? headButton(`${section.id}.fold`, "chevron-right", FOLD, "Expand project", k, undefined, section.id)
+            : headButton(`${section.id}.fold`, "chevron-down", FOLD, "Collapse project", k, undefined, section.id),
         ),
     );
 }
@@ -275,7 +277,7 @@ function canvases(section, model, hidden, k) {
         .font_weight(500)
         .on_click(() => press(section.id))
         .child(label(section.title))
-        .child(Icon.new(`${section.id}.glyph`, { name: section.folded ? "chevron-right" : "chevron-down", size: FOLD, color: k.text })),
+        .child(Icon.new(`${section.id}.glyph`, { control: section.id, name: section.folded ? "chevron-right" : "chevron-down", size: FOLD, color: k.text })),
     )
     .when(!hidden.has(model.add), (el) =>
       el.child(
@@ -289,7 +291,7 @@ function canvases(section, model, hidden, k) {
           .rounded(corner(8))
           .hover((el) => el.bg(k.interactive))
           .on_click(() => press(model.add))
-          .child(Icon.new(`${model.add}.glyph`, { name: "plus", size: ICON, color: k.text }))
+          .child(Icon.new(`${model.add}.glyph`, { control: model.add, name: "plus", size: ICON, color: k.text }))
           .child(tip(model.add, "New canvas")),
       ),
     );
