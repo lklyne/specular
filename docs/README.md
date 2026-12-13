@@ -80,6 +80,7 @@ Specular is the Rust app under `native/` (start with [`native/README.md`](../nat
 - [plans/rust-native-rebuild.md](plans/rust-native-rebuild.md): the plan for the Rust rebuild under `native/`, with a status table of every wave and task, the architecture as built, and the cleanup tasks left.
 - [plans/rust-native-rebuild-handoff.md](plans/rust-native-rebuild-handoff.md): one page for whoever picks up the Rust rebuild. What works, what no person has checked, the by-hand checklist, known bugs, the decisions taken and the risks.
 - [plans/page-resize-jank.md](plans/page-resize-jank.md): how a page resize travels through GPUI, the canvas layer and CEF in the Rust app, the questions that rank the suspects, and the instrumentation to build before any fix.
+- [plans/agent-ready-483.md](plans/agent-ready-483.md): the run record of issue 483. What was reproduced before each fix, the commands and their output, the decisions, the review findings and the manual checks with who ran them.
 - [plans/rust-native-rebuild-log.md](plans/rust-native-rebuild-log.md): the run log of the Rust rebuild. Decisions grouped by area, then one entry per task with what was built, what was run and what was left.
 - [product.md](product.md) — product philosophy: who Specular is for, what it is, and the open/local-first core beliefs.
 

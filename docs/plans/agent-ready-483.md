@@ -589,3 +589,99 @@ No hit was changed in this commit.
 Gate: fmt clean; `cargo clippy -p specular-shell --all-targets -- -D
 warnings` clean; `cargo test -p specular-shell`: 41 passed, 0 failed, 2
 ignored.
+
+## Step 0: frozen tasks
+
+`native/fixtures/agent-tasks/` holds the prompt, fixture and acceptance
+check for the installed panel task, a shape label task, a page attachment
+task and a held-back arrangement task. gpt-6.3-astra wrote them read-only
+before any agent attempted one, and revised the checks once after the end
+review (`REVISION-NOTES.md`). The baselines for tasks 2 to 4 fail at
+`db40c76d` on the lines the checks name; the commands and who ran them
+are in that folder's README.
+
+## Step 7: doc contradictions (ffa9145a, 756cf65c)
+
+Each was rechecked against the code at `db40c76d` before the edit.
+
+| Doc said | The code | Fixed in |
+|---|---|---|
+| `native/CLAUDE.md`: the shell carries `Effect::ShareSend` "(no transport yet)" | `specular-shell/src/share/` holds the live room's websocket; `app/share_run.rs` runs the share effects | `native/CLAUDE.md` |
+| `native/README.md` diagram had no `sync`, `cli`, `web` or `mods` edges, and the table no `specular-sync`, `-web`, `-cef-helper` | `cargo metadata --no-deps` | `native/README.md`; root `CLAUDE.md` lists `-sync` as pure |
+| `native/CLAUDE.md` and the mod guide: `default` draws chat with a mod | `themes/default/layout.json` places `{"panel": "chat"}`, as `classic` and `retro` do | `native/CLAUDE.md`, the guide's prose and its shipped-mod table |
+| the mod guide put the default layout's padding on `main` | the layout file has `padding` and `gap` on the root | the guide |
+
+The diagram's edges are held by `specular-shell/tests/layers.rs` after
+the review fix. The other three are prose and nothing checks them.
+
+## End review
+
+Two reviews of `db40c76d..560a0f7a` ran at the same time on 2026-12-13,
+each given the issue text and the range and nothing else: gpt-6.3-astra
+through Codex (15 findings), and a fresh Claude Fable 5.2 agent (8
+findings and a checkbox audit). The orchestrating session triaged them.
+No second review ran after the fixes.
+
+### Fixed
+
+| Finding | Who | Fix |
+|---|---|---|
+| The summary and the `SKIPPED:` line are captured on a passing run; no names on the no-adapter path | both | 768fd824 |
+| A required run passes when a script ran no step; a failing script drops its skipped steps; an assert that cannot fail; untested tally | Astra, Fable | 768fd824 |
+| The shipped `star` mod has two new type errors | both | 756cf65c |
+| The guide's `tsc` command cannot be read as pass or fail and is unpinned | Fable | 756cf65c |
+| Five loosened declarations pass the type check | Astra | 756cf65c (`tests/types/exact.js`) |
+| The guide's shipped-mod table still says the layouts use the chat mod | Astra | 756cf65c |
+| Route rows miss Rust test callers and name replacements that do something else | Astra | f5fcc2d0 |
+| The route test skips an arm with a qualified method, misses duplicates, pins `> 50` | Astra, Fable | f5fcc2d0 |
+| The layer check is a nine-name deny-list, covers only pure crates, has no negative case, compares the target as a string | both | 0e7007ab |
+| The label pin never enters editing | Astra | 0df66ac7 |
+| The ledger pin accepts a malformed time; the shell's write is untested | Astra, Fable | 0df66ac7 |
+| Task checks: a valid nested panel fails offline, replays reuse markers, a paste left unselected or with two undo entries passes | Astra | 42c42430 |
+| The held-back task sits in the branch with no way to keep it from an agent | Fable | 42c42430 (README: a checkout without the folder) |
+| This record is not in `docs/README.md`; it has no step 0 or step 7 section; no manual check names who ran it | Fable | this commit |
+
+What the fixes supersede above: the route counts under step 4 (now 59
+arms: 21 with no product caller, 13 of them test-only and 8 with no
+caller at all; 6 equivalent replacements, 12 with none), `routes.txt`'s
+`consumers` field (now `product` and `tests`), the layer check's `HEAVY`
+list (now an allow-list of outside crates per pure crate and a row of
+workspace edges for every crate), and step 3's open `star` decision.
+
+### Rejected
+
+- **Pins and extractions share a commit** (Fable 7). True, and the issue
+  asks for the pin first. Splitting them means rewriting six commits
+  under the review fixes. The pins read only public API, so
+  `git checkout db40c76d -- . && git checkout <tip> -- <test file>`
+  reruns either on the old code; that is how the "passed before" lines
+  were made.
+- **The task checks are wired to no test and will rot** (Fable 5). They
+  are frozen against `db40c76d` on purpose and are not part of the suite.
+- **Null is not enforced under the host's `strictNullChecks: false`**
+  (Fable, under 3.3). That is the host's setting, which gpui-shell
+  writes. The repo's own check turns it on (756cf65c).
+- **A macOS-and-aarch64 target would be wrongly rejected** (Astra 12).
+  No manifest has one; the matcher takes it anyway since 0e7007ab.
+- **The gate was never run in full** (both). By plan: it runs once after
+  the fixes, below.
+
+### Where the two disagreed
+
+- Fable spot-checked the 18 "none in repo" route rows by grep and called
+  them accurate. Astra found Rust tests calling four of those families.
+  Astra was right; the recheck found more (`server/scripts/share.ts`
+  makes `/pages/screenshot` a product route).
+- Fable ranked the `star` break first and the leaked held-back task
+  fifth. Astra ranked `star` eighth and did not raise the leak.
+- Only Astra tried mutating the declarations; only Fable ran the guide's
+  command against the shipped mods.
+
+### Who ran the manual checks in this record
+
+Every command, demonstration and before-and-after output above was run
+on 2026-12-13 on one Mac (Apple M3 Max, macOS 27.0) by a Claude Opus
+coding agent working one step, under an orchestrating Claude Fable 5.2
+session, with no person present. The baselines in
+`native/fixtures/agent-tasks/README.md` were run by the orchestrating
+session.
