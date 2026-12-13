@@ -440,39 +440,89 @@ fn walk(folder: &Path) -> Vec<PathBuf> {
     found
 }
 
+/// The layout an app shows with `tabs` and `toolbar` filled as given,
+/// and the toast overlay.
+fn shown(tabs: &Value, toolbar: &Value, toast: &str) -> Value {
+    json!({
+        "id": "root",
+        "type": "column",
+        "toast": { "mod": toast },
+        "children": [
+            { "id": "tabs", "type": "block", "content": tabs },
+            { "id": "body", "type": "row", "children": [
+                { "id": "toolbar", "type": "block", "content": toolbar },
+                { "id": "canvas", "type": "block", "content": "canvas" },
+            ] },
+        ],
+    })
+}
+
 #[test]
 fn use_succeeds_only_when_the_shown_layout_binds_the_clone() {
     let scratch = home("bind");
-    // A stale `custom`, or a theme of that name, shows without the clone.
-    let stale = json!({ "id": "root", "children": [{ "content": { "mod": "tabs" } }] });
-    let stale_home = home("bind-stale");
-    FakeApp::start(
-        routes(mods_in(&stale_home), &stale),
-        &scratch.join("app.json"),
-    );
     let vars = [("SPECULAR_DISCOVERY_FILE", scratch.join("app.json"))];
-    let out = clone_with(&scratch, &vars, &["tabs", "--use"]);
-    assert!(!out.status.success(), "{out:?}");
-    let said_stale = said(&out);
-    assert!(
-        said_stale.contains("does not name `my-tabs`"),
-        "{said_stale}"
-    );
-    assert!(!said_stale.contains("now shows"), "{said_stale}");
-    let fresh = json!({ "id": "root", "children": [{ "content": { "mod": "my-tabs" } }] });
-    let app_home = home("bind-fresh");
-    FakeApp::start(
-        routes(mods_in(&app_home), &fresh),
-        &scratch.join("app.json"),
-    );
-    let out = clone_with(&scratch, &vars, &["tabs", "--use"]);
-    assert!(out.status.success(), "{out:?}");
-    assert!(
-        said(&out).contains("The app now shows the `custom` layout with `my-tabs`"),
-        "{}",
-        said(&out)
-    );
-    for folder in [scratch, stale_home, app_home] {
-        let _ = std::fs::remove_dir_all(folder);
+    let toolbar = json!({ "mod": "toolbar" });
+    let tabs = |name: &str| json!({ "mod": name, "props": { "hidden": [] } });
+    // What the app shows after the switch, the mod cloned, and whether
+    // that binds the clone where custom.json was written to.
+    let cases = [
+        (
+            "bound",
+            shown(&tabs("my-tabs"), &toolbar, "toast"),
+            "tabs",
+            true,
+        ),
+        (
+            "stale",
+            shown(&tabs("tabs"), &toolbar, "toast"),
+            "tabs",
+            false,
+        ),
+        (
+            "in another block",
+            shown(&tabs("tabs"), &json!({ "mod": "my-tabs" }), "toast"),
+            "tabs",
+            false,
+        ),
+        (
+            "in props",
+            shown(
+                &json!({ "mod": "tabs", "props": { "mod": "my-tabs" } }),
+                &toolbar,
+                "toast",
+            ),
+            "tabs",
+            false,
+        ),
+        (
+            "overlay bound",
+            shown(&tabs("tabs"), &toolbar, "my-toast"),
+            "toast",
+            true,
+        ),
+        (
+            "overlay in a block",
+            shown(&tabs("tabs"), &json!({ "mod": "my-toast" }), "toast"),
+            "toast",
+            false,
+        ),
+    ];
+    for (at, (case, layout, from, binds)) in cases.into_iter().enumerate() {
+        let app_home = home(&format!("bind-{at}"));
+        FakeApp::start(
+            routes(mods_in(&app_home), &layout),
+            &scratch.join("app.json"),
+        );
+        let out = clone_with(&scratch, &vars, &[from, "--use"]);
+        let said = said(&out);
+        assert_eq!(out.status.success(), binds, "{case}: {said}");
+        let shows = format!("The app now shows the `custom` layout with `my-{from}`");
+        assert_eq!(said.contains(&shows), binds, "{case}: {said}");
+        if !binds {
+            let missing = format!("does not name `my-{from}` in {from}");
+            assert!(said.contains(&missing), "{case}: {said}");
+        }
+        let _ = std::fs::remove_dir_all(app_home);
     }
+    let _ = std::fs::remove_dir_all(scratch);
 }

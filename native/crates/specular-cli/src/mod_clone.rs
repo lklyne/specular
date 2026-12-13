@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value};
 
 use crate::args::Args;
+use crate::mod_home::Binding;
 use crate::{mod_home, output, refuse, usage};
 
 const USAGE: &str = "specular mod clone <name> [new-name] [--use]";
@@ -34,8 +35,8 @@ struct Cloned {
     /// The new mod's folder.
     dir: PathBuf,
     /// The layout file, when `--use` pointed it at the copy, and the
-    /// regions it now names the copy for.
-    layout: Option<(PathBuf, Vec<String>)>,
+    /// blocks and overlays it now names the copy in.
+    layout: Option<(PathBuf, Vec<Binding>)>,
 }
 
 /// Whether `name` can be a mod's folder name.
@@ -95,13 +96,13 @@ fn write_object(path: &Path, object: Map<String, Value>) -> Result<(), String> {
 /// Points `layout` at `to` wherever it names `from`: a block of its tree
 /// whose content is the mod, or an overlay at its top level. When it names
 /// `from` nowhere, the block or overlay `place` gets `to`. Returns the
-/// blocks and overlays it now names `to` for.
+/// blocks and overlays it now names `to` in.
 fn point_layout(
     layout: &Path,
     from: &str,
     to: &str,
     place: Option<&str>,
-) -> Result<Vec<String>, String> {
+) -> Result<Vec<Binding>, String> {
     let mut file = read_object(layout)?;
     let mut named = Vec::new();
     for (key, node) in &mut file {
@@ -109,10 +110,10 @@ fn point_layout(
             && names_mod(overlay, from)
         {
             overlay.insert("mod".to_owned(), Value::String(to.to_owned()));
-            named.push(key.clone());
+            named.push(Binding::Overlay(key.clone()));
         }
     }
-    rename_in_tree(&mut file, from, to, &mut named);
+    rename_in_tree(&mut file, from, to, &mut Vec::new(), &mut named);
     if named.is_empty() {
         let Some(place) = place else {
             return Err(format!(
@@ -120,10 +121,13 @@ fn point_layout(
                 layout.display()
             ));
         };
-        if !fill_block(&mut file, place, to) {
+        if fill_block(&mut file, place, to) {
+            named.push(Binding::Block(place.to_owned()));
+        } else {
             match file.get_mut(place).and_then(Value::as_object_mut) {
                 Some(overlay) => {
                     overlay.insert("mod".to_owned(), Value::String(to.to_owned()));
+                    named.push(Binding::Overlay(place.to_owned()));
                 }
                 None => {
                     return Err(format!(
@@ -133,7 +137,6 @@ fn point_layout(
                 }
             }
         }
-        named.push(place.to_owned());
     }
     write_object(layout, file)?;
     Ok(named)
@@ -144,26 +147,37 @@ fn names_mod(object: &Map<String, Value>, name: &str) -> bool {
     object.get("mod").and_then(Value::as_str) == Some(name)
 }
 
-/// The children of a tree node, if it has any.
-fn children(node: &mut Map<String, Value>) -> impl Iterator<Item = &mut Map<String, Value>> {
+/// The children of a tree node, if it has any, with their places.
+fn children(
+    node: &mut Map<String, Value>,
+) -> impl Iterator<Item = (usize, &mut Map<String, Value>)> {
     (node.get_mut("children").and_then(Value::as_array_mut))
         .into_iter()
         .flatten()
-        .filter_map(Value::as_object_mut)
+        .enumerate()
+        .filter_map(|(at, child)| Some((at, child.as_object_mut()?)))
 }
 
-/// Names `to` in every block under `node` whose content is `from`, and
-/// adds each block's id to `named`.
-fn rename_in_tree(node: &mut Map<String, Value>, from: &str, to: &str, named: &mut Vec<String>) {
+/// Names `to` in every block under `node`, which is at `path`, whose
+/// content is `from`, and adds each block to `named`.
+fn rename_in_tree(
+    node: &mut Map<String, Value>,
+    from: &str,
+    to: &str,
+    path: &mut Vec<usize>,
+    named: &mut Vec<Binding>,
+) {
     let id = node.get("id").and_then(Value::as_str).map(str::to_owned);
     if let Some(content) = node.get_mut("content").and_then(Value::as_object_mut)
         && names_mod(content, from)
     {
         content.insert("mod".to_owned(), Value::String(to.to_owned()));
-        named.push(id.unwrap_or_else(|| from.to_owned()));
+        named.push(id.map_or_else(|| Binding::Unnamed(path.clone()), Binding::Block));
     }
-    for child in children(node) {
-        rename_in_tree(child, from, to, named);
+    for (at, child) in children(node) {
+        path.push(at);
+        rename_in_tree(child, from, to, path, named);
+        path.pop();
     }
 }
 
@@ -184,7 +198,7 @@ fn fill_block(node: &mut Map<String, Value>, id: &str, to: &str) -> bool {
         node.insert("content".to_owned(), Value::Object(content));
         return true;
     }
-    children(node).any(|child| fill_block(child, id, to))
+    children(node).any(|(_, child)| fill_block(child, id, to))
 }
 
 /// Copies the mod `from` in `home`'s mods folder to `to`, marks the copy
@@ -272,9 +286,10 @@ pub(crate) fn clone(args: &Args) -> anyhow::Result<i32> {
         Err(reason) => return refuse(&reason),
     };
     output::text_line(&format!("{}", cloned.dir.display()));
-    let Some((layout, regions)) = cloned.layout else {
+    let Some((layout, bindings)) = cloned.layout else {
         return Ok(0);
     };
+    let regions: Vec<String> = bindings.iter().map(ToString::to_string).collect();
     output::text_line(&format!(
         "{} now names `{to}` for {}.",
         layout.display(),
@@ -285,7 +300,7 @@ pub(crate) fn clone(args: &Args) -> anyhow::Result<i32> {
         output::text_line(&format!("The app is not running. Once it is, {how}"));
         return Ok(0);
     };
-    match mod_home::switch_layout(app, CUSTOM, &to) {
+    match mod_home::switch_layout(app, CUSTOM, &to, &bindings) {
         Ok(()) => {
             output::text_line(&format!(
                 "The app now shows the `{CUSTOM}` layout with `{to}` in it."

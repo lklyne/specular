@@ -182,13 +182,65 @@ fn same_folder(a: &Path, b: &Path) -> bool {
     resolve(a) == resolve(b)
 }
 
+/// Where a layout names a mod: an overlay at its top level by name, a
+/// block of its tree by id, or a block with no id by its place in the
+/// tree (the index in each `children` on the way down).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Binding {
+    Overlay(String),
+    Block(String),
+    Unnamed(Vec<usize>),
+}
+
+impl std::fmt::Display for Binding {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Overlay(name) | Self::Block(name) => f.write_str(name),
+            Self::Unnamed(path) => {
+                f.write_str("the block at ")?;
+                path.iter().try_for_each(|at| write!(f, "/children/{at}"))
+            }
+        }
+    }
+}
+
+impl Binding {
+    /// The mod the layout `file` shows here, if any.
+    fn shown<'a>(&self, file: &'a Value) -> Option<&'a str> {
+        let node = match self {
+            Self::Overlay(name) => return file.get(name)?.get("mod")?.as_str(),
+            Self::Block(id) => block(file, id)?,
+            Self::Unnamed(path) => {
+                (path.iter()).try_fold(file, |node, at| node.get("children")?.get(*at))?
+            }
+        };
+        node.get("content")?.get("mod")?.as_str()
+    }
+}
+
+/// The node with the id `id` in the tree under `node`.
+fn block<'a>(node: &'a Value, id: &str) -> Option<&'a Value> {
+    if node.get("id").and_then(Value::as_str) == Some(id) {
+        return Some(node);
+    }
+    let children = node.get("children")?.as_array()?;
+    children.iter().find_map(|child| block(child, id))
+}
+
 /// Asks `app` to show the layout `name` and reads back that the layout it
-/// shows is `name` and binds the mod `binds`. A layout file just written
-/// is read once the app has looked at its folder again, so the switch is
-/// asked for until it shows or the tries run out. A theme of the same name
-/// shows instead of the file, and a file the app cannot read leaves the
-/// last one it read: neither binds the new mod.
-pub(crate) fn switch_layout(app: &Client, name: &str, binds: &str) -> Result<(), String> {
+/// shows is `name` and that each of `bindings` there shows the mod
+/// `binds`: the blocks and overlays the file was written to point at it,
+/// as the app read them. A layout file just written is read once the app
+/// has looked at its folder again, so the switch is asked for until it
+/// shows or the tries run out. A theme of the same name shows instead of
+/// the file, and a file the app cannot read leaves the last one it read:
+/// neither binds the new mod there.
+pub(crate) fn switch_layout(
+    app: &Client,
+    name: &str,
+    binds: &str,
+    bindings: &[Binding],
+) -> Result<(), String> {
     let body = json!({ "name": "layout.switch", "args": { "name": name } });
     let mut last = String::new();
     for _ in 0..SWITCH_TRIES {
@@ -198,30 +250,23 @@ pub(crate) fn switch_layout(app: &Client, name: &str, binds: &str) -> Result<(),
             .get("/state?key=layout")
             .map_err(|error| format!("{error:#}"))?;
         let active = shown.get("name").and_then(Value::as_str).unwrap_or("");
+        let unbound: Vec<String> = (bindings.iter())
+            .filter(|binding| binding.shown(&shown["file"]) != Some(binds))
+            .map(ToString::to_string)
+            .collect();
         if active != name {
             last = format!("The app still shows the `{active}` layout.");
-        } else if names_mod(&shown["file"], binds) {
+        } else if unbound.is_empty() && !bindings.is_empty() {
             return Ok(());
         } else {
             last = format!(
-                "The app shows a `{name}` layout that does not name `{binds}`: a theme named \
-                 `{name}` shows instead of the file, or the app could not read the file (see \
-                 `{name}.error` beside it)."
+                "The app shows a `{name}` layout that does not name `{binds}` in {}: a theme \
+                 named `{name}` shows instead of the file, or the app could not read the file \
+                 (see `{name}.error` beside it).",
+                unbound.join(", ")
             );
         }
         std::thread::sleep(SWITCH_PAUSE);
     }
     Err(last)
-}
-
-/// Whether some block or overlay in the layout `node` shows the mod `name`.
-fn names_mod(node: &Value, name: &str) -> bool {
-    match node {
-        Value::Object(object) => {
-            object.get("mod").and_then(Value::as_str) == Some(name)
-                || object.values().any(|value| names_mod(value, name))
-        }
-        Value::Array(items) => items.iter().any(|value| names_mod(value, name)),
-        _ => false,
-    }
 }
