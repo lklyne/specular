@@ -1,365 +1,438 @@
 # Every arm of the router (`Api::route` in src/lib.rs and src/unported.rs),
 # by who calls it, what replaces it and what must be true before it goes.
-# `routes.rs` fails when an arm has no block here or a block names no arm.
+# `routes.rs` fails when an arm has no block here, a block names no arm, or
+# an arm is written in a way it cannot read.
 #
-# A block: the arm's pattern as the source writes it, then four lines.
+# A block: the arm's pattern as the source writes it, then five lines.
 #   origin       electron (the Electron app had the route, bc5253fa) or native
-#   consumers    callers found in this repo; "none in repo" if there are none.
-#                Callers outside it (installed older CLIs, people's scripts,
-#                the Electron app's MCP tools) are unknown.
-#   replacement  what does the same job now, or "none"
-#   retire       what must be true before the arm can be deleted
+#   product      callers that ship or that people run: the CLI (named by
+#                verb), the page bridge, the shell, server/scripts, the web
+#                viewer, the helper, the skills and docs that tell callers to
+#                send it. "none" if there are none in this repo. Callers
+#                outside it (installed older CLIs, people's scripts, the
+#                Electron app's MCP tools) are unknown.
+#   tests        tests that send the path itself: Rust tests under
+#                tests/api/, cases.py's raw `http(...)`, the CEF scenario
+#                scripts. The CLI's cases in cases.py reach every route the
+#                CLI sends and are not listed. "none" if there are none.
+#   replacement  "none" (nothing else does the job; or "none needed" for a
+#                route that answers without doing anything), "equivalent: X"
+#                (X does the same job; how the answer differs is said), or
+#                "none equivalent: X covers A, not B".
+#   retire       what must be true before the arm can be deleted. Moving the
+#                tests is part of it. A route with no equivalent cannot retire
+#                on migration alone: what it alone does has to be dropped on
+#                purpose, or built elsewhere first.
 
 (Get, ["health"])
 origin: electron
-consumers: the shell's server answers it before the secret check (specular-shell/src/api/server.rs); the shell's discovery probe (api/discovery.rs)
+product: the shell's server answers it before the secret check (specular-shell/src/api/server.rs); the shell's discovery probe (api/discovery.rs); server/scripts/share.ts finds the running app with it
+tests: tests/api/plan.rs
 replacement: none
 retire: never while the discovery file and its version handshake stand
 
 (Get, ["canvas"])
 origin: electron
-consumers: CLI `canvas`/`workspace`; cases.py
+product: CLI `canvas`/`workspace`
+tests: tests/api/common.rs, plan.rs, tabs.rs
 replacement: none
 retire: not planned; the CLI's main read
 
 (Get, ["tabs"])
 origin: electron
-consumers: CLI `tab`
+product: CLI `tab`
+tests: none
 replacement: none
 retire: not planned
 
 (Get, ["projects"])
 origin: native
-consumers: CLI `project`, `project list`
+product: CLI `project`, `project list`
+tests: none
 replacement: none
 retire: not planned
 
 (Post, ["projects"])
 origin: native
-consumers: CLI `project open`
+product: CLI `project open`
+tests: none
 replacement: none
 retire: not planned
 
 (Post, ["projects", "close"])
 origin: native
-consumers: CLI `project close`
+product: CLI `project close`
+tests: none
 replacement: none
 retire: not planned
 
 (Get, ["commands"])
 origin: native
-consumers: CLI `commands`; the page bridge (src/bridge.rs)
+product: CLI `commands`; the page bridge (src/bridge.rs); native/CLAUDE.md
+tests: tests/api/commands.rs
 replacement: none; it is the registry's read
 retire: not planned
 
 (Post, ["run"])
 origin: native
-consumers: CLI `run`; the page bridge (src/bridge.rs)
+product: CLI `run`, `mod clone` (shows the new layout); the page bridge (src/bridge.rs); native/CLAUDE.md
+tests: tests/api/commands.rs
 replacement: none; it is the registry's write
 retire: not planned
 
 (Get, ["state"])
 origin: native
-consumers: CLI `state`; the page bridge (src/bridge.rs)
+product: CLI `state`, `mod state`, `mod check` (the running app's state); the page bridge (src/bridge.rs); native/CLAUDE.md
+tests: tests/api/commands.rs
 replacement: none
 retire: not planned
 
 (Get, ["mods"])
 origin: native
-consumers: CLI `mod stats`
+product: CLI `mod stats`
+tests: none
 replacement: none
 retire: not planned
 
 (Get, ["share"])
 origin: native
-consumers: CLI `share`, `share status`
+product: CLI `share`, `share status`
+tests: none
 replacement: none
 retire: not planned
 
 (Post, ["share"])
 origin: native
-consumers: CLI `share <link>`, `share join <link>`
+product: CLI `share <link>`, `share join <link>`; server/scripts/share.ts `live`
+tests: none
 replacement: none
 retire: not planned
 
 (Post, ["share", "stop"])
 origin: native
-consumers: CLI `share stop`
+product: CLI `share stop`
+tests: none
 replacement: none
 retire: not planned
 
 (Post, ["tabs"])
 origin: electron
-consumers: CLI `tab new`
+product: CLI `tab new`
+tests: none
 replacement: none
 retire: not planned
 
 (Post, ["tabs", "delete"])
 origin: electron
-consumers: CLI `tab delete`
+product: CLI `tab delete`
+tests: none
 replacement: none
 retire: not planned
 
 (Post, ["tabs", "switch"])
 origin: electron
-consumers: CLI `tab switch`
+product: CLI `tab switch`
+tests: none
 replacement: none
 retire: not planned
 
 (Post, ["canvas", "apply"])
 origin: electron
-consumers: CLI `apply`, `upsert`, `add`, `update`, `delete`, `link`, `group` (src/patch.rs)
+product: CLI `apply`, `upsert`, `add`, `update`, `delete`, `link`, `group` (src/patch.rs)
+tests: tests/api/common.rs, pages.rs, plan.rs, tabs.rs, verbs.rs
 replacement: none; the one write for items and edges
 retire: not planned
 
 (Post, ["edges", "create"])
 origin: electron
-consumers: none in repo (the Electron app's MCP tools called it)
-replacement: POST /canvas/apply with `edges` (CLI `link`)
-retire: no supported caller sends it; unknown externally
+product: none (the Electron app's MCP tools called it)
+tests: none
+replacement: equivalent: POST /canvas/apply with the same `edges` array (CLI `link`), built by the same code; it answers `{edges}` among the patch's lists instead of `{edgeIds}`
+retire: unknown externally
 
 (Post, ["edges", "delete"])
 origin: electron
-consumers: CLI `unlink`
+product: CLI `unlink`
+tests: none
 replacement: none
 retire: not planned
 
 (Post, ["groups", "create"])
 origin: electron
-consumers: none in repo (the Electron app's MCP tools called it)
-replacement: POST /canvas/apply with a group item (CLI `group`)
-retire: no supported caller sends it; unknown externally
+product: none (the Electron app's MCP tools called it)
+tests: tests/api/verbs.rs, plan.rs
+replacement: equivalent: POST /canvas/apply with one entity `{kind: "group", entityIds, label}` (CLI `group`), built by the same code; it answers `{created}` instead of `{id, entityIds}`
+retire: verbs.rs and plan.rs moved to /canvas/apply; unknown externally
 
 (Post, ["groups", "ungroup"])
 origin: electron
-consumers: CLI `ungroup`
+product: CLI `ungroup`
+tests: tests/api/verbs.rs, plan.rs
 replacement: none
 retire: not planned
 
 (Post, ["groups", "auto-layout"])
 origin: electron
-consumers: CLI `auto-layout`
+product: CLI `auto-layout`; CONTEXT.md ("Make auto-layout")
+tests: none
 replacement: none
 retire: not planned
 
 (Post, ["groups", "reorder-child"])
 origin: electron
-consumers: none in repo
-replacement: none by id; POST /run `arrange.group-layout` acts on the selection
-retire: no supported caller sends it; unknown externally
+product: none
+tests: none
+replacement: none equivalent: POST /run `arrange.group-layout` covers the selected group's layout axis, not moving a member to an index; only the reorder dot's drag does that
+retire: decide that a member is moved to an index by drag only; unknown externally
 
 (Get, ["selection"])
 origin: electron
-consumers: CLI `selection`; the browse verbs resolve a page from it (src/browse.rs)
+product: CLI `selection`; the browse verbs resolve a page from it (src/browse.rs)
+tests: tests/api/verbs.rs, plan.rs
 replacement: none
 retire: not planned
 
 (Post, ["selection", "arrange"])
 origin: electron
-consumers: CLI `arrange`
-replacement: POST /run `arrange.lay-out` on the selection
-retire: CLI `arrange` moved to /run; unknown externally
+product: CLI `arrange`; CONTEXT.md ("Arrange")
+tests: none
+replacement: none equivalent: POST /run `arrange.lay-out {mode}` covers tidying the current selection with even gaps, not explicit `entityIds` without selecting them, a `gap` to pack at, or `cols`
+retire: not planned while CLI `arrange` takes ids, `--gap` and `--cols`
 
 (Post, ["selection", "annotate"])
 origin: electron
-consumers: CLI `annotate-selection`
+product: CLI `annotate-selection`; CONTEXT.md ("Selection annotation")
+tests: none
 replacement: none
 retire: not planned
 
 (Post, ["selection", verb])
 origin: electron
-consumers: cases.py (`/selection/deselect`)
-replacement: POST /run `edit.select`
-retire: cases.py moved to /run; unknown externally
+product: none
+tests: tests/api/verbs.rs (`select-entities`, `deselect`), plan.rs (`select-page`); cases.py (`/selection/deselect`)
+replacement: equivalent: POST /run `edit.select {ids, edges}` (no ids deselects); it drops an id that names nothing where the route answers `ok: false`, and answers `{ok, name}` instead of the selection
+retire: verbs.rs, plan.rs and cases.py moved to /run; unknown externally
 
 (Post, ["camera", "focus"])
 origin: electron
-consumers: CLI `focus`
+product: CLI `focus`
+tests: tests/api/verbs.rs, plan.rs
 replacement: none
 retire: not planned
 
 (Post, ["stack-order", verb])
 origin: electron
-consumers: none in repo
-replacement: POST /run `arrange.bring-forward`, `arrange.send-backward`, `arrange.bring-to-front`, `arrange.send-to-back` on the selection
-retire: no supported caller sends it; unknown externally
+product: none
+tests: tests/api/verbs.rs (`send-to-back`), plan.rs (`bring-forward`)
+replacement: equivalent: POST /run `edit.select {ids}` then `arrange.bring-forward`, `arrange.send-backward`, `arrange.bring-to-front` or `arrange.send-to-back`, the two steps the route takes (it selects the ids, then acts); an unknown id is dropped there where the route answers 404, and the answer has no `entityOrder`
+retire: verbs.rs and plan.rs moved to /run; unknown externally
 
 (Post, ["history", verb])
 origin: native
-consumers: cases.py (`/history/undo`)
-replacement: POST /run `edit.undo`, `edit.redo`
-retire: cases.py moved to /run
+product: none
+tests: tests/api/common.rs (the `undo` helper pages.rs and verbs.rs use), verbs.rs (`undo`, `redo`), plan.rs (`undo`); cases.py (`/history/undo`)
+replacement: equivalent: POST /run `edit.undo`, `edit.redo`, the same action; nothing to undo is a 409 there where the route answers `ok: false`, and there is no `canUndo`/`canRedo`
+retire: common.rs, verbs.rs, plan.rs and cases.py moved to /run
 
 (Post, ["tasks", "apply"])
 origin: electron
-consumers: CLI `breakpoints`
+product: CLI `breakpoints`
+tests: tests/api/tasks.rs
 replacement: none
 retire: not planned
 
 (Post, ["layout", "find-placement"])
 origin: electron
-consumers: CLI `find-placement`
+product: CLI `find-placement`; the specular skill names the verb
+tests: tests/api/verbs.rs
 replacement: none
 retire: not planned
 
 (Post, ["layout", "batch-placement"])
 origin: electron
-consumers: CLI `add` and the other placing verbs (src/patch.rs)
+product: CLI `add` and the other placing verbs (src/patch.rs)
+tests: tests/api/verbs.rs
 replacement: none
 retire: not planned
 
 (Post, ["layout", "apply-directive"])
 origin: electron
-consumers: CLI placing verbs with a directive (src/patch.rs)
+product: CLI placing verbs with a directive (src/patch.rs)
+tests: tests/api/verbs.rs
 replacement: none
 retire: not planned
 
 (Get, ["pages", id, "cdp-target"])
 origin: electron
-consumers: CLI browse verbs (`snapshot`, `click`, `fill`, `type`, `select`, `screenshot`, `scroll`, `wait`); cef/cli-pages.sh
+product: CLI browse verbs (`snapshot`, `click`, `fill`, `type`, `select`, `screenshot`, `scroll`, `wait` and the passthrough verbs); native/CLAUDE.md
+tests: tests/api/pages.rs; fixtures/scenarios/cef/presence_more.py
 replacement: none
 retire: not planned
 
 (Post, ["pages", id, "snapshot-seen"])
 origin: electron
-consumers: CLI `snapshot`
+product: CLI `snapshot`
+tests: tests/api/pages.rs
 replacement: none
 retire: not planned
 
 (Post, ["pages", "snapshot"])
 origin: electron
-consumers: none in repo outside tests/api/pages.rs
-replacement: CLI `snapshot` through /pages/<id>/cdp-target
-retire: no supported caller sends it; unknown externally
+product: none
+tests: tests/api/pages.rs
+replacement: none equivalent: CLI `snapshot` (through /pages/<id>/cdp-target) covers reading a page's elements with refs to act on, not this route's indented DOM outline as JSON, or the selected page when none is named
+retire: decide the outline reading is dropped; then pages.rs's cases go; unknown externally
 
 (Post, ["pages", "agent-snapshot"])
 origin: electron
-consumers: none in repo outside tests/api/pages.rs
-replacement: CLI `snapshot` through /pages/<id>/cdp-target
-retire: no supported caller sends it; unknown externally
+product: none
+tests: tests/api/pages.rs
+replacement: none equivalent: CLI `snapshot` (through /pages/<id>/cdp-target) covers refs to act on, not this route's node list with bounds, `elementPath` and `fullPath` per node
+retire: decide the structured reading is dropped; then pages.rs's cases go; unknown externally
 
 (Post, ["pages", "screenshot"])
 origin: electron
-consumers: cef/cli-pages.sh
-replacement: CLI `screenshot` through /pages/<id>/cdp-target, or `shot`
-retire: cli-pages.sh moved off it; unknown externally
+product: server/scripts/share.ts (a page's pixels for a publish)
+tests: tests/api/pages.rs; fixtures/scenarios/cef/cli-pages.sh
+replacement: none equivalent: CLI `screenshot -f <page>` covers a fresh capture of the page over its CDP socket into a file, not the compositor's frame of the page as base64 over HTTP; POST /window/screenshot (`shot`) covers the window's canvas, not one page
+retire: share.ts takes its pixels another way, or the CDP capture is accepted as the same picture; then pages.rs and cli-pages.sh move
 
 (Post, ["pages", "screenshot-composite"])
 origin: electron
-consumers: cef/cli-pages.sh
-replacement: POST /window/screenshot (CLI `shot`)
-retire: cli-pages.sh moved off it; unknown externally
+product: none
+tests: tests/api/pages.rs; fixtures/scenarios/cef/cli-pages.sh
+replacement: none equivalent: POST /window/screenshot (`shot`) covers the window's canvas as it is framed now, not one page with its title line and padding drawn at its own size, which works for a page that is off screen
+retire: decide a page's picture with its chrome is dropped; then pages.rs and cli-pages.sh's cases go; unknown externally
 
 (Post, ["pages", id, verb @ ("back" | "forward" | "reload")])
 origin: native
-consumers: none in repo outside tests/api/pages.rs
-replacement: POST /run `page.back`, `page.forward`, `page.reload` on the selection
-retire: decide whether agents get a CLI verb for it; none calls it now
+product: none (CLI `back`, `forward`, `reload` go over the page's CDP socket)
+tests: tests/api/pages.rs
+replacement: none equivalent: POST /run `page.back`, `page.forward`, `page.reload` cover the entered or selected page, not a page named by id without moving the selection; CLI `back`/`forward`/`reload` cover it by id over CDP, not over HTTP
+retire: decide callers with no CDP client do not move pages by id; then pages.rs's cases go
 
 (Get, ["annotations"])
 origin: electron
-consumers: CLI `annotations`
+product: CLI `annotations`
+tests: none
 replacement: none
 retire: not planned
 
 (Get, ["annotations", id])
 origin: electron
-consumers: CLI `annotation`
+product: CLI `annotation`
+tests: fixtures/scenarios/cef/cli-pages.sh
 replacement: none
 retire: not planned
 
 (Post, ["annotations"])
 origin: electron
-consumers: CLI `annotate`; cef/cli-pages.sh
+product: CLI `annotate`
+tests: tests/api/fix.rs; fixtures/scenarios/cef/cli-pages.sh
 replacement: none
 retire: not planned
 
 (Post, ["annotations", "fix"])
 origin: electron
-consumers: none in repo outside tests/api/fix.rs
-replacement: the composer's Send, POST /run `chat.send`
-retire: no supported caller sends it; unknown externally
+product: none
+tests: tests/api/fix.rs
+replacement: none equivalent: POST /run `chat.send` covers sending a typed message, not sending one comment or an origin's open comments to the agent on the origin's repo; only the composer's Send does that, and no command reaches it
+retire: decide comments are sent to an agent from the window only; then fix.rs goes; unknown externally
 
 (Post, ["annotations", id, verb])
 origin: electron
-consumers: CLI `ack`, `resolve`, `dismiss`, `reply`
+product: CLI `ack`, `resolve`, `dismiss`, `reply`
+tests: tests/api/fix.rs (`resolve`)
 replacement: none
 retire: not planned
 
 (Delete, ["annotations", id])
 origin: electron
-consumers: none in repo (the CLI has no DELETE)
+product: none (the CLI sends no DELETE)
+tests: none
 replacement: none
-retire: no supported caller sends it; unknown externally
+retire: decide a comment is not deleted over HTTP; unknown externally
 
 (Post, ["session", "presence"])
 origin: electron
-consumers: the CLI, before each verb (src/main.rs)
+product: the CLI, before each verb (src/main.rs); native/CLAUDE.md
+tests: tests/api/plan.rs
 replacement: none
 retire: not planned
 
 (Post, ["mcp", "session", "open"])
 origin: electron
-consumers: the CLI's client (src/client.rs)
+product: the CLI's client (src/client.rs)
+tests: none
 replacement: none
 retire: not planned
 
 (Post, ["mcp", "session", "close"])
 origin: electron
-consumers: none in repo (the Electron-era CLI sent it)
+product: none (the Electron-era CLI sent it)
+tests: tests/api/plan.rs
 replacement: none needed
-retire: Electron-era CLIs are no longer supported against this app; unknown externally
+retire: Electron-era CLIs are no longer supported against this app; then plan.rs's case goes; unknown externally
 
 (Post, ["window", "screenshot"])
 origin: electron
-consumers: CLI `shot`
+product: CLI `shot`; native/CLAUDE.md
+tests: none
 replacement: none
 retire: not planned
 
 (Method::Get, ["session", "presence"])
 origin: electron
-consumers: none in repo (the Electron MCP heartbeat); answered with no cursors
+product: none (the Electron MCP heartbeat); answered with no cursors
+tests: tests/api/plan.rs
 replacement: none needed
-retire: Electron-era callers are no longer supported; unknown externally
+retire: Electron-era callers are no longer supported; then plan.rs's case goes; unknown externally
 
 (Method::Post, ["mcp", "session", "ping"])
 origin: electron
-consumers: none in repo (the Electron-era CLI sent it); answered ok
+product: none (the Electron-era CLI sent it); answered ok
+tests: tests/api/plan.rs
 replacement: none needed
-retire: Electron-era CLIs are no longer supported; unknown externally
+retire: Electron-era CLIs are no longer supported; then plan.rs's case goes; unknown externally
 
 (_, ["pages", "create-at-position"])
 origin: electron
-consumers: none in repo; answered 501 by name
-replacement: CLI `add page <url> --at x,y`
+product: none; answered 501 by name
+tests: none
+replacement: none equivalent: CLI `add page <url> --at x,y` covers a new page from a URL at a spot, not a copy of `sourcePageId` at a viewport preset
 retire: the 501 row stops helping a caller; unknown externally
 
 (_, ["pages", "query-elements" | "find-target"] | ["debug", ..])
 origin: electron
-consumers: none in repo (the Electron-era CLI's browse); answered 501 by name
-replacement: CLI browse verbs through /pages/<id>/cdp-target
+product: none (the Electron-era CLI's browse); answered 501 by name
+tests: none
+replacement: none equivalent: the CLI browse verbs (`snapshot`, `find`, through /pages/<id>/cdp-target) cover reading and finding a page's elements, not these routes' requests and answers
 retire: Electron-era CLIs are no longer supported; unknown externally
 
 (_, ["selection", "enter-group" | "overlay-state"])
 origin: electron
-consumers: none in repo; answered 501 by name
+product: none; answered 501 by name
+tests: none
 replacement: none (not ported)
 retire: ported, or decided not to be
 
 (_, ["groups", "delete"])
 origin: electron
-consumers: none in repo (the Electron app's MCP tools); answered 501 by name
-replacement: CLI `delete <id>`
-retire: the 501 row stops helping a caller; unknown externally
+product: none (the Electron app's MCP tools); answered 501 by name
+tests: tests/api/plan.rs
+replacement: equivalent: CLI `delete <id>` (a group with its members, Electron's default); CLI `ungroup` for `deleteMemberPages: false`
+retire: the 501 row stops helping a caller; then plan.rs's case moves to another unported route; unknown externally
 
 (_, ["perf", ..])
 origin: electron
-consumers: none in repo; answered 501 by name
-replacement: `specular --bench`
+product: none; answered 501 by name
+tests: none
+replacement: none equivalent: `specular --bench` covers the pan and zoom profiles, run at launch, not a trace asked of a running app over HTTP
 retire: the 501 row stops helping a caller; unknown externally
 
 (_, ["sidebar" | "text-entities" | "file-entities" | "drawing-entities"])
 origin: electron
-consumers: none in repo (the Electron app's MCP tools); answered 501 by name
-replacement: CLI `canvas`
+product: none (the Electron app's MCP tools); answered 501 by name
+tests: none
+replacement: none equivalent: CLI `canvas` covers every item by kind (filter on `type`), not the sidebar's tree or a file's reload version
 retire: the 501 row stops helping a caller; unknown externally
