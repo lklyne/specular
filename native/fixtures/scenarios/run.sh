@@ -106,7 +106,10 @@ for name in "$@"; do
             canvas=$(canvas_of "$script")
             space=$run/space
             mkdir -p "$space" "$run/config"
-            [ -n "${KIT_CONFIG:-}" ] && cp -R "$KIT_CONFIG"/. "$run/config/"
+            if [ -n "${KIT_CONFIG:-}" ] && ! cp -R "$KIT_CONFIG"/. "$run/config/"; then
+                echo "KIT_CONFIG: could not copy $KIT_CONFIG into $run/config" >&2
+                exit 2
+            fi
             cp "$canvas" "$space/Canvas 1.canvas"
             for beside in "$(dirname "$canvas")"/*.md "$(dirname "$canvas")"/assets; do
                 [ -e "$beside" ] && cp -R "$beside" "$space/"
