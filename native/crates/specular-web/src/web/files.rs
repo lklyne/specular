@@ -20,7 +20,7 @@ impl WebViewer {
         y: Option<f32>,
     ) -> Vec<String> {
         let files = (names.into_iter())
-            .zip(contents.iter().map(Uint8Array::to_vec))
+            .zip(contents.into_iter().map(|bytes| bytes.to_vec()))
             .collect();
         let screen = x.zip(y).map(|(x, y)| Vec2::new(x, y));
         self.viewer.drop_files(files, screen)
@@ -77,6 +77,10 @@ impl WebViewer {
     }
 
     /// The largest file the share server takes, in bytes.
+    #[expect(
+        clippy::unused_self,
+        reason = "the page asks its viewer, which is all it holds"
+    )]
     pub fn max_upload_bytes(&self) -> f64 {
         crate::MAX_UPLOAD_BYTES as f64
     }
