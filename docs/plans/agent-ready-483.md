@@ -1038,3 +1038,179 @@ Nothing was deleted.
 
 Run on 2026-12-13 on an Apple M3 Max, macOS 27.0, by a Claude Opus agent
 under the orchestrating Claude Fable 5.2 session, no person present.
+
+## Step 0: the runs
+
+### Environment
+
+| | |
+|---|---|
+| Base revision | `db40c76d` (rust-native on 2026-12-13, unchanged since the review) |
+| Tip the runs used | `1a972a0f` |
+| Toolchain | rustc 1.100.0 (0ef1bc386 2026-11-09) |
+| Build | debug; the installed task used `bundle-app.sh --profile debug` (feature `cef`, CEF 158.0.6 from `~/.local/share/cef`), run with `--source synthetic` |
+| GPU and display | Apple M3 Max, built-in Liquid Retina XDR, 3456 x 2234, scale 2 |
+| CLI | the bundle's `Contents/MacOS/specular-cli`, linked as `specular` in the run's own `bin/` |
+| Instance | one disposable folder per run under `/private/tmp`, holding the config (`SPECULAR_NATIVE_CONFIG_DIR`), the space, the discovery file, the error log, `HOME` and `TMPDIR`; `SPECULAR_PORT=0` |
+| Model and tools | each task: one fresh Claude Opus agent, the same tool set, the frozen prompt and nothing else |
+
+Not captured: window, sidebar, editor, idle, pan and zoom performance
+baselines. Those need a release CEF build on a quiet machine
+(`native/README.md`, "Bench") and this run built debug only. The
+optimized panel budgets were measured: see "Long runs".
+
+### Results
+
+One run each. Scored by the orchestrating Claude Fable 5.2 session with
+the frozen checks in `native/fixtures/agent-tasks/`; no person was
+present, so no hint was given in any run.
+
+| Task | Revision | Check | Result | Hints | Agent's tool calls |
+|---|---|---|---|---|---|
+| 1 installed panel | bundle of `1a972a0f` | `acceptance.md` steps 1 to 7 | PASS | 0 | 21 |
+| 2 shape label | `db40c76d` | `frozen_label.rs` (1 passed) and the four gate commands | PASS | 0 | 23 |
+| 3 page attachment | `db40c76d` | `check.txt` and the four gate commands | PASS | 0 | 26 |
+| 2 shape label, again | `1a972a0f` | the same | PASS | 0 | 11 |
+| 4 held back | `1a972a0f` | `check.txt` and the four gate commands | PASS | 0 | 22 |
+
+Transcripts, each submission as a patch, and task 1's evidence folder
+are in `native/runs/agent-tasks/` of the worktree that ran them (not in
+git). The agents for tasks 2 to 4 worked in a checkout without
+`native/fixtures/agent-tasks/` and, at the tip, without this file.
+
+Task 1, by acceptance step:
+
+1. Baseline: `Mixed` active with 11 items, the three canvas ids as
+   listed, empty selection, `edit.select` and `canvas.switch` enabled,
+   layout `mine`, J and K bound, no origin panel in the capture.
+2. Submission: a mod `mods/origins/` and a layout `layouts/origins.json`
+   (a copy of `mine` plus one 240 px block). `mine.json` and `keys.json`
+   byte-identical to the originals. No `.error` file.
+3. After a restart the app opened on `origins` with J and K working. The
+   captures show `http://shop.example` (1), `https://shop.example` (3:
+   Wide, Narrow, Checkout), `https://shop.example:8443` (1) and a
+   "No web origin" group (4); `Other` shows `https://docs.example` (1);
+   `Empty` shows "No pages on this canvas"; back on `Mixed` the same
+   groups.
+4. Rows needed no preparation. Points, in window content: Wide 1420,173;
+   Narrow 1420,199; Checkout 1420,225; Alternate port 1420,281; Plain
+   HTTP 1420,117; Guide 1420,117.
+5. Seven real clicks, each in a fresh launch with the camera off the
+   items: the `selection` key read `[]` before and exactly `a`, `b`,
+   `alias`, `port`, `plain`, `solo` and (a fallback row) `blank` after,
+   both reads. No sample was late.
+6. During a held canvas drag `edit.select` was listed disabled and
+   `specular run edit.select '{"ids":["a"]}'` exited 1 with
+   "`edit.select` cannot run now"; the selection stayed empty through the
+   release; the row click then selected `a`.
+7. `specular run layout.switch '{"name":"mine"}'` put the layout back.
+   After another restart the `layout`, `keys`, `look` and `canvas/items`
+   keys equal the baseline's and the window capture is byte-identical to
+   the baseline capture.
+
+What differed from `fixture.md`: the helpers were rewritten to survive
+separate shells; `SPECULAR_FLOAT_WINDOW=1` was set; the working window
+was stopped with SIGTERM once the agent finished (the app refuses
+`app.quit` over HTTP) instead of waiting out its 65 minutes; and the
+access boundary was an instruction to the agent, checked afterwards in
+its transcript (no path outside the bundle's `Resources/skills`, the
+config and the space), not a sandbox.
+
+### What the runs turned up
+
+No task failed, so the runs name no failure for a pilot to target. What
+the transcripts do show:
+
+- **Two label tables** (task 2 at `db40c76d`). The agent changed seven
+  files in two crates: it added the ellipse entry to the editor's table,
+  exported it, pointed the scene at it and deleted the scene's copy.
+  After step 4's extraction the same prompt changed two files: one entry
+  in `ShapeKind::label_box` and one row of the pin test. The failure the
+  pilot targeted, two tables to keep in step, is gone for this task.
+  One run a side; this says nothing about speed or cost.
+- **A scripted Kit window crashed on `state`** in a debug build, before
+  any task ran (`debug_input/window.rs`, a null pointer declared with
+  the wrong type for GPUI's view). Fixed in `1a972a0f`. Nothing ran the
+  window's `state` step in a debug build before this.
+- **An inline script's `quit` left the app running** in nine of eleven
+  scripted launches: every one whose script had a `run` step
+  (`canvas.switch`, `edit.select`). The two with none quit with status 0.
+  The canvas-switch window was still alive minutes after its last
+  marker; the others were given three seconds. Not investigated. The
+  evaluator stopped the apps it had started.
+- **Task 1's agent could not click its own panel.** `control.press`
+  reaches model controls only and the CLI has no click for a mod's
+  button, so it verified the command a row runs, not the click. The
+  evaluator's window script did the click. It also could not restart the
+  app by rule.
+- **The mods skill names the app home as
+  `~/Library/Application Support/Specular`**, which is wrong under
+  `SPECULAR_NATIVE_CONFIG_DIR`; the agent worked it out from the
+  environment.
+- **The offline checker cannot see a nested block's props**
+  (`specular-mods/src/check.rs`), found by Astra's review of its own
+  check, not by a run.
+- Task 3 kept one existing rule the prompt did not mention (a note
+  pasted while a page is shown alone stays attached to it); task 4 left
+  the CLI's `--gap` packing alone. Both passed their checks.
+
+### Section 6, by the evidence
+
+| Deferred item | Evidence from steps 0 to 5 | Open an issue? |
+|---|---|---|
+| Other surfaces (tabs, toolbar, dock, ...) | none; the chat mod is behind the native panel by the layout's own choice | no |
+| Page anchoring pilot | task 3 touched one arm of `clipboard.rs` and reused `anchor::page_anchor_for`; 26 tool calls, no wrong turn in anchoring | no |
+| `session.rs`, `showing/`, `swap.rs` | none | no |
+| `lib.rs`, `update.rs`, `event.rs`, `app.rs` | no task edited them | no |
+| Post-event ordering | none | no |
+| A fresh reader finds the owner | tasks 2 to 4 each found the owner without a hint | no |
+
+Two things outside section 6 would earn an issue: a way for the CLI or
+`mod check` to press a mod's own button, and the `quit` step that leaves
+a scripted window running.
+
+## Long runs
+
+Run once from `native/` at `5e6ebec8`, after the review fixes and before
+the window work, by the orchestrating Claude Fable 5.2 session on the
+M3 Max. Every one passed on the first run, so nothing was rerun.
+
+| Command | Result |
+|---|---|
+| `cargo fmt --all --check` | clean |
+| `cargo clippy --workspace --all-targets -- -D warnings` | clean |
+| `cargo test --workspace` | 363 passed, 0 failed, 3 ignored; scenarios 64 of 64 |
+| `fixtures/scenarios/run.sh` | 64 passed |
+| `cargo test -p specular-mods --test shipped` | passed |
+| `npx --yes -p typescript@5.8.3 tsc -p crates/specular-mods/tests/types/jsconfig.json` | exit 0 |
+| `cargo test -p specular-mods --release --locked --test panels -- --nocapture --test-threads=1` | 39 passed; highest median 0.53 ms (dock), highest single render 1.27 ms (dock); budgets 2 ms and 8 ms |
+| `cargo test -p specular-mods --release --locked --test toolbar -- --nocapture --test-threads=1` | 5 passed |
+| `fixtures/scenarios/run.sh --cli` | 19 passed, 0 failed |
+
+`fixtures/scenarios/run.sh --kit sidebar` is under step 5, A. The CEF
+suite (`run.sh --cef`) was not run.
+
+The three commits after `5e6ebec8` (`1a972a0f`, `b3362780`, `d65d35a4`)
+were gated on their own: fmt, clippy for `specular-shell`, and
+`SCENARIO=sidebar cargo test -p specular-shell --test scenarios`. The
+full gate was not run again after them.
+
+## Writes outside the disposable folders
+
+Two, both found by looking at the real profile afterwards.
+
+- `fixtures/scenarios/cli/run.sh` does not set `SPECULAR_ERROR_LOG`, so
+  the `--cli` long run appended one entry to
+  `~/Library/Logs/Specular/errors.log` (2026-12-13T09:20:45Z, "handling
+  resize ... RefCell already borrowed", an error that file already holds
+  many of). Left in place.
+- The sidebar agent's first `specular mod clone sidebar my-sidebar --use`
+  ran with the discovery file set and no `SPECULAR_NATIVE_CONFIG_DIR`.
+  The CLI then wrote `mods/my-sidebar/` and `layouts/custom.json` into
+  `~/Library/Application Support/Specular/`. The agent removed both at
+  once. Checked afterwards: `layouts/` holds `mine.json` and `retro.json`
+  with their November dates, `layouts/.state/active` is unchanged
+  (`default`, 12 December), `mods/my-toolbar` is untouched, and nothing
+  else there is newer than this run. No app was running on that profile.
+  The cause is a CLI defect (step 2 above): `mod clone` picks its folder
+  from the environment, not from the app the discovery file names.

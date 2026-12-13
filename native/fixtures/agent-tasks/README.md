@@ -51,3 +51,10 @@ git -C "$RUN" sparse-checkout set --no-cone '/*' '!/native/fixtures/agent-tasks/
 and give the agent only `prompt.md`'s text. The evaluator runs the check
 from a checkout that has the folder. This holds for a rerun after a pilot
 too: the revision is later, the folder is still left out.
+
+## Results
+
+The runs and their scores are in `docs/plans/agent-ready-483.md`, "Step
+0: the runs". `task-1-installed-panel/submission-2026-12-13/` is what the
+agent made for task 1, kept as an example: the `origins` mod and the
+layout that places it.
