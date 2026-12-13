@@ -2604,3 +2604,10 @@ Hint for next run: one line unless `rust-native` moves, a new PR or issue appear
 Surveyed: branches (`rust-native` still `177edf75`, `main` still `bc5253fa`, no `nightly`), issues/PRs/events since last night (only my own Dec 11 push).
 Notes: Eleventh quiet day; no open proposals, nothing new to observe.
 Hint for next run: one line unless `rust-native` moves, a new PR or issue appears, or `nightly` exists.
+
+---
+
+## 2026-12-13
+Surveyed: `rust-native` (moved for the first time since Nov 30: #479, #481, release 0.12.1), new PRs #480 and #484, new PRDs #482 and #483, workflow runs since Dec 12, #472, the gate source in `specular-mods/tests`. Dominant theme: work restarted, and the first clean merge left trunk red on a flaky gate.
+Notes: `rust-native` head `db40c76d` is red from the 8 ms render gate (toolbar, 8.0995 ms), though #481's own PR run was green on the same code. #484 hit the same gate on the dock at `cca0d875` (8.0764 ms). In both, the step's thread CPU was higher than its wall time, so the November `min(wall, cpu)` fix (`d0f32ff4`) cannot help: it covers a paused runner and not a slow one. Two instances after the fix, so I filed #485 and suggested a single re-run before failing. `native.yml` still starts two runs per PR push with no concurrency group; #484's five pushes in 27 minutes queued ten Native runs. I noted that in #485 as unverified and did not re-file #454. #472 (Bluetooth crash) is still open and unlabelled although #479 fixed it and 0.12.1 shipped it; #479's body does not mention the issue. That is one instance, so no proposal, but it went in today's notification. #482 and #483 are PRDs about making the native app easier for agents to change. They have no labels and belong to /triage, not to me. Still no `nightly` branch, and #451/#452 are untouched.
+Hint for next run: check whether #485 got a reply or the gate changed, and whether a third gate failure shows up on #484's later pushes (runs for `5cab069b`, `542ea1db`, `de7ca0f9` were still in progress at 09:00 UTC); a second fixed-but-open issue after #472 would make that a pattern.
