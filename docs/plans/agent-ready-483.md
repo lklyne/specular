@@ -1231,3 +1231,73 @@ With these, the native panel is not the fallback for anything, so the
 deletion gate's blockers reduce to: the fallback above, inline rename,
 control names on the mod's rows, and the checks only a person can do
 (step 5, C).
+
+## Second review (gpt-6.3-astra, after the run)
+
+Asked for by Lyle once the run had finished. Astra got the issue as
+ticked, the closing comment and the range `db40c76d..3a7758fd`, read-only,
+with no summary. Its text is kept beside the transcripts as
+`native/runs/agent-tasks/astra-final-review.md`.
+
+Verdict: faithful with gaps. Of 17 ticked boxes it accepted 11 and called
+6 overclaimed. All six were conceded and unticked on the issue, with a
+correction comment.
+
+| Box | Why the tick was withdrawn |
+|---|---|
+| 0: fresh, comparable runs | Task 1's agent was a subagent of the orchestrating session, so its context held another worktree's `CLAUDE.md`, memory and git status. It also ran on `1a972a0f`, not the frozen base |
+| 0: score and hints | Task 1's PASS does not meet `acceptance.md`; the failed attempts inside tasks 3 and 4 were left out of "What the runs turned up" |
+| 2: installed panel variants | One of four selectable fallback rows was clicked (`blank`; not `local`, `data`, `bad`). Ten windows were stopped with SIGTERM where the file asks for a normal exit |
+| 3: compare the contract's places | `CommandSpec`'s args text and the CLI's `selection` shape are a table, not a check |
+| 4: ledger and routes | The route table's stack-order replacement dropped edge ids |
+| 7: the gate | Run after the review fixes and at the tip, not before each commit |
+
+So "Step 0: the runs" above overstates task 1: read its row as
+**invalid measurement**, not PASS. The clicks, the held-drag refusal and
+the restore it observed stand as observations.
+
+Two departures from the issue's order that the first report did not
+name: the installed task ran after the typed contracts had landed, and
+the gate cadence above. Both followed the run's instructions, which put
+the window work last and the long runs once.
+
+Corrections to earlier sections of this file:
+
+- "The inline script's `quit` left the app running in every launch whose
+  script had a `run` step" names the wrong trigger. The trigger is a
+  canvas at rest when `quit` runs; those scripts all moved the camera off
+  the items. See `92fd9b90`.
+- "No task edited `lib.rs`" (section 6 table) is wrong: task 2's baseline
+  submission added a re-export to `specular-interact/src/lib.rs`.
+- Step 1's CPU-lane blocker is overstated. The runner allocates a GPU
+  unconditionally (`headless/window.rs`); that a restricted lane needs
+  dummy measurements is not established.
+- Lower-`api` mods and failed-reload recovery already have tests
+  (`specular-mods/tests/set.rs`, `shipped.rs`).
+
+Fixed after this review:
+
+| Finding | Commit | Check |
+|---|---|---|
+| The rim's `faint()` broke `#rgb` and `#rgba` colours | `f6844b43` | a `panels/sidebar.rs` case over all four colour forms |
+| A failed `KIT_CONFIG` copy went unnoticed | `55b955f7` | run by hand with a missing folder: exit 2 |
+| The stack-order replacement lost edge ids; the test checked format only | `fe78ecad` | `routes.rs` now requires a replacement's commands to be in the registry |
+| `custom.shape` typed narrower than the app publishes | `74f21715` | `tests/types/exact.js`, tsc |
+| The kept submission understates its `api` | `7310e216` | a note; the submission is kept as submitted |
+| The zero-step test built its outcome by hand | `54efeb3a` | the tally rows go through `Ran::of`; breaking it turns the test red |
+| The manual's version list stopped at 1.6 | `162f86fe` | read against `manifest.rs` |
+| A scripted window at rest never exited on `quit` | `92fd9b90` | scenario `quit-at-rest` under `run.sh --kit`: 5-minute alarm before, 13 s after |
+
+Not fixed, new from this pass: nothing refuses or reports a mod whose
+`api` is lower than the features it uses.
+
+Gate at `92fd9b90`: fmt and clippy clean, 364 tests, 65 scenarios, tsc
+exit 0.
+
+Still owed: a replay of task 1 that meets `acceptance.md` (an agent with
+no inherited context, every fallback row, windows that exit on their
+own).
+
+Two look changes Lyle asked for while testing ride on this branch and
+are outside the issue: `b61a81b6` (the active sidebar row's rim) and
+`3a7758fd` (the card's shadow in light mode).
