@@ -899,7 +899,13 @@ and each save reloads it. Without `--use`, set a block's
 `"content": {"mod": "my-tabs"}` yourself.
 If you edit a shipped mod in place anyway, the next start moves its
 folder to `<name>-edited` (a number is added if taken), marks it a clone,
-writes Specular's version back, and says so in a notice. Point a layout
+writes Specular's version back, and says so in a notice. That move needs
+the `.shipped` file the app keeps in each shipped mod's folder, a list of
+the files it wrote. Only a change to a file on that list counts as an
+edit: a file you added stays in the folder beside Specular's version,
+and a deleted one is written back. A folder without `.shipped` (from a
+release before it, or with the file deleted) is rewritten with no copy
+kept. Clone first. Point a layout
 at the copy to use it. A copy that adds canvas items, tools, commands,
 shapes or a section starts turned off, so it does not run beside the
 shipped one: turn it on in Settings > Mods.
@@ -907,7 +913,10 @@ When a release stops shipping a mod, its folder goes on the next start,
 unless you changed or added a file there; then it stays, as yours.
 The app also writes into the mods folder on every start: this guide,
 `specular.d.ts` and the shared library in `lib/`, so don't name a mod
-`lib` or edit those files. Into each mod folder it loads it writes
+`lib` or edit those files. It keeps its own copy of the shipped sidebar in
+`.pristine/`, removed and written again each time the sidebar stands in
+for a mod that did not load, and each mod's data in `.data/<name>`: leave
+both alone. Into each mod folder it loads it writes
 `gpui-kit.d.ts`, replaced whenever it is out of date (don't edit it), and
 `jsconfig.json` once, only when the folder has no `jsconfig.json` or
 `tsconfig.json`; after that it is yours. Beyond those, a mod you write

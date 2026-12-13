@@ -43,10 +43,16 @@ started with `SPECULAR_NATIVE_CONFIG_DIR` naming another folder:
 
 - Shipped mods belong to Specular: copy one with
   `specular mod clone <name> <new-name>` before editing. A clone is never
-  overwritten; a shipped mod's folder is rewritten on every start (one
-  edited in place is first moved to `<name>-edited`). On every start the
-  app also rewrites `README.md`, `specular.d.ts` and the shared library
-  `lib/` in the mods folder: don't name a mod `lib` or edit those. In every
+  overwritten; a shipped mod's folder is rewritten on every start. One
+  edited in place is first moved to `<name>-edited` only when its folder
+  has the app's `.shipped` list and a file on that list changed. Without
+  that list the folder is rewritten with no copy kept; a file you add
+  stays beside Specular's version, and a deleted one is written back. On every
+  start the app also rewrites `README.md`, `specular.d.ts` and the shared
+  library `lib/` in the mods folder: don't name a mod `lib` or edit those.
+  `.pristine/` (the app's own copy of the shipped sidebar, rewritten
+  whenever it stands in for a broken sidebar mod) and `.data/` are the
+  app's: leave them alone. In every
   mod folder it loads, it writes `gpui-kit.d.ts`, replaced whenever it is
   out of date (don't edit it), and `jsconfig.json` once, only when the
   folder has no `jsconfig.json` or `tsconfig.json` (after that it is
