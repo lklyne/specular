@@ -19,9 +19,15 @@ Measures transfer to an unseen, comparably small change involving spatial arrang
 ## Provenance and baseline
 
 Written by gpt-6.3-astra (Codex, read-only) on 2026-12-13 against
-`db40c76d`, before any agent attempted a task, and saved unedited. The
-baseline failures it predicted were then confirmed on an M3 Max at that
-revision:
+`db40c76d`, before any agent attempted a task. The same model revised the
+checks once, still before any attempt, after the end review found checks
+that could reject a correct answer or pass a wrong one;
+`REVISION-NOTES.md` says what changed. No prompt changed. Where a task
+file and this section disagree about what was verified, this section is
+the later one.
+
+Baseline failures, confirmed on an M3 Max at `db40c76d` by the
+orchestrating Claude session (Fable 5.2) before and after the revision:
 
 - Task 2: `cargo test -p specular-scene --test frozen_label` fails at
   `frozen_label.rs:50` (ellipse clip is `100,200,400,200`, wanted
@@ -30,6 +36,18 @@ revision:
 - Task 4: `check.txt` fails at line 10 (`a` rect is `100 120 100 60`,
   wanted `100 160 100 60`).
 
-Task 1's procedure was not preflighted at authoring time; see its
-"NEEDS VERIFICATION" list. An agent attempting a task works in a checkout
-without this folder.
+No reference implementation has shown that a check can pass.
+
+## Keeping the checks from the agent
+
+An agent attempting a task must not see this folder, the held-back task
+least of all. Make its checkout without it:
+
+```sh
+git worktree add --detach "$RUN" <revision>
+git -C "$RUN" sparse-checkout set --no-cone '/*' '!/native/fixtures/agent-tasks/'
+```
+
+and give the agent only `prompt.md`'s text. The evaluator runs the check
+from a checkout that has the folder. This holds for a rerun after a pilot
+too: the revision is later, the folder is still left out.

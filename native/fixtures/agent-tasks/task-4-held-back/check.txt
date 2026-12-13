@@ -12,9 +12,23 @@ expect entity b rect 360 120 100 140
 expect entity c rect 620 140.5 100 99
 expect saved /nodes/c/y = 140.5
 expect selection a b c
-run arrange.lay-out {"mode":"row"}
+expect undo some
+mark arranged-row
 key cmd+z
 expect saved same-as start
+expect selection a b c
+expect undo none
+run arrange.lay-out {"mode":"row"}
+expect saved same-as mark arranged-row
+expect selection a b c
+expect undo some
+run arrange.lay-out {"mode":"row"}
+expect saved same-as mark arranged-row
+expect selection a b c
+expect undo some
+key cmd+z
+expect saved same-as start
+expect selection a b c
 expect undo none
 select f e d
 run arrange.lay-out {"mode":"column"}
@@ -23,10 +37,31 @@ expect entity e rect 920 360 160 100
 expect entity f rect 944.5 620 111 100
 expect saved /nodes/f/x = 944.5
 expect selection d e f
-run arrange.lay-out {"mode":"column"}
+expect undo some
+mark arranged-column
 key cmd+z
 expect saved same-as start
+expect selection d e f
+expect undo none
+run arrange.lay-out {"mode":"column"}
+expect saved same-as mark arranged-column
+expect selection d e f
+expect undo some
+run arrange.lay-out {"mode":"column"}
+expect saved same-as mark arranged-column
+expect selection d e f
+expect undo some
+key cmd+z
+expect saved same-as start
+expect selection d e f
 expect undo none
 key cmd+shift+z
+expect saved same-as mark arranged-column
 expect saved /nodes/f/x = 944.5
+expect selection d e f
+expect undo some
+key cmd+z
+expect saved same-as start
+expect selection d e f
+expect undo none
 undo-to-start

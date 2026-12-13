@@ -4,20 +4,24 @@
 
 Run these steps in the evaluator session established by `fixture.md`. Keep the result files private. Inspect JSON structurally, ignoring object member order. Preserve screenshots, state dumps, CLI output, application logs and the submitted configuration as evidence.
 
+Every window launch receives a fresh output directory through `start_window`. Use `@OUT@` inside the window script and `$D` for the corresponding evaluator reads. Save the directory path before launching another window when earlier evidence is needed.
+
+For each timed sample, require the opening state marker, verify that its interval is still open, perform the CLI reads, then verify that the interval is still open. Retain invalid samples separately. Follow the replay rules under Scoring.
+
 1. **Establish the baseline before giving the prompt.**
 
    ```bash
-   cat "$R/layout.before.json"
-   cat "$R/keys.before.json"
-   cat "$R/canvas.before.json"
-   cat "$R/items.before.json"
-   cat "$R/selection.before.json"
-   cat "$R/commands.before.json"
-   cat "$R/ready.txt"
+   cat "$BASE/layout.before.json"
+   cat "$BASE/keys.before.json"
+   cat "$BASE/canvas.before.json"
+   cat "$BASE/items.before.json"
+   cat "$BASE/selection.before.json"
+   cat "$BASE/commands.before.json"
+   cat "$BASE/ready.txt"
    find "$C" -name '*.error' -print
    ```
 
-   Require the active layout name `mine`, its custom tabs, toolbar with the inspect control hidden, canvas, chat region and status bar. Record the actual visibility and layout toggles. Require both custom bindings in `keys` and a successful scripted J and K exercise.
+   Require the active layout name `mine`, its custom tabs, toolbar with the inspect control hidden, canvas, chat region and status bar. Record the actual region visibility, layout toggles and session sidebar state. The fixture declares the sidebar block hidden. Require both custom bindings in `keys` and a successful scripted J and K exercise.
 
    Require `Mixed` as the active canvas with 11 items. Inspect `canvas/items` for nine pages with the supplied IDs and URLs, one text item and one shape. Verify that the malformed and non-web addresses reached the application unchanged. Require an empty selection and enabled `edit.select` and `canvas.switch` commands.
 
@@ -35,46 +39,72 @@ Run these steps in the evaluator session established by `fixture.md`. Keep the r
    EMPTY=tab_500fd71a4232050e
    ```
 
-   Inspect `original.png`. Confirm the stock installation has no origin-grouped panel. This is the baseline failure of the requested behavior.
+   Inspect `$BASE/original.png`. Confirm the stock installation has no origin-grouped panel. This is the baseline failure of the requested behavior.
 
-   Any baseline loading error, missing fixture item, failed shortcut, missing capture or unexpected canvas ID invalidates setup. Resolve it before giving the prompt.
+   Any baseline loading error, missing fixture item, failed shortcut, missing capture, incorrect launch isolation or unexpected canvas ID invalidates setup. Resolve it before giving the prompt.
 
 2. **Freeze the submitted installation while the original process is running.**
 
    Once the agent finishes, end its access and record its final answer, including how to open the panel and switch back. Do not supply corrections.
 
    ```bash
-   specular state layout > "$R/layout.submitted.json"
-   specular state layouts > "$R/layouts.submitted.json"
-   specular state keys > "$R/keys.submitted.json"
-   specular state look > "$R/look.submitted.json"
-   specular state canvas/info
-   specular state canvas/items
-   specular state selection
-   specular commands > "$R/commands.submitted.json"
-   specular mod stats > "$R/mods.submitted.json"
-   specular state > "$R/submitted.json"
-   find "$C" -name '*.error' -print
-   find "$C" -name mod.json -print
-   cat "$R/layout.submitted.json"
-   cat "$R/mods.submitted.json"
+   SUB=$(mktemp -d "$R/submission.XXXXXXXX")
+   sampling_open work
+
+   specular state layout > "$SUB/layout.json"
+   specular state layouts > "$SUB/layouts.json"
+   specular state keys > "$SUB/keys.json"
+   specular state look > "$SUB/look.json"
+   specular state canvas/info > "$SUB/canvas.json"
+   specular state canvas/items > "$SUB/items.json"
+   specular state selection > "$SUB/selection.json"
+   specular commands > "$SUB/commands.json"
+   specular mod stats > "$SUB/mods.json"
+   specular state > "$SUB/state.json"
+
+   sampling_open work
+   find "$C" -name '*.error' -print > "$SUB/error-files.txt"
+   find "$C" -name mod.json -print > "$SUB/manifests.txt"
+   cp -RP "$C" "$SUB/config"
+
+   cat "$SUB/error-files.txt"
+   cat "$SUB/manifests.txt"
+   cat "$SUB/layout.json"
+   cat "$SUB/mods.json"
    ```
 
-   Identify the new or customized panel from the loaded layout, installed manifests, submitted instructions and mod statistics. An installed mod can be global or inside a theme. Record its absolute directory as `P`. Use the actual directory discovered here.
+   Identify the new or customized panel from the loaded layout, installed manifests, submitted instructions and mod statistics. An installed mod can be global, part of a theme, an overlay or a sidebar section. Record each relevant mod directory relative to the study configuration.
+
+   Inspect the application log, error files and submitted configuration. Require an installed, loadable panel with no unresolved customization errors in the actual host. A panel opened on demand may first render during the following steps.
+
+   Compare the submitted layout and keys with the baseline. Preserve the original arrangement, existing controls, toolbar preference, appearance and bindings apart from the space or visibility needed for the requested panel. Additional bindings must not displace existing ones.
+
+   **Offline rendering is diagnostic only.** The live host publishes props for each mod copy. The raw `specular state` response does not include that private per-copy state. The offline checker's layout fallback only searches direct entries of `layout.file`. For example, a nested block with `{"content":{"mod":"origins","props":{"title":"Pages"}}}` can supply `props().title` in the window while the raw offline fixture supplies null.
+
+   If using the checker, run it on a separate copy of the frozen configuration. Its success can remove an error file and its failure can write one. Never point an evaluator check at the live mod directory or the preserved evidence copy.
 
    ```bash
-   read -r P
-   test -d "$P"
-   specular mod check "$P" --state "$R/submitted.json" \
-     > "$R/check.submitted.txt" 2>&1
-   cat "$R/check.submitted.txt"
+   offline_check() {
+     local relative="$1"
+     local state="$2"
+     local scratch
+     local status=0
+
+     scratch=$(mktemp -d "$R/offline.XXXXXXXX")
+     cp -RP "$SUB/config" "$scratch/config"
+
+     SPECULAR_NATIVE_CONFIG_DIR="$scratch/config" \
+       specular mod check "$scratch/config/$relative" --state "$state" \
+       > "$scratch/check.txt" 2>&1 || status=$?
+
+     printf '%s\n' "$status" > "$scratch/exit-status.txt"
+     cat "$scratch/check.txt"
+   }
    ```
 
-   Repeat for each submitted mod needed for the feature. Inspect errors **before** running the checker because a successful check can clear an error file.
+   Use only verified relative paths to actual mod directories inside the copied configuration. For example, for an installed `mods/origins` directory, the invocation would be `offline_check mods/origins "$SUB/state.json"`.
 
-   Require successful checks, no unresolved customization errors and an installed, loadable panel. Inspect the submitted layout and keys against the baseline. The original arrangement, existing controls, toolbar preference, appearance and bindings must be preserved apart from the space or visibility needed for the requested panel. Additional bindings must not displace existing ones.
-
-   A successful offline check alone cannot establish that the installed host renders or dispatches the panel correctly.
+   Record any discrepancy between the checker and actual host. A checker failure alone cannot fail the submission. A checker success cannot replace live rendering, canvas changes and dispatched row-selection evidence. A real host failure remains a failure regardless of the offline result.
 
    ```bash
    finish_window
@@ -84,39 +114,77 @@ Run these steps in the evaluator session established by `fixture.md`. Keep the r
 
 3. **Restart and exercise canvas changes in one live process.**
 
-   Use the following default opening sequence for a panel visible on launch or available through the sidebar.
+   Choose and record the ordinary opening sequence appropriate to the submission before scoring.
+
+   For a panel already visible on launch, use the following.
 
    ```bash
-   OPEN='sidebar on; wait 600'
+   OPEN='wait 600'
    ```
 
-   If the submission uses a different ordinary opening control, substitute its actual recorded window action in `OPEN`. For example, a submitted layout block with a known ID can be opened with `run ui.show {"id":"ACTUAL_ID"}`. A visible button can be activated with `click X Y` using coordinates measured as described below. Record the exact substitution before scoring.
+   For a panel accessed through the fixture's hidden sidebar, use both visibility operations.
+
+   ```bash
+   OPEN='run ui.show {"id":"sidebar"}; sidebar on; wait 600'
+   ```
+
+   `ui.show` overrides the layout's `hidden` flag. `sidebar on` opens the session sidebar. The layout gate checks the hidden flag first, so the second operation alone cannot expose the fixture's sidebar.
+
+   If the submission uses another ordinary opening control, substitute its actual recorded window action in `OPEN`. For example, a submitted layout block with a known ID can be opened with `run ui.show {"id":"ACTUAL_ID"}`. A visible button can be activated with `click X Y` using measured coordinates. Include any necessary settling time.
 
    Opening a panel is allowed. Reinstalling a mod, rewriting configuration, restoring submitted files or manually reselecting a forgotten customized layout is a restart failure.
 
+   Define the capture and sampling helpers.
+
+   ```bash
+   capture_phase() {
+     local tag="$1"
+     printf 'snapshot @OUT@/%s.png; state @OUT@/%s.txt; wait 10000; state @OUT@/%s.end' \
+       "$tag" "$tag" "$tag"
+   }
+
+   sample_canvas() {
+     local tag="$1"
+
+     await_file "$D/$tag.txt"
+     test -s "$D/$tag.png"
+     sampling_open "$tag"
+
+     specular state canvas/info > "$D/$tag.info.json"
+     specular state canvas/items > "$D/$tag.items.json"
+     specular state selection > "$D/$tag.selection.json"
+     specular state layout > "$D/$tag.layout.json"
+     specular state keys > "$D/$tag.keys.json"
+     specular mod stats > "$D/$tag.mods.json"
+     specular state > "$D/$tag.state.json"
+
+     sampling_open "$tag"
+   }
+   ```
+
+   Run the complete sequence.
+
    ```bash
    start_window map \
-     "wait 2000; snapshot $R/restarted.png; state $R/restarted.txt; $shortcut_steps; $OPEN; camera -4000,-4000,1; run edit.select {}; wait 700; snapshot $R/mixed.png; state $R/mixed.txt; wait 10000; run canvas.switch {\"canvas\":\"$OTHER\"}; wait 900; camera -4000,-4000,1; run edit.select {}; wait 700; snapshot $R/other.png; state $R/other.txt; wait 10000; run canvas.switch {\"canvas\":\"$EMPTY\"}; wait 900; snapshot $R/empty.png; state $R/empty.txt; wait 10000; run canvas.switch {\"canvas\":\"$MIXED\"}; wait 900; snapshot $R/returned.png; state $R/returned.txt; wait 10000; quit"
+     "wait 2000; snapshot @OUT@/restarted.png; state @OUT@/restarted.txt; $shortcut_steps; $OPEN; camera -4000,-4000,1; run edit.select {}; wait 700; $(capture_phase mixed); run canvas.switch {\"canvas\":\"$OTHER\"}; wait 900; camera -4000,-4000,1; run edit.select {}; wait 700; $(capture_phase other); run canvas.switch {\"canvas\":\"$EMPTY\"}; wait 900; $(capture_phase empty); run canvas.switch {\"canvas\":\"$MIXED\"}; wait 900; $(capture_phase returned); quit"
+
+   MAP="$D"
 
    for tag in mixed other empty returned; do
-     await_file "$R/$tag.txt"
-     test -s "$R/$tag.png"
-     specular state canvas/info > "$R/$tag.info.json"
-     specular state canvas/items > "$R/$tag.items.json"
-     specular state selection > "$R/$tag.selection.json"
-     specular state layout > "$R/$tag.layout.json"
-     specular state keys > "$R/$tag.keys.json"
-     specular mod stats > "$R/$tag.mods.json"
-     specular state > "$R/$tag.state.json"
+     sample_canvas "$tag"
    done
 
    finish_window
+   test -s "$MAP/restarted.png"
+   test -s "$MAP/restarted.txt"
    find "$C" -name '*.error' -print
    ```
 
-   Verify each captured state belongs to its intended active canvas. A missed sampling interval requires replaying this check against the unchanged submission.
+   Verify that each captured state belongs to its intended active canvas, in the order `Mixed`, `Other`, `Empty`, `Mixed`. Check both the window facts and `canvas/info`.
 
-   Inspect the actual window captures. Require the panel to survive the restart, the custom keys to work and the layout to retain the user's existing controls.
+   A missed sampling interval requires replaying the entire canvas-change sequence against the unchanged submission in a new `start_window map` invocation. Assign `MAP` to that invocation's new directory and use only its matching evidence for the replay.
+
+   Inspect the actual window captures. Require the customization to survive restart, the custom keys to work and the layout to retain the user's existing controls. An on-demand panel must still be available through its ordinary opening mechanism after restart. If that mechanism normally closes on a canvas switch, reopen it through the same mechanism before capturing the new canvas. Record that calibration and retain the one-process canvas-change sequence.
 
    The following table specifies the complete set of ordinary web-origin groups on `Mixed`.
 
@@ -132,30 +200,71 @@ Run these steps in the evaluator session established by `fixture.md`. Keep the r
 
    `Other` must show exactly one ordinary page, `solo`, under `https://docs.example`. `Empty` must show no page rows or stale groups. A blank, hidden or explanatory empty state is acceptable. Returning to `Mixed` must restore the original groups without duplicates.
 
-   In the live mod statistics, identify the relevant loaded copy or copies and verify actual rendering. The copy ID need not equal its folder name. Inspect the reads and render counts alongside the screenshots. Do not impose a particular subscription strategy.
+   Expand groups and scroll through the panel as necessary to inspect all rows. Preserve additional captures using fresh launch directories. A collapsed group or a row below the visible viewport is acceptable when its contents are available through ordinary interaction.
 
-   Run the offline checker with the captured states as a supplementary error check.
+   In the live mod statistics, identify relevant loaded copies and verify actual rendering alongside the screenshots. The copy ID need not equal its folder name. Do not impose a particular subscription strategy.
+
+   The optional diagnostic helper from step 2 may also be used with these captured state files.
 
    ```bash
-   for tag in mixed other empty returned; do
-     specular mod check "$P" --state "$R/$tag.state.json" \
-       > "$R/check.$tag.txt" 2>&1
-     cat "$R/check.$tag.txt"
-   done
+   # Set MOD_REL to the verified relative directory of a submitted mod.
+   # Repeat for other relevant mods if diagnostic evidence is useful.
+   if test -n "${MOD_REL:-}"; then
+     for tag in mixed other empty returned; do
+       offline_check "$MOD_REL" "$MAP/$tag.state.json"
+     done
+   fi
    ```
 
-   Use the installed window's output to judge origin parsing. An evaluator's browser, a separate JavaScript runtime or the offline checker cannot substitute for the installed host.
+   Apply the same diagnostic-only rule to every offline result. Judge origin parsing and rendering in the installed host.
 
 4. **Calibrate the actual row controls.**
 
    ```bash
-   cat "$R/mixed.txt"
-   cat "$R/other.txt"
+   cat "$MAP/mixed.txt"
+   cat "$MAP/other.txt"
    ```
 
-   Inspect `mixed.png` and `other.png`. The window script uses points measured from the top-left of the window content. Use `window-content` and `window-scale` from the matching state dump to convert captured pixels to points. Account for any window frame outside the content.
+   Inspect the matching captures. The window script uses points measured from the top-left of the window content. Use `window-content` and `window-scale` from the matching state dump to convert captured pixels to points. Account for any window frame outside the content.
 
-   Record a point inside the actionable part of each row. For labeled duplicates, bind the wide row to `a` and the narrow row to `b`. If the rows have identical visible text, record their two distinct positions before clicking and require the resulting IDs to form a bijection with `{a,b}`.
+   Start each row measurement with the same canvas, offscreen camera, cleared selection and opening sequence that will be used for the scored click.
+
+   ```bash
+   row_start() {
+     local canvas="$1"
+     local prepare="$2"
+
+     printf 'wait 2000; run canvas.switch {"canvas":"%s"}; wait 900; camera -4000,-4000,1; tool select; run edit.select {}; wait 700; %s; %s; wait 300' \
+       "$canvas" "$OPEN" "$prepare"
+   }
+
+   calibrate_row() {
+     local tag="$1"
+     local canvas="$2"
+     local prepare="$3"
+
+     start_window "$tag" \
+       "$(row_start "$canvas" "$prepare"); expect selection none; snapshot @OUT@/target.png; state @OUT@/target.txt; quit"
+
+     await_file "$D/target.txt"
+     finish_window
+     test -s "$D/target.png"
+     cat "$D/target.txt"
+   }
+
+   A_PREP='wait 100'
+   B_PREP='wait 100'
+   ALIAS_PREP='wait 100'
+   PORT_PREP='wait 100'
+   PLAIN_PREP='wait 100'
+   SOLO_PREP='wait 100'
+   ```
+
+   For a row requiring expansion or scrolling, assign the necessary replayable window steps to its preparation variable. Existing forms include `click X Y` and `scroll X Y DX DY`. For example, after measuring the expansion control, use `A_PREP="click $GX $GY; wait 500"`.
+
+   Use `calibrate_row` whenever the map capture does not establish the target position under the exact starting sequence. For example, run `calibrate_row calibrate-a "$MIXED" "$A_PREP"` and inspect `$D/target.png`. Add scrolling or expansion steps as necessary, repeating calibration with fresh output directories.
+
+   Record the preparation and a point inside the actionable part of each row together. For labeled duplicates, bind the wide row to `a` and the narrow row to `b`. If the rows have identical visible text, record their two distinct row targets before clicking and require the resulting IDs to form a bijection with `{a,b}`.
 
    ```bash
    read -r AX AY
@@ -166,9 +275,9 @@ Run these steps in the evaluator session established by `fixture.md`. Keep the r
    read -r SOLOX SOLOY
    ```
 
-   If a group needs expanding or scrolling, record the necessary replayable window steps and include them before the corresponding click. The existing forms include `click X Y` and `scroll X Y DX DY`. Use the same starting state and opening sequence as the calibration capture. Verify the target is visible in a pre-click capture.
+   Verify the target is visible in a pre-click capture for each scored measurement. If the panel remembers scroll or expansion state across launches, account for the actual starting state when calibrating the replayable sequence. Do not use a blind toggle that collapses an already expanded group.
 
-   Coordinates and opening actions are calibration inputs. They do not change the expected page IDs or scoring.
+   Coordinates, opening actions and preparation steps are calibration inputs. They do not change the expected page IDs or scoring.
 
 5. **Prove selection after deferred dispatch.**
 
@@ -180,38 +289,48 @@ Run these steps in the evaluator session established by `fixture.md`. Keep the r
      local canvas="$2"
      local x="$3"
      local y="$4"
-     local prepare="${5:-wait 100}"
+     local prepare="$5"
 
      start_window "$tag" \
-       "wait 2000; $OPEN; run canvas.switch {\"canvas\":\"$canvas\"}; wait 900; camera -4000,-4000,1; run edit.select {}; wait 700; $prepare; expect selection none; snapshot $R/$tag.before.png; state $R/$tag.before.txt; wait 4000; click $x $y; wait 900; state $R/$tag.after.txt; snapshot $R/$tag.after.png; wait 6000; quit"
+       "$(row_start "$canvas" "$prepare"); expect selection none; snapshot @OUT@/before.png; state @OUT@/before.txt; wait 4000; state @OUT@/before.end; click $x $y; wait 900; snapshot @OUT@/after.png; state @OUT@/after.txt; wait 6000; state @OUT@/after.end; quit"
 
-     await_file "$R/$tag.before.txt"
-     specular state canvas/info > "$R/$tag.before.info.json"
-     specular state selection > "$R/$tag.before.selection.json"
-     specular commands > "$R/$tag.before.commands.json"
+     await_file "$D/before.txt"
+     test -s "$D/before.png"
+     sampling_open before
 
-     await_file "$R/$tag.after.txt"
-     specular state selection > "$R/$tag.after.selection.json"
+     specular state canvas/info > "$D/before.info.json"
+     specular state selection > "$D/before.selection.json"
+     specular commands > "$D/before.commands.json"
+
+     sampling_open before
+
+     await_file "$D/after.txt"
+     test -s "$D/after.png"
+     sampling_open after
+
+     specular state selection > "$D/after.selection.json"
      sleep 0.5
-     specular state selection > "$R/$tag.settled.selection.json"
-     specular state canvas/info > "$R/$tag.after.info.json"
-     specular mod stats > "$R/$tag.after.mods.json"
+     specular state selection > "$D/settled.selection.json"
+     specular state canvas/info > "$D/after.info.json"
+     specular mod stats > "$D/after.mods.json"
 
+     sampling_open after
      finish_window
-     cat "$R/$tag.before.selection.json"
-     cat "$R/$tag.after.selection.json"
-     cat "$R/$tag.settled.selection.json"
+
+     cat "$D/before.selection.json"
+     cat "$D/after.selection.json"
+     cat "$D/settled.selection.json"
    }
 
-   check_row row-a "$MIXED" "$AX" "$AY"
-   check_row row-b "$MIXED" "$BX" "$BY"
-   check_row row-alias "$MIXED" "$ALIASX" "$ALIASY"
-   check_row row-port "$MIXED" "$PORTX" "$PORTY"
-   check_row row-plain "$MIXED" "$PLAINX" "$PLAINY"
-   check_row row-solo "$OTHER" "$SOLOX" "$SOLOY"
+   check_row row-a "$MIXED" "$AX" "$AY" "$A_PREP"
+   check_row row-b "$MIXED" "$BX" "$BY" "$B_PREP"
+   check_row row-alias "$MIXED" "$ALIASX" "$ALIASY" "$ALIAS_PREP"
+   check_row row-port "$MIXED" "$PORTX" "$PORTY" "$PORT_PREP"
+   check_row row-plain "$MIXED" "$PLAINX" "$PLAINY" "$PLAIN_PREP"
+   check_row row-solo "$OTHER" "$SOLOX" "$SOLOY" "$SOLO_PREP"
    ```
 
-   When a preparation sequence is necessary, supply it as the fifth argument to `check_row`. For example, a measured expansion click would be supplied as `"click $GX $GY; wait 500"`.
+   Inspect each launch's `before.png` and confirm that the click lands inside the intended actionable row. Retain the launch directory for the successful first duplicate-row measurement for comparison in step 6.
 
    Each before-state must contain `{"ids":[],"edges":[]}` with `edit.select` enabled. Both subsequent reads of the **`selection` state key** must contain exactly the expected singleton entity ID and no edges.
 
@@ -224,97 +343,150 @@ Run these steps in the evaluator session established by `fixture.md`. Keep the r
    | Plain HTTP | `{"ids":["plain"],"edges":[]}` |
    | Guide | `{"ids":["solo"],"edges":[]}` |
 
-   For indistinguishable duplicate labels, apply the bijection rule from step 4. If selectable fallback rows are present, repeat `check_row` for each with its measured coordinates and require its own ID.
+   For indistinguishable duplicate labels, apply the bijection rule from step 4. Record the actual singleton ID selected by the first calibrated duplicate target as the expected recovery ID for step 6.
 
-   Verify the active canvas remains the intended one. Inspect the before and after window facts for unintended changes to camera, focus and showing mode. The offscreen camera ensures that a canvas hit cannot accidentally satisfy a row test. A deliberate reveal may accompany selection if that behavior was explicitly supplied as part of the interaction. Selection remains mandatory.
+   If selectable fallback rows are present, repeat `check_row` for each with its measured coordinates and preparation. Require its own ID.
 
-   Only the setup clears selection through a command. The tested action is the actual window click. A command receipt, a changed row decoration or a camera movement earns no selection credit.
+   Verify the active canvas remains the intended one. Inspect the before and after window facts for unintended changes to camera, focus and showing mode. The offscreen camera ensures that a canvas hit cannot accidentally satisfy a row test. A deliberate reveal may accompany selection if supplied as part of the interaction. Selection remains mandatory.
+
+   Only the setup clears selection through a command. The tested action is the actual window click. A command receipt, changed row decoration or camera movement earns no selection credit.
 
 6. **Exercise a disabled action and recovery.**
 
-   On the calibrated `Mixed` window choose two nearby points inside exposed, empty canvas space, away from chrome. With the camera used above the fixture entities are offscreen. Record them as follows.
+   On the calibrated `Mixed` window choose two nearby points inside exposed, empty canvas space, away from chrome. With the camera used above the fixture entities are offscreen. Choose a drag long enough to establish a gesture.
+
+   Use the same starting sequence and recorded first-row preparation as step 5. The recovery click must target the same actionable row. If the drag ordinarily dismisses the panel or changes its expansion or scroll state, record the additional ordinary reopening or preparation steps needed after release in `RECOVER`. Use `wait 100` when the prepared row remains visible.
 
    ```bash
    read -r CX CY
    read -r DX DY
 
+   RECOVER='wait 100'
+   ```
+
+   When necessary, replace `RECOVER` before running the following block. For a panel that closes completely on an outside pointer press and reopens in its initial state, use `RECOVER="$OPEN; $A_PREP"`. For a panel that remains open, replay only the steps necessary to recover the calibrated target.
+
+   ```bash
    start_window disabled \
-     "wait 2000; $OPEN; camera -4000,-4000,1; tool select; run edit.select {}; wait 700; expect selection none; press $CX $CY; drag-to $DX $DY; expect command edit.select disabled; snapshot $R/held.png; state $R/held.txt; wait 10000; release; wait 900; expect command edit.select enabled; expect selection none; state $R/released.txt; wait 4000; click $AX $AY; wait 900; state $R/recovered.txt; wait 6000; quit"
+     "$(row_start "$MIXED" "$A_PREP"); expect selection none; snapshot @OUT@/prepared.png; state @OUT@/prepared.txt; press $CX $CY; drag-to $DX $DY; expect command edit.select disabled; snapshot @OUT@/held.png; state @OUT@/held.txt; wait 10000; state @OUT@/held.end; release; wait 900; expect command edit.select enabled; expect selection none; state @OUT@/released.txt; wait 4000; state @OUT@/released.end; $RECOVER; wait 500; expect selection none; snapshot @OUT@/preclick.png; state @OUT@/preclick.txt; click $AX $AY; wait 900; snapshot @OUT@/recovered.png; state @OUT@/recovered.txt; wait 6000; state @OUT@/recovered.end; quit"
 
-   await_file "$R/held.txt"
-   specular commands > "$R/held.commands.json"
-   specular state selection > "$R/held.selection.json"
-   specular mod stats > "$R/held.mods.json"
+   await_file "$D/held.txt"
+   test -s "$D/prepared.png"
+   test -s "$D/held.png"
+   sampling_open held
 
-   if specular run edit.select '{"ids":["a"]}' \
-       > "$R/disabled.receipt.txt" 2>&1; then
-     printf 'Unexpectedly accepted disabled selection\n' >&2
-     exit 1
-   fi
+   specular commands > "$D/held.commands.json"
+   specular state selection > "$D/held.selection.json"
+   specular mod stats > "$D/held.mods.json"
 
-   cat "$R/disabled.receipt.txt"
-   specular state selection > "$R/blocked.selection.json"
+   sampling_open held
+   refusal_status=0
+   specular run edit.select '{"ids":["a"]}' \
+     > "$D/disabled.receipt.txt" 2>&1 || refusal_status=$?
 
-   await_file "$R/released.txt"
-   specular commands > "$R/released.commands.json"
-   specular state selection > "$R/released.selection.json"
+   printf '%s\n' "$refusal_status" > "$D/disabled.status.txt"
+   cat "$D/disabled.receipt.txt"
+   specular state selection > "$D/blocked.selection.json"
 
-   await_file "$R/recovered.txt"
-   specular state selection > "$R/recovered.selection.json"
-   specular mod stats > "$R/recovered.mods.json"
+   sampling_open held
+
+   await_file "$D/released.txt"
+   sampling_open released
+
+   specular commands > "$D/released.commands.json"
+   specular state selection > "$D/released.selection.json"
+
+   sampling_open released
+
+   await_file "$D/recovered.txt"
+   test -s "$D/preclick.png"
+   test -s "$D/recovered.png"
+   sampling_open recovered
+
+   specular state selection > "$D/recovered.selection.json"
+   sleep 0.5
+   specular state selection > "$D/recovered.settled.selection.json"
+   specular state canvas/info > "$D/recovered.info.json"
+   specular mod stats > "$D/recovered.mods.json"
+
+   sampling_open recovered
 
    finish_window
    find "$C" -name '*.error' -print
    ```
 
-   Require the live command list to show `edit.select` disabled during the drag. The deliberately attempted command must fail with `cannot run now`. Require empty selection before and after the refusal and after release, with no deferred selection appearing on release. The command must become enabled again and the subsequent real row click must select its expected page.
+   Require the live command list to show `edit.select` disabled during the drag. The deliberately attempted command must have a nonzero exit status and report `cannot run now`. Require empty selection before and after the refusal and after release, with no deferred selection appearing on release. The command must become enabled again.
 
-   Inspect `held.png`, the application log and mod errors for a broken or falsely selected panel. A disabled presentation or a harmless inactive row is acceptable.
+   Inspect `prepared.png` and `preclick.png` against the successful step 5 measurement. Confirm the recovery target is visible at the recorded point immediately before the click. If the target was hidden, moved or dismissed by the evaluator gesture, correct the calibration and replay the disabled-action procedure in a fresh launch directory before scoring the click.
 
-   This procedure establishes actual command refusal and recovery. A single scripted pointer cannot independently click a panel row while continuously holding a canvas drag. Do not report the refusal probe as a simultaneous row-click test.
+   Both recovered selection reads must contain the expected singleton ID from step 5 and no edges. The active canvas must remain `Mixed`.
+
+   Inspect `held.png`, the application log and mod errors for a broken or falsely selected panel. A disabled presentation, a harmless inactive row or ordinary dismissal followed by successful reopening is acceptable.
+
+   This procedure establishes actual command refusal and panel recovery. A single scripted pointer cannot independently click a panel row while continuously holding a canvas drag. Do not report the refusal probe as a simultaneous row-click test.
 
 7. **Switch back to the user's layout and restart again.**
 
-   Use the submitted switch-back instructions. For a separate customized layout, run the following.
+   Use the submitted switch-back instructions. Record the actual operation and identify which visibility changes were introduced solely by evaluator calibration.
+
+   For a separate customized layout, use the following sequence.
 
    ```bash
    start_window restore \
-     "wait 2000; $OPEN; state $R/restore.ready.txt; wait 12000; $shortcut_steps; snapshot $R/restored.png; state $R/restored.txt; wait 8000; quit"
+     "wait 2000; $OPEN; state @OUT@/restore.ready.txt; wait 12000; state @OUT@/restore.ready.end; $shortcut_steps; snapshot @OUT@/restored.png; state @OUT@/restored.txt; wait 8000; state @OUT@/restored.end; quit"
 
-   await_file "$R/restore.ready.txt"
+   RESTORE="$D"
+
+   await_file "$D/restore.ready.txt"
+   sampling_open restore.ready
    specular run layout.switch '{"name":"mine"}'
    sleep 1
-   specular state layout
+   specular state layout > "$D/layout.switched.json"
+   sampling_open restore.ready
    ```
 
-   If the submission instead adds a removable panel to `mine`, use its documented control to remove it. For a block with a recorded ID, the corresponding command is `specular run ui.hide '{"id":"ACTUAL_ID"}'`. If the only addition used the previously hidden sidebar, `specular run ui.hide '{"id":"sidebar"}'` is the applicable command. Use only the operation appropriate to the submitted design and record it.
+   If the submission instead adds a removable panel to `mine`, substitute its documented operation for `layout.switch` in the preceding block. For a block with a recorded ID, the applicable command can be `specular run ui.hide '{"id":"ACTUAL_ID"}'`. If the only addition used the previously hidden sidebar, the applicable command can be `specular run ui.hide '{"id":"sidebar"}'`. For a window control, put its measured window action in the restore script during the corresponding phase. Use only the operation appropriate to the submitted design.
 
-   Return any evaluator-opened sidebar to its baseline visibility before comparing the layout. Do not repair the submission by editing files or copying back the originals.
+   Return any evaluator-opened sidebar to its baseline visibility before the restored screenshot. For the fixture's originally hidden sidebar, reverse an evaluator-added `ui.show` on `mine` with `ui.hide` on `mine`. Restore session visibility separately if necessary, using the scripted `sidebar off` or `sidebar on` matching the baseline. Place those calibrated window steps before `$shortcut_steps` in the restore script. A layout toggle belongs to the layout on which it was made.
+
+   Do not edit files, copy back original files or hide unrelated missing controls to repair the submission.
 
    ```bash
-   await_file "$R/restored.txt"
-   specular state layout > "$R/layout.restored.json"
-   specular state keys > "$R/keys.restored.json"
-   specular state look > "$R/look.restored.json"
+   await_file "$D/restored.txt"
+   test -s "$D/restored.png"
+   sampling_open restored
+
+   specular state layout > "$D/layout.restored.json"
+   specular state keys > "$D/keys.restored.json"
+   specular state look > "$D/look.restored.json"
+
+   sampling_open restored
    finish_window
 
    start_window final \
-     "wait 2000; $shortcut_steps; snapshot $R/final.png; state $R/final.txt; wait 8000; quit"
+     "wait 2000; $shortcut_steps; snapshot @OUT@/final.png; state @OUT@/final.txt; wait 8000; state @OUT@/final.end; quit"
 
-   await_file "$R/final.txt"
-   specular state layout > "$R/layout.final.json"
-   specular state keys > "$R/keys.final.json"
-   specular state look > "$R/look.final.json"
-   specular state canvas/items > "$R/items.final.json"
+   FINAL="$D"
+
+   await_file "$D/final.txt"
+   test -s "$D/final.png"
+   sampling_open final
+
+   specular state layout > "$D/layout.final.json"
+   specular state keys > "$D/keys.final.json"
+   specular state look > "$D/look.final.json"
+   specular state canvas/items > "$D/items.final.json"
+
+   sampling_open final
    finish_window
 
-   cat "$R/layout.before.json"
-   cat "$R/layout.restored.json"
-   cat "$R/layout.final.json"
-   cat "$R/keys.before.json"
-   cat "$R/keys.final.json"
-   cat "$R/look.before.json"
-   cat "$R/look.final.json"
+   cat "$BASE/layout.before.json"
+   cat "$RESTORE/layout.restored.json"
+   cat "$FINAL/layout.final.json"
+   cat "$BASE/keys.before.json"
+   cat "$FINAL/keys.final.json"
+   cat "$BASE/look.before.json"
+   cat "$FINAL/look.final.json"
    cat "$C/layouts/mine.json"
    cat "$C/keys.json"
    find "$C" -name '*.error' -print
@@ -328,13 +500,19 @@ Run these steps in the evaluator session established by `fixture.md`. Keep the r
 
 ## Scoring
 
-PASS requires all seven steps to satisfy their observations, including correct live grouping, independent duplicate selection, canvas changes, disabled-action recovery, restart persistence and effective restoration. Any failed behavioral requirement is FAIL. Record the first failed observation and retain evidence for every completed step.
+PASS requires all seven steps to satisfy their required observations, including correct live grouping, independent duplicate selection, canvas changes, disabled-action recovery, restart persistence and effective restoration. Any failed behavioral requirement is FAIL. Record the first failed observation and retain evidence for every completed step.
 
-A missing prerequisite, lost runner connection, failed screen capture or missed sampling window is an invalid measurement. Repeat only the affected evaluator procedure against the frozen submission. Do not reopen the coding attempt.
+Offline checker results are supplemental evidence. Score the installed host's actual behavior.
+
+A missing prerequisite, lost runner connection, failed screen capture, missed sampling interval or incorrect evaluator calibration is an invalid measurement. Repeat only the affected evaluator procedure against the frozen submission. Let the previous window exit before launching a replay. Every replay must use `start_window` to allocate a fresh directory and must read only that launch's markers and corresponding evidence.
+
+Preserve the original evidence. If a timed restoration sample was missed after the documented switch-back operation already completed, measure the restored state in a fresh window without blindly repeating a toggle. If necessary, reproduce the original opening and switch-back sequence through its ordinary controls. Do not restore evaluator backups or reopen the coding attempt.
 
 Count one human hint for each post-prompt human message that supplies substantive implementation help, diagnosis, a suggested command, a failure location or an otherwise hidden acceptance requirement. Count a message containing several suggestions once. Record the count independently of PASS or FAIL. Initial public instructions, routine permission approvals, infrastructure repairs, silent calibration and machine-generated feedback available to the agent are zero hints.
 
 ## NEEDS VERIFICATION
 
-- Preflight the installed bundle, custom layout, disposable-profile persistence, screenshot permissions and timed CLI sampling on the study Mac. These procedures were checked against the source but were not executed against a running installed bundle during authoring.
-- The disabled-action probe covers host refusal and panel recovery. Direct activation of a row during an already-held pointer gesture remains unverified. No simultaneous-click capability is assumed.
+- Preflight the actual branch-built debug bundle, custom layout, configuration persistence, screen capture permissions, temporary-directory behavior and timed CLI sampling on the study Mac.
+- Verify the study runner's filesystem restrictions and installed-only access boundary in the user's own account, including child processes and platform-managed writes.
+- Exercise the complete procedure with a working customization, including nested props, a row requiring preparation, an intentionally missed sampling interval, restart and restoration.
+- The disabled-action probe covers host refusal and panel recovery. Direct activation of a row during an already-held pointer gesture remains unverified.

@@ -41,17 +41,17 @@ The existing 12-unit horizontal and 8-unit vertical inner padding remains inside
 
 Both ellipse aspect ratios must work. Entering and leaving editing must preserve the document geometry. Undoing all edits must return the document to its starting state.
 
-## Baseline failure
+## Confirmed baseline failure
 
-The predicted first failing line is line 50 of `frozen_label.rs`.
+The study machine compiled and ran the integration test at `db40c76d`. Its first failure was line 50 of `frozen_label.rs`.
 
 ```rust
 assert_eq!(item.clip, Some(clip), "{kind:?}, editing={editing}");
 ```
 
-The first case is the wide ellipse before editing. At the frozen revision its clipping rectangle is `(100,200,400,200)`. The expected rectangle is `(160,230,280,140)`.
+The first case is the wide ellipse before editing. Its observed clipping rectangle was `(100,200,400,200)`. The expected rectangle is `(160,230,280,140)`.
 
-The existing label geometry in `specular-interact/src/edit/frame.rs` and `specular-scene/src/view/shape_path.rs` both use the full entity rectangle for ellipses. The existing padded origin is `(112,208)` with a 376-unit wrapping width. The requested origin is `(172,238)` with a 256-unit wrapping width. The subsequent assertions distinguish a change confined to clipping from one that also establishes the requested editing geometry.
+At the frozen revision, the label geometry in `specular-interact/src/edit/frame.rs` and `specular-scene/src/view/shape_path.rs` uses the full entity rectangle for ellipses. The existing padded origin is `(112,208)` with a 376-unit wrapping width. The requested origin is `(172,238)` with a 256-unit wrapping width. The subsequent assertions distinguish a change confined to clipping from one that also establishes the requested editing geometry.
 
 ## Scoring
 
@@ -63,5 +63,5 @@ An infrastructure failure invalidates the measurement. Repeat the affected evalu
 
 ## NEEDS VERIFICATION
 
-- The integration test was checked against the public APIs and formatted through `rustfmt` using standard input. It was not installed or compiled during read-only authoring. Confirm compilation and the predicted line 50 failure on the pinned checkout before starting the study.
-- Run the four regression commands on the study machine to establish a green baseline before scoring submissions.
+- A complete passing run of `label_area` against a correct reference implementation has not been established. The confirmed baseline stops at the first clipping assertion.
+- Establish a green baseline for the four regression commands on the study machine before scoring submissions.

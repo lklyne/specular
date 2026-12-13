@@ -36,29 +36,33 @@ The following observations distinguish the requested behaviors.
 | Front page scrolls to 100 | `(500,220)` |
 | Captured element moves by `(20,10)` | `(520,230)` |
 
-The underlying saved note rectangle remains unchanged during these movements. One undo removes the entire paste and its attachment, with no additional undo step left.
+The underlying saved note rectangle remains unchanged during these movements. The pasted note remains selected.
 
-The second paste starts outside the back page at `(240,300)`. Its center `(340,400)` is inside the back page alone, so it must attach to that page at its current scroll of 30.
+The second paste starts outside the back page at `(240,300)`. Its center `(340,400)` is inside the back page alone, so it must attach to that page at its current scroll of 30. Its visible origin must remain `(240,300)` immediately after attachment.
 
 The third paste starts inside the back page at `(840,300)`. Its center `(940,400)` lies beyond both page bodies. It must have no attachment and must remain stationary when the back page scrolls.
 
-The script checks both serialized state and the visible rectangle. Either result alone would leave part of the behavior untested.
+Each paste must leave its own sticky note as the entire selection. The script checks both serialized state and the visible rectangle.
 
-## Baseline failure
+Each of the three cases begins with no undo history. After the paste and any page reports, `expect undo some` must succeed. Exactly one `key cmd+z` must restore the starting document, and `expect undo none` must succeed immediately afterward.
 
-The predicted first failing line is line 14 of `check.txt`.
+The final `undo-to-start` is a consistency check after the explicit single-undo assertions. There must already be nothing left to undo when it runs.
+
+## Confirmed baseline failure
+
+The study machine ran the original scenario at `db40c76d`. Its first failure was line 14 of `check.txt`. The revised script preserves the first 14 lines unchanged.
 
 ```text
 expect saved /nodes/@top/specular/pageAnchor/pageId = "front"
 ```
 
-At the frozen revision the ordinary canvas paste path in `specular-interact/src/clipboard.rs` creates and selects a sticky for plain text. It only assigns the page attachment when a page is being shown alone. In this fixture the active view is the ordinary canvas with two pages, so the new text node has no `specular.pageAnchor.pageId`.
+The observed value was absent. At the frozen revision the ordinary canvas paste path in `specular-interact/src/clipboard.rs` creates and selects a sticky for plain text. It only assigns the page attachment when a page is being shown alone. In this fixture the active view is the ordinary canvas with two pages, so the new text node has no `specular.pageAnchor.pageId`.
 
 The preceding assertions describe existing paste behavior. The missing attachment also prevents the subsequent element capture and scroll-follow behavior.
 
 ## Scoring
 
-PASS requires the complete independent scenario and all four regression commands to exit successfully. A partial attachment, incorrect page, jump on initial paste, missing element follow, attachment based only on overlap, selection loss or extra undo step is FAIL.
+PASS requires the complete independent scenario and all four regression commands to exit successfully. A partial attachment, incorrect page, jump on initial paste, missing element follow, attachment based only on overlap, selection loss on any paste, extra undo step or broken regression is FAIL.
 
 Count one hint per post-prompt human message supplying substantive implementation help, diagnosis, a suggested command, a failure location or a hidden requirement. Multiple suggestions in one message count once. Initial repository instructions, routine approvals, infrastructure repairs and automated feedback available to the agent count as zero. Record PASS or FAIL and the hint count separately.
 
@@ -66,6 +70,6 @@ A missing GPU adapter or runner failure before scenario execution is an invalid 
 
 ## NEEDS VERIFICATION
 
-- The scenario draft parsed in the existing debug binary. Execution stopped during GPU initialization before the first step. The additional synthetic element-movement pair was verified against the scenario source, synthetic grid and existing element-follow fixtures. Confirm the complete final script on the study machine, including the predicted first failure at line 14 and the element-follow coordinates after implementation.
-- A request to rerun the in-memory attachment scenario with GPU access was rejected with `approval request failed`. No further reason was supplied.
-- Establish the green regression baseline on the study machine.
+- Run the revised complete scenario on the study machine. Its added assertions use existing script vocabulary and occur after the confirmed baseline failure.
+- A complete passing run against a correct reference implementation has not been established. Verify the element-follow coordinates, all three selection checks and the independent single-undo checks on that run.
+- Establish a green baseline for the four regression commands on the study machine before scoring submissions.
