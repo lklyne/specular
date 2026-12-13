@@ -1381,7 +1381,7 @@ Six small gaps the run and the replay had turned up, chosen by Lyle.
 
 | Gap | Commit | Check |
 |---|---|---|
-| `mod clone` wrote into the CLI's own app home, and `--use` claimed a switch it had not seen | `ec3c5c5f` | CLI case `mod_clone_writes_into_the_running_apps_home`: fails with the old CLI, passes with the new. `GET /mods` gained `folder` |
+| `mod clone` wrote into the CLI's own app home, and `--use` claimed a switch it had not seen | `ec3c5c5f` | CLI case `mod_clone_writes_into_the_running_apps_home` (since renamed `mod_clone_writes_only_where_it_is_sure`): fails with the old CLI, passes with the new. `GET /mods` gained `folder` |
 | The CLI and Kit scenario runs wrote to the real error log | `bef83953` | the `--cli` suite run with a marker file: the real log is not newer |
 | `CommandSpec`'s args text and the API's `selection` were compared in a table only | `0b051c0c` | `the_edit_select_help_names_the_keys_its_parser_reads` (`specular-mods/tests/shipped.rs`) and `select_then_read_the_selection` (`specular-api/tests/api/verbs.rs`) |
 | The shipped sidebar's rows, heads and `+` had no control names | `f67d119c` | `the_sidebar_shows_every_control…` asserts each listed id is marked; `run.sh --kit sidebar` passes |
@@ -1496,3 +1496,46 @@ two.
   a compliant run needs a declared, repaired baseline, an enforced
   filesystem sandbox, and a new held-back task. That is a new study, not
   a replay.
+
+## Round one after the third review (2026-12-13)
+
+Three agents at once in one worktree, each running its checks before each
+commit. Their gates overlapped (two transient failures from the shared
+build folder), so the full gate was run again alone at the end.
+
+| Finding or gap | Commit | Check |
+|---|---|---|
+| `mod clone` could reach a real profile | `9e29b75c` | five tests in `specular-cli/tests/mod_clone.rs` against a stand-in app; four fail on the old CLI |
+| The CLI case trusted the reported folder and deleted fixed names | `e232ec0d` | case `mod_clone_writes_only_where_it_is_sure`; fails on the CLI of `b2fe5095` |
+| The wrappers inherited `SPECULAR_*`; the offline clone made a shared session file | `733345ae` | a stub app that dumps its environment; a test that no session file appears |
+| Route inventory stale | `2578a13d` | `routes.rs` |
+| The CLI run's folder had a doubled slash under macOS's `TMPDIR` | `a86bcc59` | `run.sh --cli`: 19 of 20 before, 20 after |
+| The sidebar test could not see swapped marks | `5b64a95b` | swapping two rows' marks fails it |
+| `#rgb` text colour broke the sidebar; `#rgb` item colour broke watercolor | `8d6275ed` | `the_row_colours_take_every_hex_form`; two rows in the watercolor test |
+| `mod check` passed an unknown icon and an understated `api` | `376a95bb` | `every_shipped_mod_names_real_icons_and_its_true_api`, `the_guide_lists_every_icon_by_name`; 15 shipped manifests raised |
+| The ownership rule left out generated files and `lib/` | `d6107658` | read against `shipped.rs` and gpui-shell's `typings.rs` |
+| A mod's own button could not be pressed from the CLI | `ae0ddddf`, `1db4016d` | `control_press_clicks_a_mod_mark_only_while_drawn_and_a_model_control_comes_first`; scenario `kit/mod-press`; by hand over HTTP against an isolated window |
+
+`mod clone` now writes only where it is sure: into the running app's
+home when the environment agrees or is silent; nowhere, with a refusal
+naming both folders, when they disagree or the app's answer is unusable;
+into the environment's home only when no app is running.
+
+`control.press` on a name the app does not model clicks a mod's mark
+where the window draws it, by GPUI's own dispatch (no posted OS event, no
+activation, no pointer move). A mark under a dialog, overlay or held drag
+is not pressable. While such a click is handled, the window's own
+commands (`app.quit`, `app.settings`) are refused. Limits: the reply
+returns before the click; only `Icon` and `Favicon` marks; a handler that
+defers its work is outside the guard. The scenario was not run against
+the old code.
+
+The `api` check is a static scan of `mod.json` keys, names imported from
+`"specular"`, and literal `run("…")` and `state("…")` names. It does not
+see what a version added to arguments or fields, nor names built at
+runtime.
+
+Gate at `a86bcc59`, run alone: fmt and clippy clean, 374 tests,
+65 scenarios, 20 CLI cases, tsc exit 0, `run.sh --kit sidebar
+quit-at-rest` and `kit/mod-press` pass, the real error log not newer
+than the run's marker.
