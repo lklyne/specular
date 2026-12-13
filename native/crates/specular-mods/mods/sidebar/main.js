@@ -30,9 +30,11 @@ const PILL_INSET = 4;
 const CLEAR = "#00000000";
 // The active row's rim, at half the divider's strength.
 const RIM = 1;
-// A look's colour may be `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`.
+// A look's colour may be `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`: its
+// digits as `rrggbb` or `rrggbbaa`.
+const digitsOf = (hex) => (hex.length <= 5 ? [...hex.slice(1)].map((d) => d + d).join("") : hex.slice(1));
 const faint = (hex) => {
-  const digits = hex.length <= 5 ? [...hex.slice(1)].map((d) => d + d).join("") : hex.slice(1);
+  const digits = digitsOf(hex);
   const alpha = digits.length === 8 ? parseInt(digits.slice(6), 16) : 255;
   return `#${digits.slice(0, 6)}${Math.round(alpha / 2).toString(16).padStart(2, "0")}`;
 };
@@ -55,7 +57,7 @@ const HEAD_TEXT = 11;
 // A canvas row at rest: darker than a project head (`textMuted`), lighter
 // than the row shown (`text`). `text` at this alpha, in both themes.
 const ROW_ALPHA = "c8";
-const rowText = (k) => k.text.slice(0, 7) + ROW_ALPHA;
+const rowText = (k) => `#${digitsOf(k.text).slice(0, 6)}${ROW_ALPHA}`;
 
 const label = (text) => div().min_w(0).truncate().line_height(LABEL_LINE).child(text);
 

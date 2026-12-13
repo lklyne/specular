@@ -16,10 +16,15 @@ const PAD = 14;
 const brushColor = () => shared("watercolor/color") || COLORS[0];
 const nextColor = (color) => COLORS[(COLORS.indexOf(color) + 1) % COLORS.length];
 
-/** The washes in `color` along `points`. */
+// An item's colour may be `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`: its
+// digits as `rrggbb` or `rrggbbaa`.
+const digitsOf = (hex) => (hex.length <= 5 ? [...hex.slice(1)].map((d) => d + d).join("") : hex.slice(1));
+
+/** The washes in `color` along `points`, each at its own alpha. */
 function washes(color, points = []) {
+  const rgb = digitsOf(color).slice(0, 6);
   return WASHES.map(([alpha, line, speed]) =>
-    ({ type: "path", points, stroke: color + alpha, line, taper: true, speed }));
+    ({ type: "path", points, stroke: `#${rgb}${alpha}`, line, taper: true, speed }));
 }
 
 function place(points, color) {

@@ -353,18 +353,22 @@ fn the_sidebar_renders_on_change_only_and_inside_a_frame(cx: &mut TestAppContext
     );
 }
 
+/// The active row's rim is half the divider and a row at rest is `text` at
+/// its own alpha, whichever hex form the look writes them in. A drawn
+/// colour takes no `#rgba`, so `text` (drawn as is on the active row) has
+/// the other three.
 #[gpui::test]
-fn the_active_row_rim_is_half_the_divider_in_every_hex_form(cx: &mut TestAppContext) {
+fn the_row_colours_take_every_hex_form(cx: &mut TestAppContext) {
     let app = app_with_projects();
-    for (divider, rim) in [
-        ("#abc", "#aabbcc80"),
-        ("#abc8", "#aabbcc44"),
-        ("#aabbcc", "#aabbcc80"),
-        ("#aabbcc88", "#aabbcc44"),
+    for (divider, rim, text) in [
+        ("#abc", "#aabbcc80", "#abc"),
+        ("#abc8", "#aabbcc44", "#abc"),
+        ("#aabbcc", "#aabbcc80", "#aabbcc"),
+        ("#aabbcc88", "#aabbcc44", "#aabbcc88"),
     ] {
         let mut loaded = Loaded::new(&app, "sidebar", json!({}), SIZE, cx);
         let mut look = state(app.app())["look"].clone();
-        look["colors"] = json!({ "divider": divider });
+        look["colors"] = json!({ "divider": divider, "text": text });
         loaded.hosting.revisions.borrow_mut().publish("look", look);
         let (panel, hosting) = (&loaded.panel, &loaded.hosting);
         loaded
@@ -372,5 +376,7 @@ fn the_active_row_rim_is_half_the_divider_in_every_hex_form(cx: &mut TestAppCont
             .update(|_, cx| panel.refresh_if_stale(hosting, cx));
         let tree = loaded.tree();
         assert!(tree.contains(rim), "{divider}: no `{rim}` rim in\n{tree}");
+        let rest = "#aabbccc8";
+        assert!(tree.contains(rest), "{text}: no `{rest}` row in\n{tree}");
     }
 }
