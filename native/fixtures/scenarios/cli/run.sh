@@ -32,8 +32,11 @@ cli="${CLI:-$target/specular-cli}"
 [[ -x "$app" ]] || { echo "missing app $app" >&2; exit 2; }
 [[ -x "$cli" ]] || { echo "missing CLI $cli" >&2; exit 2; }
 
-# Under TMPDIR, which macOS's mktemp passes over without a template.
-work="$(mktemp -d "${TMPDIR:-/tmp}/specular-cli.XXXXXX")"
+# Under TMPDIR, which macOS's mktemp passes over without a template. macOS
+# ends TMPDIR in a slash; a doubled one would make the app's paths and the
+# cases' differ as text.
+tmp="${TMPDIR:-/tmp}"
+work="$(mktemp -d "${tmp%/}/specular-cli.XXXXXX")"
 mkdir -p "$out" "$work/space" "$work/config"
 out="$(cd "$out" && pwd)"
 pid=""
