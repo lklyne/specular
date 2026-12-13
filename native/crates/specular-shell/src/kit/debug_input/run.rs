@@ -331,11 +331,7 @@ pub(super) async fn step(
         step @ (Do::Move(Place::Control(_)) | Do::Press(Place::Control(_))) => {
             hover_or_hold(step, cx).await?;
         }
-        Do::Wait(ms) => {
-            (cx.background_executor())
-                .timer(Duration::from_millis(ms))
-                .await;
-        }
+        Do::Wait(ms) => super::wait::wait(ms, cx).await,
         step @ (Do::Move(_)
         | Do::Press(_)
         | Do::DragTo(_)

@@ -38,6 +38,7 @@ mod menu;
 mod run;
 mod steps;
 mod us_keys;
+mod wait;
 mod window;
 
 use std::path::{Path, PathBuf};
