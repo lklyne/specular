@@ -219,11 +219,11 @@ against a real installed `gpui-kit.d.ts` that has the new block swapped in
 
 | Place | `canvas/items` | `selection` | `edit.select` |
 |---|---|---|---|
-| CommandSpec (`commands/edit.rs`) | n/a | n/a | args `{ids?: [entity id], edges?: [edge id]}`; "ids that name nothing are dropped"; `enabled: idle` |
+| CommandSpec (`commands/edit.rs`) | n/a | n/a | args `{ids?: [entity id], edges?: [edge id]}`; "ids that name nothing are dropped"; `enabled: idle`. Checked by `specular-mods/tests/shipped.rs` `the_edit_select_help_names_the_keys_its_parser_reads`: the args text names the keys `payloads.js` types, and the parser refuses a bad value under each |
 | Parser (`commands/args.rs` `items`/`texts`) | n/a | n/a | absent or null gives `[]`; a non-list, or a list with a non-string, is refused ("`ids` is a list of ids"); other keys are ignored |
 | Projection (`state/panels.rs`) | `{id, kind, label: string\|null, parent: string\|null}` plus a page's `url`, a text's `text`, a shape's `shape`/`text`/`custom`, a mod item's `mod`; file, group and drawing add nothing; a sticky is `"text"` | `{ids, edges}`, always both arrays | `drop_dangling` removes ids that name nothing |
 | Host (`host.rs`) | `null` until first published | same | `run` returns `{ok: true, name}` when accepted; throws on unknown, bad args or disabled |
-| CLI | `specular state canvas/items` is `state_key`, same shape | `specular state selection` same shape; `specular selection` is `GET /selection`, a different shape (`selectedEntityIds`/`selectedEdgeIds`/`selectedGroupId`) | `specular run edit.select '{..}'` goes through `run_named`; `cli/cases.py` covers it |
+| CLI | `specular state canvas/items` is `state_key`, same shape | `specular state selection` same shape; `specular selection` is `GET /selection`, a different shape (`selectedEntityIds`/`selectedEdgeIds`/`selectedGroupId`). Checked by `specular-api/tests/api/verbs.rs` `select_then_read_the_selection`: both shapes, and the same ids and edges in each | `specular run edit.select '{..}'` goes through `run_named`; `cli/cases.py` covers it |
 | Installed examples | `star/main.js` reads `item.custom` without narrowing | `status/main.js` guards with `\|\| {ids: [], edges: []}`; `dock` stringifies it | no shipped mod calls it |
 | SKILL.md (cli, `resources/`, `.claude/`) | not stated | only the `specular selection` row | not stated |
 | `specular.d.ts` | `any`; doc did not list file/group/drawing or the null label/parent; header said `api` 1.4 | `any` | `object` |

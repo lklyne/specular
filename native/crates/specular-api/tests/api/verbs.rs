@@ -43,6 +43,17 @@ fn select_then_read_the_selection() {
     });
     assert_eq!(done, json!({ "ok": true, "selection": selection }));
     assert_eq!(session.get("/selection").body, selection);
+    // `specular state selection` is the mods' `selection` key: the same
+    // items as `specular selection`, in the shape specular.d.ts declares.
+    let keyed = session.get("/state?key=selection").body;
+    assert_eq!(keyed, json!({ "ids": ["a", "c"], "edges": ["e1"] }));
+    assert_eq!(
+        (&keyed["ids"], &keyed["edges"]),
+        (
+            &selection["selectedEntityIds"],
+            &selection["selectedEdgeIds"]
+        )
+    );
     // An id that names nothing is dropped and reported.
     let partial = ok(
         &mut session,

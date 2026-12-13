@@ -12,7 +12,7 @@ use std::path::PathBuf;
 use gpui::{TestAppContext, VisualTestContext};
 use serde_json::{Map, Value, json};
 use specular_doc::{CustomShape, Entity, Kind, ModItem, Rect, Shape};
-use specular_interact::{STATE_KEYS, commands, run_named, state_key};
+use specular_interact::{STATE_KEYS, command, commands, run_named, state_key};
 use specular_mods::{HOST_COMPONENTS, check, fresh_state, shipped};
 use specular_testkit::{
     TestApp, connected, document, drawing, file, group, inside, labelled, page, sticky, text,
@@ -115,6 +115,55 @@ fn the_typed_payloads_are_what_the_app_publishes() {
             ),
             (outcome, _) => panic!("{args}: {outcome:?}"),
         }
+    }
+}
+
+/// The keys a command's `args` help names: `{ids?: [entity id], edges?:
+/// [edge id]}` names `ids` and `edges`.
+fn help_keys(help: &str) -> Vec<String> {
+    let inner = help.trim().trim_start_matches('{').trim_end_matches('}');
+    let mut keys = Vec::new();
+    let mut depth = 0;
+    let mut start = 0;
+    for (at, c) in inner.char_indices() {
+        match c {
+            '[' | '{' => depth += 1,
+            ']' | '}' => depth -= 1,
+            ',' if depth == 0 => start = at + 1,
+            ':' if depth == 0 => {
+                keys.push(inner[start..at].trim().trim_end_matches('?').to_owned());
+            }
+            _ => {}
+        }
+    }
+    keys
+}
+
+#[test]
+fn the_edit_select_help_names_the_keys_its_parser_reads() {
+    let spec = command("edit.select").expect("edit.select is a command");
+    let mut named = help_keys(spec.args);
+    named.sort();
+    let fixture = typed_payloads().expect("tests/types/payloads.js holds JSON");
+    let mut typed: Vec<String> = (fixture["edit.select"].as_object())
+        .expect("typed arguments")
+        .keys()
+        .cloned()
+        .collect();
+    typed.sort();
+    assert_eq!(
+        named, typed,
+        "the help `{}` and CommandArgs[\"edit.select\"] name different keys",
+        spec.args
+    );
+    let mut app =
+        typed_document(CustomShape::new("star/star", Map::new(), "M0 0 L1 1 Z").expect("outline"));
+    for key in &named {
+        let refused = run_select(&mut app, &json!({ key: "not a list" }));
+        assert!(
+            refused.is_err_and(|error| error.contains(&format!("`{key}`"))),
+            "the parser does not read `{key}`, which the help names"
+        );
     }
 }
 
