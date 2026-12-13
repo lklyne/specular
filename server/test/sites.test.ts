@@ -131,17 +131,39 @@ describe("live HTML pages on the sites host", () => {
 });
 
 describe("live HTML pages in local development", () => {
-  it("are served under the sites origin's path, whatever the host", async () => {
-    const harness = await bootServerHarness({ sitesOrigin: "http://127.0.0.1:8787/sites" });
+  it("are served under the sites origin's path on its host alone", async () => {
+    const sitesOrigin = "http://127.0.0.1:8787/sites";
+    const harness = await bootServerHarness({ sitesOrigin });
     try {
       const { sitesUrl, versionId, docId } = await publishedSite(harness.url);
-      expect(sitesUrl).toBe(`http://127.0.0.1:8787/sites/${versionId}/`);
-      // `wrangler dev` hands the worker every request as if to one host.
-      const page = await fetch(`${harness.url}/sites/${versionId}/demo/index.html`);
+      expect(sitesUrl).toBe(`${sitesOrigin}/${versionId}/`);
+      const page = await harness.mf.dispatchFetch(`${sitesUrl}demo/index.html`);
       expect(page.status).toBe(200);
       expect(await page.text()).toBe(PAGE);
-      expect((await fetch(`${harness.url}/sites/${versionId}/demo/gone.css`)).status).toBe(404);
-      expect((await fetch(`${harness.url}/docs/${docId}/manifest`)).status).toBe(401);
+      expect((await harness.mf.dispatchFetch(`${sitesUrl}demo/gone.css`)).status).toBe(404);
+      expect((await harness.mf.dispatchFetch(`http://127.0.0.1:8787/docs/${docId}/manifest`)).status).toBe(401);
+      // The same path on the viewer's host is no site: its scripts would
+      // share the viewer's origin.
+      const onViewer = await harness.mf.dispatchFetch(
+        `http://localhost/sites/${versionId}/demo/index.html`,
+      );
+      expect(onViewer.status).toBe(404);
+      expect(await onViewer.text()).not.toBe(PAGE);
+    } finally {
+      await harness.dispose();
+    }
+  });
+
+  it("are not served at all when the sites origin is the viewer's", async () => {
+    // BETTER_AUTH_URL is http://localhost in the harness.
+    const harness = await bootServerHarness({ sitesOrigin: "http://localhost/sites" });
+    try {
+      const { sitesUrl, versionId } = await publishedSite(harness.url);
+      expect(sitesUrl).toBeNull();
+      const page = await harness.mf.dispatchFetch(
+        `http://localhost/sites/${versionId}/demo/index.html`,
+      );
+      expect(page.status).toBe(404);
     } finally {
       await harness.dispose();
     }

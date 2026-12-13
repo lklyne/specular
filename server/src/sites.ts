@@ -17,9 +17,11 @@ import { versions } from "./schema";
  * `.canvas`, as the manifest's `sites` names it.
  *
  * A `SITES_ORIGIN` with a path, such as `http://127.0.0.1:8787/sites`, is
- * for local development: `wrangler dev` hands the worker every request as
- * if to one host, so there the path alone picks a site, and the browser
- * keeps it apart from the viewer by the address's other hostname.
+ * for local development, where one `wrangler dev` port answers both: a
+ * site is a request on that origin under that path, and the browser keeps
+ * it apart from the viewer (`http://localhost:8787`) by the other hostname.
+ * A `SITES_ORIGIN` on one of the viewer's own origins would hand its
+ * scripts the viewer's cookies and storage, so it serves no sites at all.
  */
 
 const VERSION = /^[0-9a-f]{64}$/;
@@ -65,12 +67,17 @@ interface SitesAddress {
 
 function sitesAddress(env: Env): SitesAddress | null {
   if (!env.SITES_ORIGIN) return null;
+  let url: URL;
   try {
-    const url = new URL(env.SITES_ORIGIN);
-    return { origin: url.origin, path: url.pathname.replace(/\/+$/, "") };
+    url = new URL(env.SITES_ORIGIN);
   } catch {
     return null;
   }
+  if (viewerOrigins(env).includes(url.origin)) {
+    console.warn(`SITES_ORIGIN ${url.origin} is the viewer's origin: live HTML pages are off`);
+    return null;
+  }
+  return { origin: url.origin, path: url.pathname.replace(/\/+$/, "") };
 }
 
 /** The origin the viewer frames sites from, or `null` when there are none. */
@@ -88,7 +95,8 @@ export function sitesUrl(env: Env, versionId: string): string | null {
 export function isSitesRequest(url: URL, env: Env): boolean {
   const sites = sitesAddress(env);
   if (!sites) return false;
-  return sites.path ? url.pathname.startsWith(`${sites.path}/`) : url.origin === sites.origin;
+  if (url.origin !== sites.origin) return false;
+  return !sites.path || url.pathname.startsWith(`${sites.path}/`);
 }
 
 /** The origins the viewer is served from, the only ones that may frame a site. */

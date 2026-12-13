@@ -84,10 +84,12 @@ node scripts/share.ts pull ~/Specular/board.canvas     # comments into the .canv
 node scripts/share.ts links ~/Specular/board.canvas    # print the links again
 ```
 
-Open links on `localhost`. `wrangler dev` hands the worker every request as
-if it were for one host, so locally a `SITES_ORIGIN` with a path picks
-sites by that path. The browser still keeps them apart from the viewer,
-because `127.0.0.1` is another origin than `localhost`.
+Open links on `localhost`. One `wrangler dev` port answers both hosts, so
+locally a `SITES_ORIGIN` with a path serves sites under that path on that
+origin only. The browser keeps them apart from the viewer, because
+`127.0.0.1` is another origin than `localhost`. A `SITES_ORIGIN` on the
+viewer's own origin (`BETTER_AUTH_URL` or `OTHER_ORIGINS`) turns live HTML
+pages off, with a warning in the log.
 
 `build.sh` needs `rustup target add wasm32-unknown-unknown` and
 `cargo install wasm-bindgen-cli --version 0.2.129 --locked` (the version
