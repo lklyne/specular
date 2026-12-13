@@ -9,7 +9,9 @@
     "A mod folder finds `specular` in the gpui-kit.d.ts written beside it,",
     "inside `declare module \"specular\" { .. }`; here `paths` maps it to",
     "the checked-in specular.d.ts instead. Run: npx -p typescript@5.8.3",
-    "tsc -p crates/specular-mods/tests/types (from native/)."
+    "tsc -p crates/specular-mods/tests/types (from native/).",
+    "shipped.sh beside this checks the shipped mods star, status and dock",
+    "against specular.d.ts the same way, held to a recorded diagnostic count."
   ],
   "compilerOptions": {
     "target": "ES2022",
