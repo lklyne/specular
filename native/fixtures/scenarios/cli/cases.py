@@ -730,6 +730,59 @@ def mod_verbs_read_the_mods_and_check_one():
 
 
 @case
+def mod_clone_writes_into_the_running_apps_home():
+    import shutil
+    import tempfile
+
+    folder = ok("mod", "stats").get("folder")
+    check(isinstance(folder, str) and os.path.isdir(os.path.join(folder, "tabs")), f"mod stats names the mods folder: {folder}")
+    home = os.path.dirname(folder)
+    elsewhere = tempfile.mkdtemp()
+    named = {"SPECULAR_NATIVE_CONFIG_DIR": elsewhere}
+    # Unset, the CLI would fall back to the standard folder under HOME.
+    unset = {"SPECULAR_NATIVE_CONFIG_DIR": "", "HOME": tempfile.mkdtemp()}
+    custom = os.path.join(home, "layouts", "custom.json")
+    check(not os.path.exists(custom), "the scratch app has no custom layout yet")
+    shown = ok("state", "layout")["name"]
+    try:
+        ran = cli("mod", "clone", "toast", "e2e-toast", env=unset)
+        equal(ran.out.splitlines()[0], os.path.join(folder, "e2e-toast"), "with the environment unset")
+        with open(os.path.join(folder, "e2e-toast", "mod.json")) as f:
+            equal(json.load(f).get("cloned_from"), "toast", "the clone is marked")
+
+        # A layout the app cannot read is never shown, so --use says so.
+        with open(custom, "w") as f:
+            json.dump({"id": "root", "type": "nope", "content": {"mod": "tabs"}}, f)
+        ran = refused("did not switch to `custom`", "mod", "clone", "tabs", "e2e-bad", "--use", env=named)
+        check("now shows" not in ran.out, f"no claim it switched:\n{ran.out}")
+        os.remove(custom)
+
+        ran = cli("mod", "clone", "tabs", "e2e-tabs", "--use", env=named)
+        equal(ran.out.splitlines()[0], os.path.join(folder, "e2e-tabs"), "with the environment elsewhere")
+        check("SPECULAR_NATIVE_CONFIG_DIR" in ran.out, f"it says the running app's folder won:\n{ran.out}")
+        check("the app now shows the `custom` layout" in ran.out, f"--use read the switch back:\n{ran.out}")
+        equal(ok("state", "layout")["name"], "custom", "the app shows it")
+        equal(os.listdir(elsewhere), [], "nothing lands in the folder the environment named")
+
+        # With no app to ask, the environment's folder is the one.
+        alone = dict(named, SPECULAR_DISCOVERY_FILE=os.path.join(elsewhere, "none.json"))
+        shutil.copytree(os.path.join(folder, "tabs"), os.path.join(elsewhere, "mods", "tabs"))
+        os.makedirs(os.path.join(elsewhere, "themes", "default"))
+        shutil.copy(os.path.join(home, "themes", "default", "layout.json"), os.path.join(elsewhere, "themes", "default"))
+        os.makedirs(os.path.join(elsewhere, "layouts"))
+        ran = cli("mod", "clone", "tabs", "--use", env=alone)
+        check(os.path.isdir(os.path.join(elsewhere, "mods", "my-tabs")), "the clone is in the named folder")
+        check("the app is not running" in ran.out, f"and it says the app was not switched:\n{ran.out}")
+    finally:
+        ok("run", "layout.switch", json.dumps({"name": shown}))
+        for name in ("e2e-toast", "e2e-bad", "e2e-tabs"):
+            shutil.rmtree(os.path.join(folder, name), ignore_errors=True)
+        for leftover in (custom, custom[: -len(".json")] + ".error"):
+            if os.path.exists(leftover):
+                os.remove(leftover)
+
+
+@case
 def skill_prints_the_mod_manual():
     manual = cli("--skill").out
     check(manual.startswith("# specular mods"), f"--skill prints the manual:\n{manual[:200]}")

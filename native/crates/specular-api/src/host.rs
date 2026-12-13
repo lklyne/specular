@@ -55,8 +55,10 @@ pub trait Host {
     }
 
     /// The mods the window has loaded and what each has cost, `GET /mods`'s
-    /// body: `{mods: [{id, renders, meanMs, slowestMs, reads}]}`. A host
-    /// with no window has none.
+    /// body: `{mods: [{id, renders, meanMs, slowestMs, reads}], folder}`,
+    /// `folder` being where mods are installed, which a CLI that writes a
+    /// mod writes into. A host with no window has no mods, and one with no
+    /// mods folder no `folder`.
     fn mods(&self) -> Value {
         serde_json::json!({ "mods": [] })
     }

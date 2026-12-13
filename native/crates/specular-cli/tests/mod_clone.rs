@@ -50,6 +50,8 @@ fn clone(home: &Path, args: &[&str]) -> Output {
         .args(["mod", "clone"])
         .args(args)
         .env("SPECULAR_NATIVE_CONFIG_DIR", home)
+        // No app answers, so the clone goes where the environment says.
+        .env("SPECULAR_DISCOVERY_FILE", home.join("no-app.json"))
         .output()
         .expect("the CLI runs")
 }

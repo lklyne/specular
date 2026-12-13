@@ -15,6 +15,7 @@ mod command;
 mod edit;
 mod js;
 mod mod_clone;
+mod mod_home;
 mod mods;
 mod output;
 mod patch;

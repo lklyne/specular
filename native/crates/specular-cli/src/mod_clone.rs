@@ -5,16 +5,14 @@
 //! the copy wherever it named the original.
 //!
 //! The copy is plain file work in the app's home folder, so it needs no
-//! running app: the folder is found as the app finds it
-//! (`SPECULAR_NATIVE_CONFIG_DIR`, else Application Support on macOS, else
-//! the XDG config folder).
+//! running app; which folder that is, is `mod_home`'s.
 
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 
 use crate::args::Args;
-use crate::{output, refuse, usage};
+use crate::{mod_home, output, refuse, usage};
 
 const USAGE: &str = "specular mod clone <name> [new-name] [--use]";
 /// The person's own layout, which the app never writes over.
@@ -27,29 +25,6 @@ const WRITTEN_ON_LOAD: [&str; 2] = ["jsconfig.json", "gpui-kit.d.ts"];
 /// Whether `args` is `mod clone`, which needs no running app.
 pub(crate) fn is_clone(args: &Args) -> bool {
     args.verb == "mod" && args.nth(0) == Some("clone")
-}
-
-/// The app's own data folder, which holds `mods/` and `layouts/`, and
-/// whether it was named by `SPECULAR_NATIVE_CONFIG_DIR`.
-fn app_home() -> Option<(PathBuf, bool)> {
-    let set = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty());
-    if let Some(folder) = set("SPECULAR_NATIVE_CONFIG_DIR") {
-        return Some((PathBuf::from(folder), true));
-    }
-    standard_home().map(|home| (home, false))
-}
-
-/// Where the app keeps its data when nothing says otherwise.
-fn standard_home() -> Option<PathBuf> {
-    let set = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty());
-    let home = set("HOME").map(PathBuf::from);
-    if cfg!(target_os = "macos") {
-        return Some(home?.join("Library/Application Support/Specular"));
-    }
-    let config = set("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .or_else(|| home.map(|home| home.join(".config")));
-    Some(config?.join("Specular"))
 }
 
 /// What a clone made.
@@ -278,22 +253,6 @@ fn own_layout(home: &std::path::Path) -> Result<PathBuf, String> {
     Ok(custom)
 }
 
-/// Asks a running app to show `custom`, and says what came of it. A home
-/// named by `SPECULAR_NATIVE_CONFIG_DIR` may not be the running app's, so
-/// that app is left alone.
-fn show_custom(named_home: bool) -> String {
-    let how = format!("`specular run layout.switch '{{\"name\":\"{CUSTOM}\"}}'` shows it");
-    if named_home {
-        return format!("in the app that uses this folder, {how}");
-    }
-    let client = crate::client::Client::new(None);
-    let body = serde_json::json!({ "name": "layout.switch", "args": { "name": CUSTOM } });
-    match client.post("/run", &body) {
-        Ok(_) => format!("the app now shows the `{CUSTOM}` layout"),
-        Err(_) => format!("the app is not running; once it is, {how}"),
-    }
-}
-
 /// `mod clone <name> [new-name] [--use]`.
 pub(crate) fn clone(args: &Args) -> anyhow::Result<i32> {
     let Some(from) = args.nth(1) else {
@@ -303,22 +262,41 @@ pub(crate) fn clone(args: &Args) -> anyhow::Result<i32> {
     let to = args
         .nth(2)
         .map_or_else(|| format!("my-{own}"), str::to_owned);
-    let Some((home, named)) = app_home() else {
+    let Some(home) = mod_home::find() else {
         return refuse("no home folder to find the app's mods in; set SPECULAR_NATIVE_CONFIG_DIR");
     };
-    match clone_mod(&home, from, &to, args.switch("use")) {
-        Ok(cloned) => {
-            output::text_line(&format!("{}", cloned.dir.display()));
-            if let Some((layout, regions)) = cloned.layout {
-                output::text_line(&format!(
-                    "{} now names `{to}` for {}",
-                    layout.display(),
-                    regions.join(", ")
-                ));
-                output::text_line(&show_custom(named));
-            }
+    let cloned = match clone_mod(&home.folder, from, &to, args.switch("use")) {
+        Ok(cloned) => cloned,
+        Err(reason) => return refuse(&reason),
+    };
+    output::text_line(&format!("{}", cloned.dir.display()));
+    if let Some(named) = &home.overridden {
+        output::text_line(&format!(
+            "the running app's home is {}, not {} as SPECULAR_NATIVE_CONFIG_DIR says",
+            home.folder.display(),
+            named.display()
+        ));
+    }
+    let Some((layout, regions)) = cloned.layout else {
+        return Ok(0);
+    };
+    output::text_line(&format!(
+        "{} now names `{to}` for {}",
+        layout.display(),
+        regions.join(", ")
+    ));
+    let how = format!("`specular run layout.switch '{{\"name\":\"{CUSTOM}\"}}'` shows it");
+    let Some(app) = &home.app else {
+        output::text_line(&format!("the app is not running; once it is, {how}"));
+        return Ok(0);
+    };
+    match mod_home::switch_layout(app, CUSTOM) {
+        Ok(()) => {
+            output::text_line(&format!("the app now shows the `{CUSTOM}` layout"));
             Ok(0)
         }
-        Err(reason) => refuse(&reason),
+        Err(reason) => refuse(&format!(
+            "the app did not switch to `{CUSTOM}`: {reason}; {how}"
+        )),
     }
 }
