@@ -1374,3 +1374,38 @@ Failed attempts inside the other tasks' runs, left out of "What the runs
 turned up": task 4's agent broke one `expect order` line and two expected
 positions in its own scenario before fixing them; task 3's transcript has
 a failed attempt at its line 176 that this record has not characterised.
+
+## Fixes after the replay (2026-12-13)
+
+Six small gaps the run and the replay had turned up, chosen by Lyle.
+
+| Gap | Commit | Check |
+|---|---|---|
+| `mod clone` wrote into the CLI's own app home, and `--use` claimed a switch it had not seen | `ec3c5c5f` | CLI case `mod_clone_writes_into_the_running_apps_home`: fails with the old CLI, passes with the new. `GET /mods` gained `folder` |
+| The CLI and Kit scenario runs wrote to the real error log | `bef83953` | the `--cli` suite run with a marker file: the real log is not newer |
+| `CommandSpec`'s args text and the API's `selection` were compared in a table only | `0b051c0c` | `the_edit_select_help_names_the_keys_its_parser_reads` (`specular-mods/tests/shipped.rs`) and `select_then_read_the_selection` (`specular-api/tests/api/verbs.rs`) |
+| The shipped sidebar's rows, heads and `+` had no control names | `f67d119c` | `the_sidebar_shows_every_control…` asserts each listed id is marked; `run.sh --kit sidebar` passes |
+| `specular --skill` said to write `"api": "1.5"` | `5a43fb1b` | read against the manual |
+| The manual's check example, `control.press`, icon names, `URL`, overwriting | `837de6b4` | read against the code |
+
+`run.sh --kit sidebar` under the default layout, before and after
+`f67d119c`: 20 controls pressed from the models, then 14. The canvas rows
+are now pressed where they are drawn. The 14 left are not drawn in this
+layout: `sidebar.add` and `sidebar.head.canvases` (one project, so the
+head is the project's name), the row menu's items (the menu mod), and the
+Notes and Pages sections (off by default).
+
+`control.press` reaches the app's modelled controls only; a mod's
+`control` mark is read by a scripted window's `control NAME` step and by
+nothing else. So an agent with only the installed app still cannot press
+its own mod's button. The manual now says so.
+
+Gate at `837de6b4`: fmt and clippy clean, 365 tests, 65 scenarios,
+20 CLI cases, tsc exit 0. Optimized panels
+(`cargo test -p specular-mods --release --locked --test panels`): 40
+passed; sidebar median 0.28 ms, max 0.78 ms; highest median 0.51 ms and
+highest single render 1.14 ms (dock); budgets 2 ms and 8 ms.
+
+Found and not built: `mod check` could report an unknown icon name; no
+test ties the manual's icon list to the `Icon` enum; a parser-only
+argument key is not caught by the new help-text test.
