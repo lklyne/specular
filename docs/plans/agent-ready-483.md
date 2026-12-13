@@ -99,3 +99,56 @@ its headless binary errors with no adapter, so it was left alone.
   (`Step::window_only`). They are counted by step word.
 - `Report` and `run_scenario` are unchanged. The error already names the
   first failing step (`line N: \`step\``), since a run stops there.
+
+## Step 1: CPU lane (not done)
+
+Not done: a headless run cannot hold its runtime without a wgpu device,
+and Document layout is measured only by drawing.
+
+What a headless run needs the GPU for:
+
+- `ShellWindow` (`specular-shell/src/app/runtime/window.rs`) requires
+  `compositor() -> &Compositor`, and `Compositor::new` takes a
+  `wgpu::Device` and `Queue`. `HeadlessWindow::new`
+  (`src/headless/window.rs`) builds one from `GpuContext::headless()`.
+- Text measure: `Runtime::attach_window` installs
+  `window.compositor().text_measure()`, a `GlyphMeasure` sharing the scene
+  pass's `Fonts`. That shaping is CPU-only (cosmic-text), and
+  `GlyphMeasure::new()` exists without a device.
+- Document rows: `Event::NoteLayouts` comes from
+  `Compositor::column_measures()`, filled by the scene pass's `TextSystem`
+  (`specular-compositor/src/scene_pass/text.rs`) during `render_scene`.
+  `TextSystem::new` builds a glyphon `Cache`/`TextAtlas` on the device.
+  `Headless::frame_for_documents` draws a frame to get these heights. So
+  the scripts with Documents (`document-editing`, `document-files`,
+  `text-editing`, `item-view`, ...) depend on the GPU pass for state, not
+  only for pixels.
+- Images: `Compositor::image_spec` reads `device.limits()`; uploads and
+  page frames (`handle_page_event`) go into the compositor.
+
+A window with no compositor would skip these. The rows of a Document would
+then be unmeasured and the run would diverge from the GPU lane. That is a
+dummy measurement, which the issue rules out.
+
+Smallest designs that would work:
+
+1. A software adapter, with no code change. wgpu takes a CPU Vulkan adapter
+   (Mesa lavapipe/llvmpipe) when that is the only one. An `ubuntu-latest`
+   job with `mesa-vulkan-drivers` installed would run this same test with
+   `SCENARIOS_REQUIRED=1`, on the same measure and draw path. Not checked
+   here: whether `specular-shell` builds on Linux. Its macOS crates are
+   behind `cfg(target_os = "macos")`, but nothing builds it on Linux today.
+2. A CPU window. Split the scene pass's shaping and column measuring out of
+   `TextSystem` into a device-free `TextLayout` in `specular-compositor`.
+   The GPU pass and a CPU `ShellWindow` would both call it. Then make
+   `ShellWindow::compositor` optional, with a `measures()` accessor the
+   runtime reads in `attach_window`, `report_note_layouts` and
+   `image_run`. Steps that read pixels (`snapshot`, `capture`) would be
+   skipped with a reason. This touches compositor internals and the
+   runtime's window seam, well over 300 lines, and needs its own review.
+
+1c (CPU lane, save/state comparison, negative test on that lane) and the
+"unavailable suites recorded" half of 1d stay open. The capable-hardware
+suites (pixels, real window, IME, browser) are unchanged: `--kit`,
+`--cef` and the GPU-readback tests still need a Mac with a display, and
+the no-adapter `SKIPPED:` line records the headless suite as not run.
