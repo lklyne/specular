@@ -367,9 +367,21 @@ fn selection_and_a_missing_adapter_decide_the_run_before_any_script() {
     let never = || -> Result<(), String> { panic!("the adapter was asked for") };
     let unmatched =
         "error: SCENARIO=__none__ matches none of the 3 scenarios in fixtures/scenarios/";
-    let ran = |outcome, skipped: &[&str]| Ran {
-        outcome,
-        skipped: skipped.iter().map(|step| (*step).to_owned()).collect(),
+    // Each through `Ran::of`, from what the runner reports: the steps it
+    // executed, whether it failed, the steps it skipped.
+    let ran = |executed, failed, skipped: &[&str]| {
+        let report = specular_shell::Report {
+            executed,
+            skipped: skipped.iter().map(|step| (*step).to_owned()).collect(),
+        };
+        Ran::of(&if failed {
+            Err(specular_shell::ScenarioFailed {
+                report,
+                error: anyhow::anyhow!("line 2: expect failed"),
+            })
+        } else {
+            Ok(report)
+        })
     };
     let rows = [
         (
@@ -416,13 +428,10 @@ fn selection_and_a_missing_adapter_decide_the_run_before_any_script() {
                 5,
                 4,
                 &[
-                    ran(Outcome::Passed, &[]),
-                    ran(
-                        Outcome::Passed,
-                        &["line 3: resize 800 600", "line 9: swipe 0 40"],
-                    ),
-                    ran(Outcome::Failed, &["line 2: resize 400 300"]),
-                    ran(Outcome::RanNothing, &["line 1: resize 800 600"]),
+                    ran(4, false, &[]),
+                    ran(5, false, &["line 3: resize 800 600", "line 9: swipe 0 40"]),
+                    ran(2, true, &["line 2: resize 400 300"]),
+                    ran(0, false, &["line 1: resize 800 600"]),
                 ],
             )
             .to_string(),
