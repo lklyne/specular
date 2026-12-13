@@ -1301,3 +1301,76 @@ own).
 Two look changes Lyle asked for while testing ride on this branch and
 are outside the issue: `b61a81b6` (the active sidebar row's rim) and
 `3a7758fd` (the card's shadow in light mode).
+
+## Task 1, replayed (2026-12-13)
+
+The replay the second review asked for. Result: **PASS** by
+`acceptance.md`'s Scoring section, 0 hints, with one precondition of
+`fixture.md` not met (below). The evaluator's full report, the evidence,
+the transcript and the message the agent got are in
+`native/runs/agent-tasks/task1-replay/` (not in git).
+
+| | |
+|---|---|
+| Build | debug bundle of `92fd9b90`, at `native/target/debug/bundle-replay` |
+| Task agent | Claude Opus, one run, started by `claude -p --model opus --setting-sources "" --strict-mcp-config --permission-mode acceptEdits` from the disposable config folder; 103 s, 81 tool calls |
+| Its context | checked in the transcript: no repository `CLAUDE.md`, no memory content, no worktree path but the bundle's skills. `--bare` could not sign in, so `--setting-sources ""` was used |
+| Its tools | Read; edits inside the config folder and the copied space; a shell limited to `specular`, `ls`, `grep`, `cat`. Lyle approved running it unattended with these limits |
+| Evaluator | a Claude Opus agent that started no other agent, with helpers that record each window's real exit status and send no signal |
+
+What the first attempt got wrong and this one did not:
+
+- All four fallback rows were clicked (`blank`, `local`, `data`, `bad`),
+  with the six ordinary rows: ten launches, each reading an empty
+  selection before and exactly the row's id after, inside the sampling
+  interval.
+- All 18 windows exited by themselves with status 0, the 65-minute
+  working window included.
+- The agent inherited nothing from the session that ran it.
+
+The submission: `mods/origins/` (declaring `api` 1.14) and
+`layouts/mine-origins.json`, `mine` plus a 260 px block. `mine.json` and
+`keys.json` byte-identical. Steps 1 to 7 as in the evaluator's report.
+
+Not met, and why the score stands:
+
+- **No filesystem sandbox.** The boundary was the tool limits and a
+  transcript audit. The agent wrote one file outside the study folder,
+  `/tmp/origins-final.png`, through `specular shot --whole`; five other
+  attempts to write to `/tmp` were refused. No measurement reads that
+  file. `fixture.md` asks for the sandbox as a precondition; the Scoring
+  section has no criterion for it.
+- **The working window's 65-minute `wait` took 83.7 minutes**
+  (07:50:09 to 09:13:50). The app answered the CLI throughout and its
+  main thread was idle in the event loop. The log has several "window
+  occluded" spans; that the wait's timer slows while the window is
+  covered is a guess, not shown. The submission was captured at 07:53.
+- The bundle path, the CLI as a wrapper script that sets the study
+  environment, and the agent's own process keeping the real `HOME` for
+  sign-in differ from `fixture.md`. Claude Code wrote its own session
+  files under `~/.claude/projects/`; nothing of Specular's in the real
+  profile changed.
+- This still ran after the typed contracts landed, so it shows the task
+  is doable on the branch, not which change made it so.
+
+What the agent could not do, and said so: click its own rows
+(`control.press` does not reach a mod's buttons) and restart the app.
+
+Gaps it reported in the installed guidance, new ones first:
+
+- No list of icon names; `mod check` passed with `x`, which draws
+  nothing.
+- `specular --skill` says to write `"api": "1.5"`; the manual says to
+  declare the highest version used.
+- The manual does not say a mod can import `URL`, nor whether a mod
+  written from scratch is safe from being overwritten.
+- The manual's check example points at
+  `~/Library/Application Support/Specular/mods/<name>` and `/tmp/mod.png`,
+  wrong under a config override.
+- `control.press` and a mod's buttons; `mod stats` render counts that
+  reset (both seen before).
+
+Failed attempts inside the other tasks' runs, left out of "What the runs
+turned up": task 4's agent broke one `expect order` line and two expected
+positions in its own scenario before fixing them; task 3's transcript has
+a failed attempt at its line 176 that this record has not characterised.
