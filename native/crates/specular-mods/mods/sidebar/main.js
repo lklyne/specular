@@ -27,6 +27,12 @@ const ROW_LEFT = 12;
 const ROW_RIGHT = 16;
 const PILL_INSET = 4;
 const CLEAR = "#00000000";
+// The active row's rim, at half the divider's strength.
+const RIM = 1;
+const faint = (hex) => {
+  const alpha = hex.length === 9 ? parseInt(hex.slice(7), 16) : 255;
+  return hex.slice(0, 7) + Math.round(alpha / 2).toString(16).padStart(2, "0");
+};
 const HEAD = 36;
 const HEAD_PAD = 12;
 const HEAD_BUTTON = 22;
@@ -151,15 +157,15 @@ function canvasRow(row, k) {
     .h(ROW)
     .flex_shrink_0()
     .mx(PILL_INSET)
-    .pl(ROW_LEFT - PILL_INSET - 1)
+    .pl(ROW_LEFT - PILL_INSET - RIM)
     .pr(ROW_RIGHT - PILL_INSET)
     .flex()
     .items_center()
     .gap(8)
     .rounded(corner(ROW / 2))
     .font_weight(500)
-    .border_1()
-    .border_color(active ? k.divider : CLEAR)
+    .border(RIM)
+    .border_color(active ? faint(k.divider) : CLEAR)
     .text_color(active ? k.text : rowText(k))
     .when(active, (el) => el.bg(k.on))
     .when(!active, (el) => el.hover((el) => el.text_color(k.text)))
