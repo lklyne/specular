@@ -98,8 +98,11 @@ impl Mod {
         let runtime = ShellRuntime::new_isolated()?;
         let policy = policy_for(id, dir, data_dir, hosting)?;
         hosting.reads.borrow_mut().begin(id);
+        // Named by its folder, not the copy's id: a block's id names the
+        // block, and the person fixes the mod.
+        let name = dir.file_name().map(|name| name.to_string_lossy());
         let root = under(policy, || runtime.try_load(dir, window, cx))
-            .with_context(|| format!("loading mod `{id}`"))?;
+            .with_context(|| format!("loading mod `{}`", name.unwrap_or_default()))?;
         Ok(Self {
             id: id.to_owned(),
             dir: dir.to_path_buf(),

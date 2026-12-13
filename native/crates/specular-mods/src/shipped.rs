@@ -231,6 +231,23 @@ fn set_aside(mods: &Path, name: &str) -> io::Result<String> {
     Ok(to)
 }
 
+/// The folder under `mods` that holds the shipped mods as this build has
+/// them, for a stand-in to load when the copy in the mods folder is broken.
+/// A dot folder: no catalog lists it and no watcher looks in it.
+const PRISTINE_FOLDER: &str = ".pristine";
+
+/// Writes the shipped mod `name` as this build has it into
+/// `mods/.pristine/<name>` and returns that folder, whatever was done to
+/// `mods/<name>`. `None` when no mod by that name is shipped.
+pub fn write_pristine(mods: &Path, name: &str) -> Option<io::Result<PathBuf>> {
+    let shipped = named(name)?;
+    let dir = mods.join(PRISTINE_FOLDER).join(shipped.name);
+    let written = std::fs::create_dir_all(&dir).and_then(|()| {
+        (shipped.files.iter()).try_for_each(|file| write(&dir.join(file.name), file.text))
+    });
+    Some(written.map(|()| dir))
+}
+
 /// Where the reason the mod in `dir` did not load is written: beside its
 /// folder, `mods/<name>.error`.
 pub fn error_file(dir: &Path) -> PathBuf {

@@ -5,12 +5,20 @@
 //! it again when its source changes: a good load takes the copy's place, a
 //! bad one keeps the old build running. Either way a load that fails
 //! writes `<name>.error` beside the mod and a good one takes it away, so a
-//! broken save says why on disk as a broken first load does. It renders a
-//! mod again only when a key it read moved.
+//! broken save says why on disk as a broken first load does. A sidebar
+//! block whose mod fails its first load shows the shipped sidebar until it
+//! loads ([`stand_in`]). It renders a mod again only when a key it read
+//! moved.
+
+mod source;
+mod stand_in;
+
+pub use self::source::{SOURCE_POLL, mod_dir, source_stamp};
+use self::source::{only_skin, stamp};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Instant, SystemTime};
 
 use gpui::{AnyView, App, Window};
 use serde_json::{Value, json};
@@ -26,10 +34,12 @@ enum Slot {
         loaded: Box<Mod>,
         stamp: Option<SystemTime>,
     },
-    /// Why it did not load, and when its source last changed then.
+    /// Why it did not load, and when its source last changed then, with
+    /// the shipped mod drawn in its place, if its block has one.
     Failed {
         error: String,
         stamp: Option<SystemTime>,
+        stand_in: Option<Box<Mod>>,
     },
 }
 
@@ -42,15 +52,19 @@ impl Slot {
 
     fn loaded(&self) -> Option<&Mod> {
         match self {
-            Self::Ready { loaded, .. } => Some(loaded),
-            Self::Failed { .. } => None,
+            Self::Ready { loaded, .. }
+            | Self::Failed {
+                stand_in: Some(loaded),
+                ..
+            } => Some(loaded),
+            Self::Failed { stand_in: None, .. } => None,
         }
     }
 }
 
 /// One copy of a mod the window runs: in a block (its id is the block's),
 /// an overlay, or out of sight (its id is the mod's name).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct ModCopy {
     /// The name the copy goes by, which keys its props and its reads.
     pub id: String,
@@ -58,6 +72,8 @@ pub struct ModCopy {
     pub name: String,
     /// What it is handed, as `props()`.
     pub props: Value,
+    /// The shipped mod drawn in its place while its own has never loaded.
+    pub stand_in: Option<&'static str>,
 }
 
 impl ModCopy {
@@ -79,6 +95,7 @@ impl ModCopy {
                     props.entry("background").or_insert(background);
                 }
                 Self {
+                    stand_in: node.and_then(|_| stand_in::for_block(&id)),
                     id,
                     name: name.to_owned(),
                     props: Value::Object(props),
@@ -93,7 +110,7 @@ impl ModCopy {
         Self {
             id: name.to_owned(),
             name: name.to_owned(),
-            props: Value::Null,
+            ..Self::default()
         }
     }
 }
@@ -104,7 +121,12 @@ pub enum Placed<'a> {
     /// The mod's view.
     View(AnyView),
     /// Why the mod did not load.
-    Failed(&'a str),
+    Failed {
+        /// The mod the copy is of.
+        name: &'a str,
+        /// Why.
+        error: &'a str,
+    },
 }
 
 /// The mods a layout names, by name.
@@ -128,96 +150,6 @@ impl std::fmt::Debug for ModSet {
             .field("mods", &self.slots.keys().collect::<Vec<_>>())
             .finish_non_exhaustive()
     }
-}
-
-/// How deep under a mod's folder its source is looked for.
-const SOURCE_DEPTH: usize = 4;
-/// How often the source of the loaded mods is looked at. The window draws
-/// far more often; once in this long is quick enough to feel like a save
-/// took.
-pub const SOURCE_POLL: Duration = Duration::from_millis(200);
-
-/// When the source of any mod in `folder` (`<app home>/mods`), or of any
-/// theme's own mod beside it, last changed, for a window to draw again
-/// when a mod needs loading again.
-pub fn source_stamp(folder: &Path) -> Option<SystemTime> {
-    let themes = newest_source(&themes_folder(folder), SOURCE_DEPTH + 3);
-    newest_source(folder, SOURCE_DEPTH + 1).max(themes)
-}
-
-/// The themes folder beside the mods folder `folder`: `<app home>/themes`.
-fn themes_folder(folder: &Path) -> PathBuf {
-    folder.with_file_name("themes")
-}
-
-/// The folder of the mod `name` (ADR 0063): a theme's own mod,
-/// `<theme>/<mod>`, is `<app home>/themes/<theme>/mods/<mod>`; any other
-/// is `folder/<name>`, `folder` being `<app home>/mods`.
-pub fn mod_dir(folder: &Path, name: &str) -> PathBuf {
-    match specular_interact::split_private(name) {
-        Some((theme, name)) => themes_folder(folder).join(theme).join("mods").join(name),
-        None => folder.join(name),
-    }
-}
-
-/// A theme's own mod draws a region and nothing else: tools, items,
-/// commands, shapes and sections run in every theme, so they belong to a
-/// mod of the mods folder.
-fn only_skin(name: &str, dir: &Path) -> anyhow::Result<()> {
-    if specular_interact::split_private(name).is_none() {
-        return Ok(());
-    }
-    let Ok(manifest) = crate::read_manifest(dir) else {
-        return Ok(());
-    };
-    if manifest.runs_unplaced() {
-        anyhow::bail!(
-            "a theme's own mod only draws what its layout places it in; move its tools, \
-             items, commands, shapes or section to a mod in the mods folder"
-        );
-    }
-    Ok(())
-}
-
-/// When the source of the mod in `dir` last changed: its manifest and its
-/// scripts, not what its runtime writes into the folder on load.
-fn stamp(dir: &Path) -> Option<SystemTime> {
-    newest_source(dir, SOURCE_DEPTH)
-}
-
-fn newest_source(dir: &Path, depth: usize) -> Option<SystemTime> {
-    let mut newest = None;
-    for entry in std::fs::read_dir(dir).ok()?.flatten() {
-        let name = entry.file_name();
-        let name = name.to_string_lossy();
-        if name.starts_with('.') || name == "node_modules" {
-            continue;
-        }
-        let Ok(kind) = entry.file_type() else {
-            continue;
-        };
-        let changed = if kind.is_dir() {
-            (depth > 0)
-                .then(|| newest_source(&entry.path(), depth - 1))
-                .flatten()
-        } else if is_source(&name) {
-            entry.metadata().and_then(|meta| meta.modified()).ok()
-        } else {
-            None
-        };
-        newest = newest.max(changed);
-    }
-    newest
-}
-
-/// Whether a file in a mod's folder is source a load reads.
-fn is_source(name: &str) -> bool {
-    if name == crate::MANIFEST_FILE {
-        return true;
-    }
-    !name.ends_with(".d.ts")
-        && (name.rsplit_once('.'))
-            .is_some_and(|(_, extension)| matches!(extension, "js" | "mjs" | "ts" | "tsx" | "jsx"))
 }
 
 impl ModSet {
@@ -283,7 +215,15 @@ impl ModSet {
                     self.seen = None;
                     Slot::Ready { loaded, stamp: now }
                 }
-                (Err(error), _) => Slot::Failed { error, stamp: now },
+                (Err(error), old) => {
+                    let (stand_in, fresh) = self.stand_in(copy, old, window, cx);
+                    changed |= fresh;
+                    Slot::Failed {
+                        error,
+                        stamp: now,
+                        stand_in,
+                    }
+                }
                 (Ok(loaded), _) => {
                     changed = true;
                     Slot::Ready {
@@ -365,9 +305,18 @@ impl ModSet {
     /// What the copy `id` shows, or `None` when no copy by that id is
     /// loaded or failing.
     pub fn placed(&self, id: &str, cx: &App) -> Option<Placed<'_>> {
-        match &self.slots.get(id)?.1 {
-            Slot::Ready { loaded, .. } => Some(Placed::View(loaded.view(cx))),
-            Slot::Failed { error, .. } => Some(Placed::Failed(error)),
+        let (name, slot) = self.slots.get(id)?;
+        match slot {
+            Slot::Ready { loaded, .. }
+            | Slot::Failed {
+                stand_in: Some(loaded),
+                ..
+            } => Some(Placed::View(loaded.view(cx))),
+            Slot::Failed {
+                error,
+                stand_in: None,
+                ..
+            } => Some(Placed::Failed { name, error }),
         }
     }
 

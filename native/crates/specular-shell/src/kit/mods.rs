@@ -13,7 +13,9 @@
 //! canvas items, tools or commands (ADR 0057) run whatever the layout
 //! says, drawn out of sight in a box of no size. An overlay the layout fills with a mod (the
 //! context menu, the Share slot, the notices, the first-run view) is drawn
-//! where the app's own one would be.
+//! where the app's own one would be. A sidebar block whose mod never
+//! loaded shows the shipped sidebar, and the app is told so it can say why
+//! in a notice.
 
 mod composer;
 mod host;
@@ -28,8 +30,8 @@ use gpui_kit::{
     Styled as _, Window, div, px,
 };
 use serde_json::Value;
-use specular_interact::mods::SectionPlace;
-use specular_interact::{Layout, Overlay};
+use specular_interact::mods::{SectionPlace, StandIn};
+use specular_interact::{Event, Layout, Overlay, Region};
 use specular_mods::{Hosting, ModCopy, ModSet, Placed};
 
 pub(crate) use self::press::{click as click_control, publish as publish_drawn};
@@ -53,6 +55,8 @@ pub(crate) struct Mods {
     /// The overlays open at the last sync, to start each one that opens
     /// afresh.
     open: Vec<String>,
+    /// The blocks the app was last told show a stand-in.
+    stand_ins: Vec<StandIn>,
 }
 
 /// The mods folder, which the runtime wrote the shipped mods into as it
@@ -132,6 +136,7 @@ impl Mods {
             id: spec.id.clone(),
             name: spec.name.clone(),
             props: spec.copy_props(),
+            ..ModCopy::default()
         }));
         let (sections, background): (Vec<String>, Vec<String>) = canvas::with(|canvas| {
             let catalog = canvas.runtime.app().mod_catalog();
@@ -157,6 +162,11 @@ impl Mods {
         copies.extend(self.background.iter().map(|name| ModCopy::background(name)));
         set.sync(&copies, window, cx);
         set.refresh(cx);
+        let stand_ins = set.stand_ins();
+        if self.stand_ins != stand_ins {
+            self.stand_ins.clone_from(&stand_ins);
+            canvas::dispatch(Event::ModStandIns(stand_ins));
+        }
         let stats = set.stats();
         if self.stats.as_ref() != Some(&stats) {
             self.stats = Some(stats.clone());
@@ -198,7 +208,11 @@ impl Mods {
     fn slot(&self, id: &str, cx: &App) -> Option<Slot> {
         Some(match self.set.as_ref()?.placed(id, cx)? {
             Placed::View(view) => Slot::View(view),
-            Placed::Failed(error) => Slot::Failed(id.to_owned(), error.to_owned()),
+            Placed::Failed { name, error } => Slot::Failed {
+                name: name.to_owned(),
+                error: error.to_owned(),
+                under_lights: id == Region::Sidebar.name(),
+            },
         })
     }
 
@@ -237,15 +251,27 @@ enum Slot {
     Hidden,
     /// A mod's view.
     View(AnyView),
-    /// The mod's name and why it did not load.
-    Failed(String, String),
+    /// Why a mod did not load.
+    Failed {
+        /// The mod's name.
+        name: String,
+        /// Why.
+        error: String,
+        /// Whether its block is the sidebar's, which lies under the
+        /// window's buttons.
+        under_lights: bool,
+    },
 }
 
 impl Slot {
     fn element(self) -> AnyElement {
         match self {
             Self::View(view) => view.into_any_element(),
-            Self::Failed(name, error) => error_card(&name, &error),
+            Self::Failed {
+                name,
+                error,
+                under_lights,
+            } => error_card(&name, &error, under_lights),
             Self::Native | Self::Hidden => div().into_any_element(),
         }
     }
@@ -287,7 +313,7 @@ pub(crate) fn sidebar_sections() -> Vec<AnyElement> {
     SECTIONS.with_borrow(|sections| {
         (sections.iter().cloned())
             .map(|slot| match slot {
-                Slot::Failed(name, error) => div()
+                Slot::Failed { name, error, .. } => div()
                     .px(px(16.0))
                     .py(px(4.0))
                     .text_size(px(11.0))
@@ -301,13 +327,19 @@ pub(crate) fn sidebar_sections() -> Vec<AnyElement> {
 }
 
 /// What a region shows while its mod does not load: the reason, which is
-/// also in `mods/<name>.error`.
-fn error_card(name: &str, error: &str) -> AnyElement {
+/// also in `mods/<name>.error`. In the sidebar's block it starts below the
+/// row the window's buttons sit in.
+fn error_card(name: &str, error: &str, under_lights: bool) -> AnyElement {
+    let top = if under_lights {
+        theme::TAB_ROW + 8.0
+    } else {
+        8.0
+    };
     div()
         .id(gpui_kit::SharedString::from(format!("mod-error-{name}")))
         .occlude()
         .absolute()
-        .top(px(8.0))
+        .top(px(top))
         .left(px(8.0))
         .w(px(280.0))
         .p(crate::theme::space(2.0))

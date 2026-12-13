@@ -146,8 +146,8 @@ does `drop` too, a relative path read from the canvas's folder.
 
 The panel facts read a topic's lines, the ones a `state` step writes as
 `TOPIC has LINE`: `chat`, `comments`, `controls`, `editor`, `effects`,
-`inspect`, `layout`, `menubar`, `onboarding`, `pages`, `palette`, `pointer`,
-`repos`, `settings`, `sidebar` and `tabs` (see
+`inspect`, `layout`, `menubar`, `notices`, `onboarding`, `pages`, `palette`,
+`pointer`, `repos`, `settings`, `sidebar` and `tabs` (see
 `crates/specular-shell/src/script/facts_panels.rs`):
 
 ```text

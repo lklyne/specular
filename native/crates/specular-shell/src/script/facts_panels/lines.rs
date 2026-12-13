@@ -30,6 +30,11 @@ pub(super) fn lines(app: &App, topic: Topic) -> Vec<String> {
         Topic::Inspect => inspect(app, &mut out),
         Topic::Layout => layout(app, &mut out),
         Topic::Menubar => menubar(app, &mut out),
+        Topic::Notices => {
+            for notice in specular_interact::notices(app) {
+                out.push(format!("{} {} {}", notice.level, notice.id, notice.text));
+            }
+        }
         Topic::Onboarding => first_run(app, &mut out),
         Topic::Pages => pages(app, &mut out),
         Topic::Palette => palette_lines(app, &mut out),

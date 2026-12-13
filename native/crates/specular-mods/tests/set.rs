@@ -1,7 +1,8 @@
 //! The mods a layout names, as the window keeps them: loaded with their
 //! props, a mod that fails shown as failed with `<name>.error` beside it,
 //! and loaded once its files are fixed, with that file taken away. A save
-//! that breaks a running mod keeps it running and writes the file too.
+//! that breaks a running mod keeps it running and writes the file too. A
+//! sidebar block whose mod never loaded shows the shipped sidebar.
 
 use std::rc::Rc;
 
@@ -48,7 +49,10 @@ fn a_mod_that_fails_says_why_until_its_files_are_fixed(cx: &mut TestAppContext) 
     vcx.update(|window, cx| set.sync(&copies, window, cx));
     vcx.update(|_, cx| {
         assert!(matches!(set.placed("toolbar", cx), Some(Placed::View(_))));
-        assert!(matches!(set.placed("dock", cx), Some(Placed::Failed(_))));
+        assert!(matches!(
+            set.placed("dock", cx),
+            Some(Placed::Failed { name: "dock", .. })
+        ));
     });
     assert!(
         shipped::error_file(&dock).is_file(),
@@ -125,6 +129,7 @@ fn a_themes_own_mod_loads_from_its_theme_and_draws_only(cx: &mut TestAppContext)
         id: id.to_owned(),
         name: name.to_owned(),
         props: Value::Null,
+        stand_in: None,
     };
     let copies = [copy("title", "retro/title"), copy("pen", "retro/pen")];
     let mut set = ModSet::new(mods, Hosting::new(Rc::new(Quiet)));
@@ -133,11 +138,111 @@ fn a_themes_own_mod_loads_from_its_theme_and_draws_only(cx: &mut TestAppContext)
     vcx.update(|window, cx| set.sync(&copies, window, cx));
     vcx.update(|_, cx| {
         assert!(matches!(set.placed("title", cx), Some(Placed::View(_))));
-        assert!(matches!(set.placed("pen", cx), Some(Placed::Failed(why)) if why.contains("theme's own mod")));
+        assert!(matches!(set.placed("pen", cx), Some(Placed::Failed { error, .. }) if error.contains("theme's own mod")));
     });
     assert!(
         shipped::error_file(&tools).is_file(),
         "pen.error is written"
+    );
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+/// Each way a sidebar block's mod can fail its first load, and what the
+/// block shows: the shipped sidebar with a stand-in to name in a notice,
+/// until the mod is fixed and swaps in; or, when even the shipped sidebar
+/// cannot be had, why the mod failed, naming the mod.
+#[gpui::test]
+fn a_sidebar_mod_that_never_loaded_shows_the_shipped_sidebar(cx: &mut TestAppContext) {
+    // A layout whose sidebar block names `name`, and nothing else.
+    let sidebar_of = |name: &str| -> Layout {
+        Layout::parse(&format!(
+        r#"{{ "type": "row", "children": [
+            {{ "id": "sidebar", "type": "block", "size": {{ "px": 256 }}, "content": {{ "mod": "{name}" }} }},
+            {{ "id": "canvas", "type": "block", "content": "canvas" }} ] }}"#
+    ))
+    .expect("layout")
+    };
+    let home = std::env::temp_dir().join(format!("specular-stand-in-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    let mods = home.join("mods");
+    shipped::install(&mods).expect("installed");
+    let window = cx.add_window(|_, _| gpui::Empty);
+    let mut vcx = VisualTestContext::from_window(*window, cx);
+    let shows_shipped = |set: &ModSet, vcx: &mut VisualTestContext, name: &str| {
+        vcx.update(|_, cx| assert!(matches!(set.placed("sidebar", cx), Some(Placed::View(_)))));
+        let stand_ins = set.stand_ins();
+        assert_eq!(stand_ins.len(), 1, "{stand_ins:?}");
+        assert_eq!(
+            (stand_ins[0].block.as_str(), stand_ins[0].name.as_str()),
+            ("sidebar", name)
+        );
+        assert_eq!(stand_ins[0].shown, "sidebar");
+        let error_file = shipped::error_file(&mods.join(name));
+        assert_eq!(stand_ins[0].error_file, error_file.display().to_string());
+        assert!(error_file.is_file(), "{name}.error is written");
+    };
+
+    // A layout naming a mod that is not there.
+    let copies = ModCopy::of_layout(&sidebar_of("mine"));
+    assert_eq!(copies[0].stand_in, Some("sidebar"));
+    let mut set = ModSet::new(mods.clone(), Hosting::new(Rc::new(Quiet)));
+    assert!(vcx.update(|window, cx| set.sync(&copies, window, cx)));
+    shows_shipped(&set, &mut vcx, "mine");
+
+    // The clone appears with a syntax error: still the stand-in.
+    let mine = mods.join("mine");
+    std::fs::create_dir_all(&mine).expect("mine");
+    let manifest = r#"{ "api": "1.2", "title": "Mine", "cloned_from": "sidebar" }"#;
+    std::fs::write(mine.join("mod.json"), manifest).expect("manifest");
+    std::fs::write(mine.join("main.js"), BROKEN).expect("main.js");
+    std::thread::sleep(specular_mods::SOURCE_POLL);
+    vcx.update(|window, cx| set.sync(&copies, window, cx));
+    shows_shipped(&set, &mut vcx, "mine");
+    let why = std::fs::read_to_string(shipped::error_file(&mine)).expect("mine.error");
+    assert!(why.contains("`mine`"), "the error names the mod: {why}");
+
+    // A save that fixes it swaps it in and takes the stand-in away.
+    std::thread::sleep(specular_mods::SOURCE_POLL);
+    std::fs::write(mine.join("main.js"), FIXED).expect("fix");
+    assert!(vcx.update(|window, cx| set.sync(&copies, window, cx)));
+    vcx.update(|_, cx| assert!(matches!(set.placed("sidebar", cx), Some(Placed::View(_)))));
+    assert_eq!(set.stand_ins(), []);
+    assert!(
+        !shipped::error_file(&mine).exists(),
+        "mine.error is taken away"
+    );
+
+    // The shipped sidebar broken in place: this build's own copy stands in.
+    std::fs::write(mods.join("sidebar/main.js"), BROKEN).expect("break the shipped");
+    let copies = ModCopy::of_layout(&sidebar_of("sidebar"));
+    let mut set = ModSet::new(mods.clone(), Hosting::new(Rc::new(Quiet)));
+    vcx.update(|window, cx| set.sync(&copies, window, cx));
+    shows_shipped(&set, &mut vcx, "sidebar");
+
+    // No shipped sidebar to be had: why the mod failed, naming the mod.
+    let _ = std::fs::remove_dir_all(mods.join(".pristine"));
+    std::fs::write(mods.join(".pristine"), "").expect("a file in the way");
+    let copies = ModCopy::of_layout(&sidebar_of("gone"));
+    let mut set = ModSet::new(mods.clone(), Hosting::new(Rc::new(Quiet)));
+    vcx.update(|window, cx| set.sync(&copies, window, cx));
+    vcx.update(|_, cx| {
+        assert!(matches!(
+            set.placed("sidebar", cx),
+            Some(Placed::Failed { name: "gone", .. })
+        ));
+    });
+    assert_eq!(set.stand_ins(), []);
+
+    // Only the sidebar's block has a stand-in.
+    let mut layout = sidebar_of("sidebar");
+    *layout.overlay_mut(Overlay::Dock) = RegionNode {
+        fill: Some("gone".to_owned()),
+        ..RegionNode::default()
+    };
+    let dock = ModCopy::of_layout(&layout);
+    assert!(
+        dock.iter()
+            .any(|copy| copy.id == "dock" && copy.stand_in.is_none())
     );
     let _ = std::fs::remove_dir_all(&home);
 }

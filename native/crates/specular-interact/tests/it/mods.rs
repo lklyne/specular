@@ -15,7 +15,7 @@ use std::path::Path;
 use serde_json::{Value, json};
 use specular_core::Modifiers;
 use specular_doc::Kind;
-use specular_interact::mods::{InstalledMod, ModCatalog, ModManifest, SetAside};
+use specular_interact::mods::{InstalledMod, ModCatalog, ModManifest, SetAside, StandIn};
 use specular_interact::{
     Action, Control, Effect, Event, Key, PaletteRun, SettingAction, Tool, dock, palette, run_named,
     state,
@@ -177,6 +177,37 @@ fn a_shipped_mod_set_aside_at_start_says_where_until_dismissed() {
         &mut app,
         "notice.dismiss",
         &json!({ "id": "mods.set-aside" }),
+    );
+    assert_eq!(state(app.app())["notices"], json!([]));
+    app.assert_undo_returns_to_start();
+}
+
+#[test]
+fn a_block_drawn_with_the_shipped_sidebar_names_the_broken_mod_until_it_loads() {
+    let mut app = TestApp::empty();
+    let stand_in = StandIn {
+        block: "sidebar".to_owned(),
+        name: "mine".to_owned(),
+        shown: "sidebar".to_owned(),
+        error_file: "/home/mods/mine.error".to_owned(),
+    };
+    app.send(Event::ModStandIns(vec![stand_in.clone()]));
+    let notices = &state(app.app())["notices"];
+    assert_eq!(notices[0]["id"], "mods.stand-in.sidebar", "{notices}");
+    assert_eq!(
+        notices[0]["text"],
+        "The mod `mine` did not load, so the shipped sidebar is shown. \
+         See /home/mods/mine.error for why."
+    );
+    // The window says so when the mod loads.
+    app.send(Event::ModStandIns(Vec::new()));
+    assert_eq!(state(app.app())["notices"], json!([]));
+    // Or the person dismisses it.
+    app.send(Event::ModStandIns(vec![stand_in]));
+    run(
+        &mut app,
+        "notice.dismiss",
+        &json!({ "id": "mods.stand-in.sidebar" }),
     );
     assert_eq!(state(app.app())["notices"], json!([]));
     app.assert_undo_returns_to_start();

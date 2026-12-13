@@ -12,8 +12,9 @@
 //! ```
 //!
 //! The topics are `chat`, `comments`, `controls`, `editor`, `effects`,
-//! `inspect`, `layout`, `menubar`, `onboarding`, `pages`, `palette`, `pointer`, `repos`,
-//! `settings`, `sidebar` and `tabs` (see [`lines`]). A `state` step writes
+//! `inspect`, `layout`, `menubar`, `notices`, `onboarding`, `pages`,
+//! `palette`, `pointer`, `repos`, `settings`, `sidebar` and `tabs` (see
+//! [`lines`]). A `state` step writes
 //! every line of every topic, each as the `expect .. has` that holds it.
 //! `effects` are the ones the step before asked of the shell (the same ones
 //! `expect sent` reads), which only a headless run sees.
@@ -49,6 +50,8 @@ pub(crate) enum Topic {
     Layout,
     /// The menu bar's items.
     Menubar,
+    /// The `notices` key, one `LEVEL ID TEXT` line each.
+    Notices,
     /// The first-run view.
     Onboarding,
     /// What each page has reported, and how it is marked.
@@ -67,7 +70,7 @@ pub(crate) enum Topic {
     Tabs,
 }
 
-const TOPICS: [(&str, Topic); 16] = [
+const TOPICS: [(&str, Topic); 17] = [
     ("chat", Topic::Chat),
     ("comments", Topic::Comments),
     ("controls", Topic::Controls),
@@ -76,6 +79,7 @@ const TOPICS: [(&str, Topic); 16] = [
     ("inspect", Topic::Inspect),
     ("layout", Topic::Layout),
     ("menubar", Topic::Menubar),
+    ("notices", Topic::Notices),
     ("onboarding", Topic::Onboarding),
     ("pages", Topic::Pages),
     ("palette", Topic::Palette),
