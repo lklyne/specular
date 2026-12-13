@@ -28,6 +28,10 @@ pub const HEARTBEAT_MS: u64 = 10_000;
 /// How long a peer is kept without a word.
 pub const STALE_MS: u64 = 30_000;
 
+/// The longest name the room passes on (`MAX_NAME_CHARS` in
+/// `server/src/presence.ts`); a frame is sized to fit one.
+pub const MAX_NAME_CHARS: usize = 40;
+
 /// The peer cursors' colours. A peer's is picked by its id, so every
 /// screen in the room shows it in the same one.
 pub const PEER_COLORS: [[u8; 3]; 8] = [
@@ -62,10 +66,12 @@ pub struct PeerPointer {
 }
 
 impl PeerPointer {
-    /// The payload of the room's presence frame.
+    /// The payload of the room's presence frame, the name trimmed and cut
+    /// to [`MAX_NAME_CHARS`] as the room would.
     pub fn to_json(&self) -> String {
         let at = self.at.map_or(Value::Null, |at| json!([at.x, at.y]));
-        json!({ "name": self.name, "at": at }).to_string()
+        let name: String = self.name.trim().chars().take(MAX_NAME_CHARS).collect();
+        json!({ "name": name, "at": at }).to_string()
     }
 }
 

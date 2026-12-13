@@ -301,7 +301,7 @@ describe("a canvas's live room", () => {
       const listener = await Peer.open(harness.url, docId, editToken);
       await Promise.all([sender.until(1), listener.until(1)]);
 
-      sender.send(PRESENCE, pointer("x".repeat(300), [0, 0]));
+      sender.send(PRESENCE, pointer("x".repeat(600), [0, 0]));
       sender.send(PRESENCE, new TextEncoder().encode("not json"));
       sender.send(PRESENCE, pointer("Ann", [Number.NaN, 0]));
       await quiet();
@@ -319,6 +319,15 @@ describe("a canvas's live room", () => {
       sender.send(PRESENCE, pointer("y".repeat(100), [0, 0]));
       await listener.until(listener.frames.length + 1);
       expect(presences(listener).at(-1)?.name).toBe("y".repeat(40));
+
+      // The longest name a client sends passes with any coordinates, in any
+      // script, even one JSON escapes six bytes a character.
+      for (const name of ["名".repeat(40), "\u0001".repeat(40)]) {
+        await quiet(600);
+        sender.send(PRESENCE, pointer(name, [-1.2345678901234567e308, -1.2345678901234567e-308]));
+        await listener.until(listener.frames.length + 1);
+        expect(presences(listener).at(-1)?.name).toBe(name);
+      }
       sender.close();
       listener.close();
     });

@@ -208,8 +208,8 @@ pub use panel::{
     control_named, dock, field_action, tool_options, toolbar, view_strip,
 };
 pub use peers::{
-    HEARTBEAT_MS, MIN_GAP_MS, PEER_COLORS, PeerCursor, PeerPointer, RoomPeer, STALE_MS, peer_color,
-    room_presence,
+    HEARTBEAT_MS, MAX_NAME_CHARS, MIN_GAP_MS, PEER_COLORS, PeerCursor, PeerPointer, RoomPeer,
+    STALE_MS, peer_color, room_presence,
 };
 pub use physical_key::{PhysicalKey, mac_key_input};
 pub use place::{PlaceDrag, PlacePreview};

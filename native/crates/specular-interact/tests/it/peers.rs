@@ -6,8 +6,8 @@ use glam::{DVec2, Vec2};
 use specular_core::{Modifiers, PointerEventKind};
 use specular_doc::Rect;
 use specular_interact::{
-    Effect, Event, PeerCursor, PeerPointer, PointerInput, RoomPeer, ShareEvent, peer_color,
-    room_presence,
+    Effect, Event, MAX_NAME_CHARS, PeerCursor, PeerPointer, PointerInput, RoomPeer, ShareEvent,
+    peer_color, room_presence,
 };
 use specular_testkit::{TestApp, document, sticky};
 
@@ -174,6 +174,11 @@ fn a_presence_frame_round_trips_and_odd_ones_are_ignored() {
     let canvas = TestApp::empty().app().space().active().id.clone();
     let json = at("Ann", 1.5, -2.0).to_json();
     assert_eq!(json, r#"{"name":"Ann","at":[1.5,-2.0]}"#);
+    // A name goes trimmed and cut to the room's 40 characters, so a long
+    // one in any script still fits the room's frame.
+    let long = format!("  {}  ", "名".repeat(80));
+    let json: serde_json::Value = serde_json::from_str(&at(&long, 0.0, 0.0).to_json()).unwrap();
+    assert_eq!(json["name"], "名".repeat(MAX_NAME_CHARS));
     for odd in [
         "",
         "[]",

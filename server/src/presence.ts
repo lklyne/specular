@@ -11,10 +11,18 @@
  * `{"peer": id, "gone": true}` when the socket closes.
  */
 
-/** The largest presence payload a peer may send; a larger one is dropped. */
-export const MAX_PRESENCE_BYTES = 256;
-/** The longest name passed on; a longer one is cut. */
+/**
+ * The longest name passed on; a longer one is cut. Clients cut theirs to
+ * it before sending (`PeerPointer::to_json` in specular-interact).
+ */
 export const MAX_NAME_CHARS = 40;
+/**
+ * The largest presence payload a peer may send; a larger one is dropped.
+ * It fits a name of `MAX_NAME_CHARS` that JSON escapes to six bytes a
+ * character (240), two coordinates of 24 characters each and the frame's
+ * keys, with room to spare.
+ */
+export const MAX_PRESENCE_BYTES = 512;
 /** How many presence frames a peer may send at once, and how many more a second. */
 export const PRESENCE_BURST = 10;
 export const PRESENCE_PER_SECOND = 25;
