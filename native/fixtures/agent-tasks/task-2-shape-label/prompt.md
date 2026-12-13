@@ -1,0 +1,1 @@
+In this repository, give labels on ellipses a centered area that’s 70% of the ellipse’s width and 70% of its height. Wrap and clip the label within that area, keeping the usual inner padding. Use the same area while I’m editing the label. Keep the ellipse’s size and position unchanged, and leave labels on other shapes alone.
