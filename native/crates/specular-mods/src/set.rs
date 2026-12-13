@@ -6,15 +6,18 @@
 //! bad one keeps the old build running. Either way a load that fails
 //! writes `<name>.error` beside the mod and a good one takes it away, so a
 //! broken save says why on disk as a broken first load does. A sidebar
-//! block whose mod fails its first load shows the shipped sidebar until it
-//! loads ([`stand_in`]). It renders a mod again only when a key it read
-//! moved.
+//! block whose mod fails its first load or its first render shows the
+//! shipped sidebar until it loads and renders ([`stand_in`]). It renders a
+//! mod again only when a key it read moved.
 
+mod copy;
 mod source;
 mod stand_in;
 
+pub use self::copy::ModCopy;
 pub use self::source::{SOURCE_POLL, SourceStamp, mod_dir, source_stamp};
 use self::source::{only_skin, stamp};
+pub use self::stand_in::Fallback;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -41,76 +44,65 @@ enum Slot {
         stamp: SourceStamp,
         stand_in: Option<Box<Mod>>,
     },
+    /// Loaded, in a block with a stand-in, and not yet drawn: the stand-in
+    /// it had stays in its place, and it is drawn out of sight, until its
+    /// first render says whether it draws ([`stand_in`]).
+    Trial {
+        loaded: Box<Mod>,
+        stamp: SourceStamp,
+        stand_in: Option<Box<Mod>>,
+    },
 }
 
 impl Slot {
     fn stamp(&self) -> SourceStamp {
         match self {
-            Self::Ready { stamp, .. } | Self::Failed { stamp, .. } => *stamp,
+            Self::Ready { stamp, .. } | Self::Failed { stamp, .. } | Self::Trial { stamp, .. } => {
+                *stamp
+            }
         }
     }
 
-    fn loaded(&self) -> Option<&Mod> {
+    /// The mod its block draws.
+    fn shown(&self) -> Option<&Mod> {
         match self {
             Self::Ready { loaded, .. }
+            | Self::Trial {
+                loaded,
+                stand_in: None,
+                ..
+            }
             | Self::Failed {
+                stand_in: Some(loaded),
+                ..
+            }
+            | Self::Trial {
                 stand_in: Some(loaded),
                 ..
             } => Some(loaded),
             Self::Failed { stand_in: None, .. } => None,
         }
     }
-}
 
-/// One copy of a mod the window runs: in a block (its id is the block's),
-/// an overlay, or out of sight (its id is the mod's name).
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct ModCopy {
-    /// The name the copy goes by, which keys its props and its reads.
-    pub id: String,
-    /// The mod it is a copy of.
-    pub name: String,
-    /// What it is handed, as `props()`.
-    pub props: Value,
-    /// The shipped mod drawn in its place while its own has never loaded.
-    pub stand_in: Option<&'static str>,
-}
-
-impl ModCopy {
-    /// Every copy `layout` places, in its blocks and its overlays. A copy
-    /// in a block with a `material` or a `background` has it in its props
-    /// too, unless the layout set one, so the mod knows to leave its fill
-    /// off: the material shows, or the block paints the fill (rounded where
-    /// the layout rounds it).
-    pub fn of_layout(layout: &specular_interact::Layout) -> Vec<Self> {
-        (layout.mods().into_iter())
-            .map(|(id, name, props)| {
-                let mut props = props.clone();
-                let node = layout.node(&id);
-                let material = node.and_then(|node| node.material);
-                if let Some(material) = material.and_then(|kind| serde_json::to_value(kind).ok()) {
-                    props.entry("material").or_insert(material);
-                }
-                if let Some(background) = node.and_then(|node| node.background.clone()) {
-                    props.entry("background").or_insert(background);
-                }
-                Self {
-                    stand_in: node.and_then(|_| stand_in::for_block(&id)),
-                    id,
-                    name: name.to_owned(),
-                    props: Value::Object(props),
-                }
-            })
-            .collect()
+    /// Every mod it runs: the one shown and one on trial.
+    fn running(&self) -> impl Iterator<Item = &Mod> {
+        let trial = match self {
+            Self::Trial {
+                loaded,
+                stand_in: Some(_),
+                ..
+            } => Some(&**loaded),
+            Self::Ready { .. } | Self::Failed { .. } | Self::Trial { .. } => None,
+        };
+        self.shown().into_iter().chain(trial)
     }
 
-    /// A copy of the mod `name` run out of sight, for its canvas items,
-    /// tools and commands.
-    pub fn background(name: &str) -> Self {
-        Self {
-            id: name.to_owned(),
-            name: name.to_owned(),
-            ..Self::default()
+    /// The shipped mod drawn in its place, which a slot taking its place
+    /// keeps.
+    fn into_stand_in(self) -> Option<Box<Mod>> {
+        match self {
+            Self::Failed { stand_in, .. } | Self::Trial { stand_in, .. } => stand_in,
+            Self::Ready { .. } => None,
         }
     }
 }
@@ -139,7 +131,7 @@ struct Held {
 
 impl Held {
     fn holds(&self, copy: &ModCopy) -> bool {
-        self.name == copy.name && self.stand_in == copy.stand_in
+        self.name == copy.name && self.stand_in == copy.fallback_name()
     }
 }
 
@@ -187,12 +179,17 @@ impl ModSet {
 
     /// Brings the mods in step with `copies`, every copy the window runs
     /// now: publishes each copy's props, loads what is newly named or was
-    /// fixed since it failed, and lets go of what is no longer named.
-    /// Returns whether the set of copies loaded changed.
+    /// fixed since it failed, settles a copy on trial by its first render,
+    /// and lets go of what is no longer named. Returns whether the set of
+    /// copies loaded changed.
     pub fn sync(&mut self, copies: &[ModCopy], window: &mut Window, cx: &mut App) -> bool {
         for copy in copies {
-            (self.hosting.revisions.borrow_mut())
-                .publish(&format!("mods/{}/props", copy.id), copy.props.clone());
+            let mut revisions = self.hosting.revisions.borrow_mut();
+            revisions.publish(&format!("mods/{}/props", copy.id), copy.props.clone());
+            if let Some(fallback) = &copy.stand_in {
+                let id = stand_in::id(&copy.id);
+                revisions.publish(&format!("mods/{id}/props"), fallback.props.clone());
+            }
         }
         let before = self.slots.len();
         let reads = self.hosting.reads.clone();
@@ -209,6 +206,7 @@ impl ModSet {
             self.looked = Some(Instant::now());
         }
         for copy in copies {
+            changed |= self.settle(copy, window, cx);
             let dir = mod_dir(&self.folder, &copy.name);
             let known = self.slots.get(&copy.id).map(|held| held.slot.stamp());
             if known.is_some() && !look {
@@ -228,7 +226,8 @@ impl ModSet {
                     Slot::Ready { loaded, stamp: now }
                 }
                 (Err(error), old) => {
-                    let (stand_in, fresh) = self.stand_in(copy, old, window, cx);
+                    let shown = old.and_then(Slot::into_stand_in);
+                    let (stand_in, fresh) = self.stand_in(copy, shown, window, cx);
                     changed |= fresh;
                     Slot::Failed {
                         error,
@@ -236,8 +235,21 @@ impl ModSet {
                         stand_in,
                     }
                 }
+                // In a block with a stand-in, it takes the stand-in's place
+                // only once it has drawn.
+                (Ok(loaded), old)
+                    if copy.stand_in.is_some() && !matches!(old, Some(Slot::Ready { .. })) =>
+                {
+                    changed = true;
+                    Slot::Trial {
+                        loaded: Box::new(loaded),
+                        stamp: now,
+                        stand_in: old.and_then(Slot::into_stand_in),
+                    }
+                }
                 (Ok(loaded), _) => {
                     changed = true;
+                    clear_error(&copy.name, &dir);
                     Slot::Ready {
                         loaded: Box::new(loaded),
                         stamp: now,
@@ -246,7 +258,7 @@ impl ModSet {
             };
             let held = Held {
                 name: copy.name.clone(),
-                stand_in: copy.stand_in,
+                stand_in: copy.fallback_name(),
                 slot,
             };
             self.slots.insert(copy.id.clone(), held);
@@ -255,7 +267,7 @@ impl ModSet {
     }
 
     /// Loads the copy `id` of the mod `name`. A load that fails writes why
-    /// beside the mod; a good one takes that away.
+    /// beside the mod.
     fn load(
         &self,
         id: &str,
@@ -267,22 +279,12 @@ impl ModSet {
         let data = self.folder.join(".data").join(name);
         let loaded = only_skin(name, dir)
             .and_then(|()| Mod::load(id, dir, &data, &self.hosting, window, cx));
-        match loaded {
-            Ok(loaded) => {
-                if let Err(error) = shipped::clear_error(dir) {
-                    tracing::warn!("mod `{name}`: {error}");
-                }
-                Ok(loaded)
-            }
-            Err(error) => {
-                let error = format!("{error:#}");
-                tracing::warn!("mod `{name}` did not load: {error}");
-                if let Err(write) = shipped::write_error(dir, &error) {
-                    tracing::warn!("mod `{name}`: writing its error: {write}");
-                }
-                Err(error)
-            }
-        }
+        loaded.map_err(|error| {
+            let error = format!("{error:#}");
+            tracing::warn!("mod `{name}` did not load: {error}");
+            write_error(name, dir, &error);
+            error
+        })
     }
 
     /// Says the mods' source changed, as a watcher saw: the next
@@ -318,7 +320,7 @@ impl ModSet {
         }
         self.seen = Some(clock);
         for held in self.slots.values() {
-            if let Some(loaded) = held.slot.loaded() {
+            for loaded in held.slot.running() {
                 loaded.refresh_if_stale(&self.hosting, cx);
             }
         }
@@ -328,17 +330,12 @@ impl ModSet {
     /// loaded or failing.
     pub fn placed(&self, id: &str, cx: &App) -> Option<Placed<'_>> {
         let Held { name, slot, .. } = self.slots.get(id)?;
+        if let Some(shown) = slot.shown() {
+            return Some(Placed::View(shown.view(cx)));
+        }
         match slot {
-            Slot::Ready { loaded, .. }
-            | Slot::Failed {
-                stand_in: Some(loaded),
-                ..
-            } => Some(Placed::View(loaded.view(cx))),
-            Slot::Failed {
-                error,
-                stand_in: None,
-                ..
-            } => Some(Placed::Failed { name, error }),
+            Slot::Failed { error, .. } => Some(Placed::Failed { name, error }),
+            Slot::Ready { .. } | Slot::Trial { .. } => None,
         }
     }
 
@@ -346,13 +343,13 @@ impl ModSet {
     /// their scripts run.
     pub fn views(&self, ids: &[String], cx: &App) -> Vec<AnyView> {
         (ids.iter())
-            .filter_map(|id| Some(self.slots.get(id)?.slot.loaded()?.view(cx)))
+            .filter_map(|id| Some(self.slots.get(id)?.slot.shown()?.view(cx)))
             .collect()
     }
 
-    /// The loaded copies.
+    /// Every mod loaded: the copies, the stand-ins and the copies on trial.
     pub fn loaded(&self) -> impl Iterator<Item = &Mod> {
-        self.slots.values().filter_map(|held| held.slot.loaded())
+        self.slots.values().flat_map(|held| held.slot.running())
     }
 
     /// What each loaded mod has cost, `GET /mods`'s body: renders, the mean
@@ -377,5 +374,19 @@ impl ModSet {
             })
             .collect();
         json!({ "mods": mods })
+    }
+}
+
+/// Writes why the mod `name` in `dir` did not load or draw.
+fn write_error(name: &str, dir: &Path, error: &str) {
+    if let Err(write) = shipped::write_error(dir, error) {
+        tracing::warn!("mod `{name}`: writing its error: {write}");
+    }
+}
+
+/// Takes away why the mod `name` in `dir` did not load, now that it does.
+fn clear_error(name: &str, dir: &Path) {
+    if let Err(error) = shipped::clear_error(dir) {
+        tracing::warn!("mod `{name}`: {error}");
     }
 }

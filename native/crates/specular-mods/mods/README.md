@@ -51,8 +51,16 @@ are there too, such as `URL` (`new URL(text).hostname`).
   build running and writes why to `mods/<name>.error`. Check after every
   edit.
 - A mod that never loaded shows why in its block, except in the block
-  with id `sidebar`: there the shipped sidebar is drawn instead, with a
-  notice naming your mod and its `.error` file, until a save fixes it.
+  with id `sidebar`. There, if your mod fails to load or its first
+  `render` throws, the shipped sidebar is drawn instead, with the shipped
+  layout's props (not yours) and a notice naming your mod and its
+  `.error` file. A save that loads is first rendered out of sight: only
+  when that render returns without throwing does your mod replace the
+  shipped sidebar and the notice and `.error` go. If it throws, the
+  shipped sidebar stays and `.error` says why. Once your mod has drawn
+  there, it has no stand-in: a save that fails to load keeps the last
+  good build, as above, and one that loads but throws in `render` shows
+  that error in the block.
 - `specular mod check <mod folder>` loads a mod once with no window and
   renders it. Never call a mod done without a passing check; also try it in
   the app.

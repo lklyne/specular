@@ -177,6 +177,11 @@ impl Mods {
         copies.extend(self.background.iter().map(|name| ModCopy::background(name)));
         set.sync(&copies, window, cx);
         set.refresh(cx);
+        // A copy on trial renders out of sight in this frame; the next
+        // one settles it.
+        if !set.trials(cx).is_empty() {
+            window.on_next_frame(|window, _| window.refresh());
+        }
         let stand_ins = set.stand_ins();
         if self.stand_ins != stand_ins {
             self.stand_ins.clone_from(&stand_ins);
@@ -190,9 +195,12 @@ impl Mods {
     }
 
     /// The mods that run out of sight, in a box of no size: a mod's script
-    /// runs only as its view is drawn.
+    /// runs only as its view is drawn. A copy on trial behind a stand-in
+    /// renders here first.
     pub(crate) fn background(&self, cx: &App) -> Option<AnyElement> {
-        let views = self.set.as_ref()?.views(&self.background, cx);
+        let set = self.set.as_ref()?;
+        let mut views = set.views(&self.background, cx);
+        views.extend(set.trials(cx));
         (!views.is_empty()).then(|| {
             div()
                 .absolute()

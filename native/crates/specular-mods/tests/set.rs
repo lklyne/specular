@@ -7,7 +7,7 @@
 use std::path::Path;
 use std::rc::Rc;
 
-use gpui::{TestAppContext, VisualTestContext};
+use gpui::{AnyView, ParentElement as _, TestAppContext, VisualTestContext, div, point, px, size};
 use serde_json::{Value, json};
 use specular_interact::{Layout, Overlay, RegionNode};
 use specular_mods::{Hosting, ModCopy, ModHost, ModSet, Placed, RunError, shipped};
@@ -27,6 +27,26 @@ impl ModHost for Quiet {
 const BROKEN: &str =
     "import { View } from \"gpui-kit\";\nexport default class B extends View { render( }\n";
 const FIXED: &str = "import { View, div } from \"gpui-kit\";\nexport default class B extends View { render() { return div().child(\"dock\"); } }\n";
+const THROWS: &str = "import { View } from \"gpui-kit\";\nexport default class B extends View { render() { throw new Error(\"no rows\"); } }\n";
+
+/// Draws a frame as the window does: the block `id` and, out of sight, the
+/// copies on trial. Then brings the set in step with `copies`, as the next
+/// frame does.
+fn draw_then_sync(set: &mut ModSet, copies: &[ModCopy], id: &str, vcx: &mut VisualTestContext) {
+    let views: Vec<AnyView> = vcx.update(|_, cx| {
+        let mut views = set.trials(cx);
+        if let Some(Placed::View(view)) = set.placed(id, cx) {
+            views.push(view);
+        }
+        views
+    });
+    vcx.draw(
+        point(px(0.0), px(0.0)),
+        size(px(256.0), px(600.0)),
+        |_, _| div().children(views),
+    );
+    vcx.update(|window, cx| set.sync(copies, window, cx));
+}
 
 #[gpui::test]
 fn a_mod_that_fails_says_why_until_its_files_are_fixed(cx: &mut TestAppContext) {
@@ -185,7 +205,10 @@ fn a_sidebar_mod_that_never_loaded_shows_the_shipped_sidebar(cx: &mut TestAppCon
 
     // A layout naming a mod that is not there.
     let copies = ModCopy::of_layout(&sidebar_of("mine"));
-    assert_eq!(copies[0].stand_in, Some("sidebar"));
+    assert_eq!(
+        copies[0].stand_in.as_ref().map(|it| it.name),
+        Some("sidebar")
+    );
     let mut set = ModSet::new(mods.clone(), Hosting::new(Rc::new(Quiet)));
     assert!(vcx.update(|window, cx| set.sync(&copies, window, cx)));
     shows_shipped(&set, &mut vcx, "mine");
@@ -206,6 +229,7 @@ fn a_sidebar_mod_that_never_loaded_shows_the_shipped_sidebar(cx: &mut TestAppCon
     std::thread::sleep(specular_mods::SOURCE_POLL);
     std::fs::write(mine.join("main.js"), FIXED).expect("fix");
     assert!(vcx.update(|window, cx| set.sync(&copies, window, cx)));
+    draw_then_sync(&mut set, &copies, "sidebar", &mut vcx);
     vcx.update(|_, cx| assert!(matches!(set.placed("sidebar", cx), Some(Placed::View(_)))));
     assert_eq!(set.stand_ins(), []);
     assert!(
@@ -394,6 +418,7 @@ fn a_copy_loads_again_when_its_source_or_fallback_moves(cx: &mut TestAppContext)
     std::thread::sleep(specular_mods::SOURCE_POLL);
     write(FIXED, ago(200));
     assert!(vcx.update(|window, cx| set.sync(&block, window, cx)));
+    draw_then_sync(&mut set, &block, "sidebar", &mut vcx);
     assert_eq!(set.stand_ins(), [], "the fixed mod swaps in");
 
     // A save the watcher saw right after a look is looked at by the next
@@ -405,5 +430,96 @@ fn a_copy_loads_again_when_its_source_or_fallback_moves(cx: &mut TestAppContext)
         vcx.update(|window, cx| set.sync(&block, window, cx)),
         "the save loads"
     );
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+/// The stand-in is handed the shipped layout's props, not the broken
+/// mod's, and a mod takes its block from the stand-in only once its first
+/// render builds: one that throws as it renders shows the stand-in, with
+/// why in its `.error`, the notice kept.
+#[gpui::test]
+fn the_stand_in_stays_until_the_mod_draws(cx: &mut TestAppContext) {
+    cx.update(gpui_shell::init);
+    let home = std::env::temp_dir().join(format!("specular-set-draws-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    let mods = home.join("mods");
+    shipped::install(&mods).expect("installed");
+    let sidebar_of = |name: &str| {
+        ModCopy::of_layout(
+            &Layout::parse(&format!(
+                r#"{{ "type": "row", "children": [
+                {{ "id": "sidebar", "type": "block", "size": {{ "px": 256 }},
+                   "content": {{ "mod": "{name}", "props": {{ "hidden": 5 }} }} }},
+                {{ "id": "canvas", "type": "block", "content": "canvas" }} ] }}"#
+            ))
+            .expect("layout"),
+        )
+    };
+    let own = |name: &str, script: &str| {
+        let dir = mods.join(name);
+        std::fs::create_dir_all(&dir).expect("mod");
+        let manifest = r#"{ "api": "1.2", "title": "Mine", "cloned_from": "sidebar" }"#;
+        std::fs::write(dir.join("mod.json"), manifest).expect("manifest");
+        std::fs::write(dir.join("main.js"), script).expect("main.js");
+        shipped::error_file(&dir)
+    };
+    let why = |error_file: &Path| std::fs::read_to_string(error_file).unwrap_or_default();
+    let window = cx.add_window(|_, _| gpui::Empty);
+    let mut vcx = VisualTestContext::from_window(*window, cx);
+    let mut set = ModSet::new(mods.clone(), Hosting::new(Rc::new(Quiet)));
+
+    // A mod that does not load: the stand-in, handed its own props, draws.
+    let error_file = own("mine", BROKEN);
+    let copies = sidebar_of("mine");
+    vcx.update(|window, cx| set.sync(&copies, window, cx));
+    draw_then_sync(&mut set, &copies, "sidebar", &mut vcx);
+    assert_eq!(
+        set.hosting()
+            .revisions
+            .borrow()
+            .get("mods/sidebar.stand-in/props"),
+        Some(&json!({ "material": "sidebar" })),
+        "the shipped layout's props for the sidebar"
+    );
+    vcx.update(|_, cx| {
+        let stand_in = set
+            .loaded()
+            .find(|loaded| loaded.id() == "sidebar.stand-in");
+        let rendered = stand_in.and_then(|stand_in| stand_in.first_render(cx));
+        assert_eq!(rendered, Some(Ok(())), "the stand-in draws");
+    });
+
+    // A save that loads but throws as it renders: the stand-in stays.
+    own("mine", THROWS);
+    set.source_changed();
+    vcx.update(|window, cx| set.sync(&copies, window, cx));
+    assert_eq!(set.stand_ins().len(), 1, "kept while on trial");
+    assert!(
+        why(&error_file).contains("loading mod"),
+        "{}",
+        why(&error_file)
+    );
+    draw_then_sync(&mut set, &copies, "sidebar", &mut vcx);
+    assert_eq!(set.stand_ins().len(), 1, "back to the stand-in");
+    assert!(why(&error_file).contains("no rows"), "{}", why(&error_file));
+    vcx.update(|_, cx| assert!(matches!(set.placed("sidebar", cx), Some(Placed::View(_)))));
+
+    // A save that draws takes the block, and the notice and `.error` go.
+    own("mine", FIXED);
+    set.source_changed();
+    vcx.update(|window, cx| set.sync(&copies, window, cx));
+    assert_eq!(set.stand_ins().len(), 1, "kept until it draws");
+    assert!(error_file.is_file());
+    draw_then_sync(&mut set, &copies, "sidebar", &mut vcx);
+    assert_eq!(set.stand_ins(), [], "the mod took its block");
+    assert!(!error_file.exists(), "mine.error is taken away");
+
+    // A mod that throws on its very first render gets the stand-in too.
+    let error_file = own("thrower", THROWS);
+    let copies = sidebar_of("thrower");
+    vcx.update(|window, cx| set.sync(&copies, window, cx));
+    draw_then_sync(&mut set, &copies, "sidebar", &mut vcx);
+    assert_eq!(set.stand_ins().len(), 1, "{:?}", set.stand_ins());
+    assert!(why(&error_file).contains("no rows"), "{}", why(&error_file));
     let _ = std::fs::remove_dir_all(&home);
 }

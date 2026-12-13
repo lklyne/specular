@@ -171,6 +171,20 @@ impl Mod {
             .ok_or_else(|| "the mod has not rendered yet".to_owned())
     }
 
+    /// How its first render went: `None` until it has rendered, then `Err`
+    /// with why if the script threw. A load turns a mod's source into a
+    /// view; only a render runs its `render`.
+    pub fn first_render(&self, cx: &App) -> Option<Result<(), String>> {
+        let Ok(view) = self.view(cx).downcast::<ScriptView>() else {
+            return Some(Err("the mod failed to load".to_owned()));
+        };
+        let view = view.read(cx);
+        if let Some(error) = view.build_error() {
+            return Some(Err(error.to_owned()));
+        }
+        view.snapshot().map(|_| Ok(()))
+    }
+
     /// Renders the mod again if a key it read has moved. Returns whether it
     /// will.
     pub fn refresh_if_stale(&self, hosting: &Hosting, cx: &mut App) -> bool {
