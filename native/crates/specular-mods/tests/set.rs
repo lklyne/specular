@@ -336,3 +336,74 @@ fn the_stand_in_is_this_builds_own_sidebar(cx: &mut TestAppContext) {
     }
     let _ = std::fs::remove_dir_all(&home);
 }
+
+/// A copy is loaded again when what it is moves: its source, an older file
+/// put back included, as soon as a watcher says so, and the shipped mod it
+/// falls back to, so an overlay by the sidebar's id does not leave the
+/// sidebar block without its stand-in.
+#[gpui::test]
+fn a_copy_loads_again_when_its_source_or_fallback_moves(cx: &mut TestAppContext) {
+    let home = std::env::temp_dir().join(format!("specular-set-moves-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    let mods = home.join("mods");
+    shipped::install(&mods).expect("installed");
+    let mine = mods.join("mine");
+    std::fs::create_dir_all(&mine).expect("mine");
+    let ago = |seconds| std::time::SystemTime::now() - std::time::Duration::from_secs(seconds);
+    let write = |text: &str, modified| {
+        std::fs::write(mine.join("main.js"), text).expect("main.js");
+        (std::fs::File::options()
+            .write(true)
+            .open(mine.join("main.js")))
+        .and_then(|file| file.set_modified(modified))
+        .expect("modified");
+    };
+    write(BROKEN, ago(100));
+    let manifest = r#"{ "api": "1.2", "title": "Mine", "cloned_from": "sidebar" }"#;
+    std::fs::write(mine.join("mod.json"), manifest).expect("manifest");
+    let block = ModCopy::of_layout(
+        &Layout::parse(
+            r#"{ "type": "row", "children": [
+                { "id": "sidebar", "type": "block", "size": { "px": 256 }, "content": { "mod": "mine" } },
+                { "id": "canvas", "type": "block", "content": "canvas" } ] }"#,
+        )
+        .expect("layout"),
+    );
+    let window = cx.add_window(|_, _| gpui::Empty);
+    let mut vcx = VisualTestContext::from_window(*window, cx);
+    let mut set = ModSet::new(mods.clone(), Hosting::new(Rc::new(Quiet)));
+    vcx.update(|window, cx| set.sync(&block, window, cx));
+    assert_eq!(set.stand_ins().len(), 1, "the stand-in shows");
+
+    // An overlay by the block's id, of the same mod, starts afresh with no
+    // stand-in; the block, named again, gets its stand-in back.
+    let overlay = [ModCopy {
+        id: "sidebar".to_owned(),
+        name: "mine".to_owned(),
+        props: Value::Null,
+        stand_in: None,
+    }];
+    set.restart("sidebar");
+    vcx.update(|window, cx| set.sync(&overlay, window, cx));
+    assert_eq!(set.stand_ins(), [], "the overlay has no stand-in");
+    vcx.update(|window, cx| set.sync(&block, window, cx));
+    vcx.update(|_, cx| assert!(matches!(set.placed("sidebar", cx), Some(Placed::View(_)))));
+    assert_eq!(set.stand_ins().len(), 1, "the block's stand-in is back");
+
+    // An older `main.js` put back, `mod.json` still the newest file.
+    std::thread::sleep(specular_mods::SOURCE_POLL);
+    write(FIXED, ago(200));
+    assert!(vcx.update(|window, cx| set.sync(&block, window, cx)));
+    assert_eq!(set.stand_ins(), [], "the fixed mod swaps in");
+
+    // A save the watcher saw right after a look is looked at by the next
+    // sync, not lost to the wait between looks.
+    vcx.update(|window, cx| set.sync(&block, window, cx));
+    write(&FIXED.replace("dock", "dock again"), ago(0));
+    set.source_changed();
+    assert!(
+        vcx.update(|window, cx| set.sync(&block, window, cx)),
+        "the save loads"
+    );
+    let _ = std::fs::remove_dir_all(&home);
+}

@@ -13,12 +13,12 @@
 mod source;
 mod stand_in;
 
-pub use self::source::{SOURCE_POLL, mod_dir, source_stamp};
+pub use self::source::{SOURCE_POLL, SourceStamp, mod_dir, source_stamp};
 use self::source::{only_skin, stamp};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::time::{Instant, SystemTime};
+use std::time::Instant;
 
 use gpui::{AnyView, App, Window};
 use serde_json::{Value, json};
@@ -28,23 +28,23 @@ use crate::runner::Mod;
 use crate::shipped;
 
 enum Slot {
-    /// The build running, and when its source last changed as it was
-    /// loaded or last failed to load again.
+    /// The build running, and its source as it was loaded or last failed
+    /// to load again.
     Ready {
         loaded: Box<Mod>,
-        stamp: Option<SystemTime>,
+        stamp: SourceStamp,
     },
-    /// Why it did not load, and when its source last changed then, with
-    /// the shipped mod drawn in its place, if its block has one.
+    /// Why it did not load, and its source then, with the shipped mod
+    /// drawn in its place, if its block has one.
     Failed {
         error: String,
-        stamp: Option<SystemTime>,
+        stamp: SourceStamp,
         stand_in: Option<Box<Mod>>,
     },
 }
 
 impl Slot {
-    fn stamp(&self) -> Option<SystemTime> {
+    fn stamp(&self) -> SourceStamp {
         match self {
             Self::Ready { stamp, .. } | Self::Failed { stamp, .. } => *stamp,
         }
@@ -129,12 +129,26 @@ pub enum Placed<'a> {
     },
 }
 
+/// A copy as loaded: the mod it is of and the shipped mod it falls back
+/// to, which together say whether a copy named later is the same one.
+struct Held {
+    name: String,
+    stand_in: Option<&'static str>,
+    slot: Slot,
+}
+
+impl Held {
+    fn holds(&self, copy: &ModCopy) -> bool {
+        self.name == copy.name && self.stand_in == copy.stand_in
+    }
+}
+
 /// The mods a layout names, by name.
 pub struct ModSet {
     folder: PathBuf,
     hosting: Hosting,
-    /// Each copy by its id, with the mod it is a copy of.
-    slots: BTreeMap<String, (String, Slot)>,
+    /// Each copy by its id.
+    slots: BTreeMap<String, Held>,
     /// The state's clock when the mods were last brought in step.
     seen: Option<u64>,
     /// When the loaded mods' source was last looked at.
@@ -182,10 +196,8 @@ impl ModSet {
         }
         let before = self.slots.len();
         let reads = self.hosting.reads.clone();
-        self.slots.retain(|id, (name, _)| {
-            let keep = copies
-                .iter()
-                .any(|copy| copy.id == *id && copy.name == *name);
+        self.slots.retain(|id, held| {
+            let keep = copies.iter().any(|copy| copy.id == *id && held.holds(copy));
             if !keep {
                 reads.borrow_mut().forget(id);
             }
@@ -198,7 +210,7 @@ impl ModSet {
         }
         for copy in copies {
             let dir = mod_dir(&self.folder, &copy.name);
-            let known = self.slots.get(&copy.id).map(|(_, slot)| slot.stamp());
+            let known = self.slots.get(&copy.id).map(|held| held.slot.stamp());
             if known.is_some() && !look {
                 continue;
             }
@@ -206,7 +218,7 @@ impl ModSet {
             if known == Some(now) {
                 continue;
             }
-            let old = self.slots.remove(&copy.id).map(|(_, slot)| slot);
+            let old = self.slots.remove(&copy.id).map(|held| held.slot);
             let slot = match (self.load(&copy.id, &copy.name, &dir, window, cx), old) {
                 // A reload that fails keeps the build that runs, which
                 // renders again to read what it reads afresh.
@@ -232,8 +244,12 @@ impl ModSet {
                     }
                 }
             };
-            self.slots
-                .insert(copy.id.clone(), (copy.name.clone(), slot));
+            let held = Held {
+                name: copy.name.clone(),
+                stand_in: copy.stand_in,
+                slot,
+            };
+            self.slots.insert(copy.id.clone(), held);
         }
         changed
     }
@@ -269,6 +285,12 @@ impl ModSet {
         }
     }
 
+    /// Says the mods' source changed, as a watcher saw: the next
+    /// [`sync`](Self::sync) looks at it, however soon after the last look.
+    pub fn source_changed(&mut self) {
+        self.looked = None;
+    }
+
     /// Lets go of the copy `id`, so the next [`sync`](Self::sync) that
     /// names it loads it afresh: a new instance, its constructor run
     /// again. An overlay starts this way each time it opens.
@@ -295,8 +317,8 @@ impl ModSet {
             return;
         }
         self.seen = Some(clock);
-        for (_, slot) in self.slots.values() {
-            if let Some(loaded) = slot.loaded() {
+        for held in self.slots.values() {
+            if let Some(loaded) = held.slot.loaded() {
                 loaded.refresh_if_stale(&self.hosting, cx);
             }
         }
@@ -305,7 +327,7 @@ impl ModSet {
     /// What the copy `id` shows, or `None` when no copy by that id is
     /// loaded or failing.
     pub fn placed(&self, id: &str, cx: &App) -> Option<Placed<'_>> {
-        let (name, slot) = self.slots.get(id)?;
+        let Held { name, slot, .. } = self.slots.get(id)?;
         match slot {
             Slot::Ready { loaded, .. }
             | Slot::Failed {
@@ -324,13 +346,13 @@ impl ModSet {
     /// their scripts run.
     pub fn views(&self, ids: &[String], cx: &App) -> Vec<AnyView> {
         (ids.iter())
-            .filter_map(|id| Some(self.slots.get(id)?.1.loaded()?.view(cx)))
+            .filter_map(|id| Some(self.slots.get(id)?.slot.loaded()?.view(cx)))
             .collect()
     }
 
     /// The loaded copies.
     pub fn loaded(&self) -> impl Iterator<Item = &Mod> {
-        self.slots.values().filter_map(|(_, slot)| slot.loaded())
+        self.slots.values().filter_map(|held| held.slot.loaded())
     }
 
     /// What each loaded mod has cost, `GET /mods`'s body: renders, the mean

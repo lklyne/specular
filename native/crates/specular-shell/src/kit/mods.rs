@@ -22,8 +22,9 @@ mod host;
 mod press;
 mod text_field;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use gpui_kit::{
     AnyElement, AnyView, App, InteractiveElement as _, IntoElement as _, ParentElement as _,
@@ -52,6 +53,10 @@ pub(crate) struct Mods {
     /// Draws the window again when a mod's source changes, so a save loads
     /// it again with nothing else moving.
     watch: Option<gpui_kit::Task<()>>,
+    /// Set by the watcher when it saw the source change: the next sync
+    /// looks at it, even inside the set's own wait between looks, which
+    /// would otherwise swallow the only draw the watcher asked for.
+    woken: Rc<Cell<bool>>,
     /// The overlays open at the last sync, to start each one that opens
     /// afresh.
     open: Vec<String>,
@@ -72,8 +77,14 @@ fn folder() -> Option<PathBuf> {
 }
 
 /// Asks `window` to draw again each time the source of a mod in `folder`
-/// changes. The folder is looked at off the main thread.
-fn watch(folder: PathBuf, window: &mut Window, cx: &mut App) -> gpui_kit::Task<()> {
+/// changes, setting `woken` first. The folder is looked at off the main
+/// thread.
+fn watch(
+    folder: PathBuf,
+    woken: Rc<Cell<bool>>,
+    window: &mut Window,
+    cx: &mut App,
+) -> gpui_kit::Task<()> {
     window.spawn(cx, async move |cx| {
         let mut seen = None;
         loop {
@@ -84,10 +95,11 @@ fn watch(folder: PathBuf, window: &mut Window, cx: &mut App) -> gpui_kit::Task<(
             let now = (cx.background_executor())
                 .spawn(async move { specular_mods::source_stamp(&looked) })
                 .await;
-            if seen.is_some_and(|seen| seen != now)
-                && cx.update(|window, _| window.refresh()).is_err()
-            {
-                break;
+            if seen.is_some_and(|seen| seen != now) {
+                woken.set(true);
+                if cx.update(|window, _| window.refresh()).is_err() {
+                    break;
+                }
             }
             seen = Some(now);
         }
@@ -102,7 +114,7 @@ impl Mods {
             let revisions = canvas::state();
             match (folder(), revisions) {
                 (Some(folder), Some(revisions)) => {
-                    self.watch = Some(watch(folder.clone(), window, cx));
+                    self.watch = Some(watch(folder.clone(), self.woken.clone(), window, cx));
                     let hosting = Hosting {
                         host: std::rc::Rc::new(host::KitHost),
                         components: host::components(revisions.clone()),
@@ -118,6 +130,9 @@ impl Mods {
         let Some(set) = self.set.as_mut() else {
             return;
         };
+        if self.woken.take() {
+            set.source_changed();
+        }
         // An overlay that opens is a new instance of its mod, as if loaded
         // for the first time: its fields are empty and the one it focuses
         // has the keys.

@@ -1,8 +1,9 @@
-//! Where a mod's source is and when it last changed, which is when
-//! [`ModSet`](super::ModSet) loads it again.
+//! Where a mod's source is and a fingerprint of it, which, when it moves,
+//! is when [`ModSet`](super::ModSet) loads it again.
 
+use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 /// How deep under a mod's folder its source is looked for.
 const SOURCE_DEPTH: usize = 4;
@@ -11,12 +12,20 @@ const SOURCE_DEPTH: usize = 4;
 /// took.
 pub const SOURCE_POLL: Duration = Duration::from_millis(200);
 
-/// When the source of any mod in `folder` (`<app home>/mods`), or of any
-/// theme's own mod beside it, last changed, for a window to draw again
-/// when a mod needs loading again.
-pub fn source_stamp(folder: &Path) -> Option<SystemTime> {
-    let themes = newest_source(&themes_folder(folder), SOURCE_DEPTH + 3);
-    newest_source(folder, SOURCE_DEPTH + 1).max(themes)
+/// A fingerprint of a mod's source: the path, size and modification time
+/// of each of its files. Any of them moving moves it, an older file put
+/// back included, which the newest time alone would miss.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SourceStamp(u64);
+
+/// The fingerprint of the source of every mod in `folder` (`<app
+/// home>/mods`) and of every theme's own mod beside it, for a window to
+/// draw again when a mod needs loading again.
+pub fn source_stamp(folder: &Path) -> SourceStamp {
+    let mut hasher = DefaultHasher::new();
+    fingerprint(folder, SOURCE_DEPTH + 1, &mut hasher);
+    fingerprint(&themes_folder(folder), SOURCE_DEPTH + 3, &mut hasher);
+    SourceStamp(hasher.finish())
 }
 
 /// The themes folder beside the mods folder `folder`: `<app home>/themes`.
@@ -53,15 +62,23 @@ pub(super) fn only_skin(name: &str, dir: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// When the source of the mod in `dir` last changed: its manifest and its
+/// The fingerprint of the source of the mod in `dir`: its manifest and its
 /// scripts, not what its runtime writes into the folder on load.
-pub(super) fn stamp(dir: &Path) -> Option<SystemTime> {
-    newest_source(dir, SOURCE_DEPTH)
+pub(super) fn stamp(dir: &Path) -> SourceStamp {
+    let mut hasher = DefaultHasher::new();
+    fingerprint(dir, SOURCE_DEPTH, &mut hasher);
+    SourceStamp(hasher.finish())
 }
 
-fn newest_source(dir: &Path, depth: usize) -> Option<SystemTime> {
-    let mut newest = None;
-    for entry in std::fs::read_dir(dir).ok()?.flatten() {
+/// Adds each source file under `dir`, `depth` folders deep, to `hasher`,
+/// in name order.
+fn fingerprint(dir: &Path, depth: usize, hasher: &mut DefaultHasher) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut entries: Vec<_> = entries.flatten().collect();
+    entries.sort_by_key(std::fs::DirEntry::file_name);
+    for entry in entries {
         let name = entry.file_name();
         let name = name.to_string_lossy();
         if name.starts_with('.') || name == "node_modules" {
@@ -70,18 +87,19 @@ fn newest_source(dir: &Path, depth: usize) -> Option<SystemTime> {
         let Ok(kind) = entry.file_type() else {
             continue;
         };
-        let changed = if kind.is_dir() {
-            (depth > 0)
-                .then(|| newest_source(&entry.path(), depth - 1))
-                .flatten()
-        } else if is_source(&name) {
-            entry.metadata().and_then(|meta| meta.modified()).ok()
-        } else {
-            None
-        };
-        newest = newest.max(changed);
+        if kind.is_dir() {
+            if depth > 0 {
+                name.hash(hasher);
+                fingerprint(&entry.path(), depth - 1, hasher);
+            }
+        } else if is_source(&name)
+            && let Ok(meta) = entry.metadata()
+        {
+            name.hash(hasher);
+            meta.len().hash(hasher);
+            meta.modified().ok().hash(hasher);
+        }
     }
-    newest
 }
 
 /// Whether a file in a mod's folder is source a load reads.

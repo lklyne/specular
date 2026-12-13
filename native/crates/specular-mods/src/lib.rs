@@ -49,7 +49,7 @@ pub use lint::{take_unknown_icons, understated_api, unknown_icon};
 pub use manifest::read_manifest;
 pub use reads::Reads;
 pub use runner::{Mod, ModStats};
-pub use set::{ModCopy, ModSet, Placed, SOURCE_POLL, mod_dir, source_stamp};
+pub use set::{ModCopy, ModSet, Placed, SOURCE_POLL, SourceStamp, mod_dir, source_stamp};
 pub use specular_interact::Revisions;
 pub use specular_interact::mods::{
     API, ApiVersion, FILE as MANIFEST_FILE, ItemSpec, ManifestError, ModManifest, PaletteEntry,

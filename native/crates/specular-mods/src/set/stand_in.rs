@@ -16,7 +16,7 @@ use gpui::{App, Window};
 use specular_interact::Region;
 use specular_interact::mods::StandIn;
 
-use super::{ModCopy, ModSet, Slot, mod_dir};
+use super::{Held, ModCopy, ModSet, Slot, mod_dir};
 use crate::runner::Mod;
 use crate::shipped;
 
@@ -77,7 +77,7 @@ impl ModSet {
     /// loaded, in id order, for the window to name in a notice.
     pub fn stand_ins(&self) -> Vec<StandIn> {
         (self.slots.iter())
-            .filter_map(|(id, (name, slot))| match slot {
+            .filter_map(|(id, Held { name, slot, .. })| match slot {
                 Slot::Failed {
                     stand_in: Some(shown),
                     ..
