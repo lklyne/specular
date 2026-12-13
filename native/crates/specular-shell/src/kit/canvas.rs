@@ -46,6 +46,9 @@ pub(crate) struct Canvas {
     stale: bool,
     /// Whether the models changed since GPUI was last told.
     unseen: bool,
+    /// How often GPUI was woken and the models changed, against what it
+    /// last drew.
+    draws: models::Draws,
     /// Paces the reading of the models.
     gate: ModelGate,
     /// Tells GPUI to draw again.
@@ -128,6 +131,7 @@ pub(crate) fn install(
         state: Rc::default(),
         stale: false,
         unseen: false,
+        draws: models::Draws::default(),
         gate: ModelGate::default(),
         wake,
         last_frame: Instant::now(),

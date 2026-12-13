@@ -63,6 +63,16 @@ fn text_client() -> Option<Id> {
     }
 }
 
+/// Whether this is the active app, the one keys and clicks go to.
+pub(super) fn app_active() -> bool {
+    // SAFETY: the shared application exists while GPUI runs.
+    let active: Bool = unsafe {
+        let app: Id = msg_send![class!(NSApplication), sharedApplication];
+        msg_send![app, isActive]
+    };
+    active.as_bool()
+}
+
 /// Resizes the window so its content is `width` by `height` points, with
 /// its top-left corner where it was, as a resize from the bottom-right does.
 pub(super) fn resize(width: f64, height: f64) {

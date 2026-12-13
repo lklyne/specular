@@ -25,7 +25,7 @@ fn uptime() -> f64 {
     }
 }
 
-fn post(event: Id) {
+pub(super) fn post(event: Id) {
     if event.is_null() {
         tracing::warn!("scripted input: AppKit made no event");
         return;

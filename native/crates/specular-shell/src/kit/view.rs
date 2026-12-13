@@ -345,10 +345,12 @@ impl ShellView {
 }
 
 impl ShellView {
-    /// The models, with the sidebar's block where its slide has it now.
-    /// While one runs GPUI is asked for the next frame.
+    /// The models the frame GPUI is drawing shows, with the sidebar's
+    /// block where its slide has it now. While one runs GPUI is asked for
+    /// the next frame.
     fn models_now(&mut self, window: &Window) -> Option<Models> {
         let mut models = canvas::models()?;
+        canvas::with(canvas::Canvas::drawing);
         let still = crate::motion::reduced() || crate::debug_input::scripted();
         let now = std::time::Instant::now();
         models.shown.sidebar_slide = self.slide.step(models.shown.sidebar, still, now);

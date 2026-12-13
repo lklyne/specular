@@ -143,20 +143,46 @@ impl Canvas {
             return;
         }
         let moved = publish_state(&mut self.state.borrow_mut(), self.runtime.app());
+        let models = Models::of(&self.runtime);
+        let changed = models != self.models;
+        if changed {
+            self.models = models;
+        }
         // A key can move with no model changing (a mod reads keys no
         // native panel draws), and the mods render on GPUI's next draw.
-        if !moved.is_empty() {
+        if changed || !moved.is_empty() {
             self.unseen = true;
-        }
-        let models = Models::of(&self.runtime);
-        if models != self.models {
-            self.models = models;
-            self.unseen = true;
+            self.draws.read += 1;
         }
     }
 
     pub(super) fn wake_now(&mut self) {
+        self.draws.woken += 1;
         // A full channel already has a wake waiting.
         let _ = self.wake.try_send(());
     }
+
+    /// GPUI is drawing a frame from the models as they are now.
+    pub(crate) fn drawing(&mut self) {
+        self.draws.drawn = (self.draws.woken, self.draws.read);
+    }
+
+    /// Whether the window shows the app as it is now: the models were read
+    /// since the app last changed, nothing asked of the window is waiting,
+    /// and GPUI has drawn since the models last changed and since it was
+    /// last woken.
+    pub(crate) fn drawn(&self) -> bool {
+        !self.stale
+            && !self.asks.changed.get()
+            && self.draws.drawn == (self.draws.woken, self.draws.read)
+    }
+}
+
+/// How many times GPUI was woken and the models changed, and how many of
+/// each the frame GPUI last drew had seen.
+#[derive(Debug, Default)]
+pub(super) struct Draws {
+    woken: u64,
+    read: u64,
+    drawn: (u64, u64),
 }
