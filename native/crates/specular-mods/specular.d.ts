@@ -363,12 +363,15 @@ export interface CanvasItemBase {
 export interface PageItem extends CanvasItemBase { kind: "page"; url: string }
 /** A text or a sticky note (both are `"text"`): `text` is its words. */
 export interface TextItem extends CanvasItemBase { kind: "text"; text: string }
-/** A shape: its silhouette, its label, and for a mod's shape (`shape: "custom"`) which one it is and its values (1.4), else null. */
+/**
+ * A shape: its silhouette, its label, and for a mod's shape (`shape: "custom"`) which one it is and its values (1.4), else null.
+ * A mod's shape tool names it `<mod>/<shape>`, but a `.canvas` file may name it anything, and `custom.shape` is that name as written.
+ */
 export interface ShapeItem extends CanvasItemBase {
   kind: "shape";
   shape: "rectangle" | "rounded" | "ellipse" | "diamond" | "triangle" | "hexagon" | "pill" | "parallelogram" | "chevron" | "cylinder" | "custom";
   text: string;
-  custom: { shape: `${string}/${string}`; params: Record<string, any> } | null;
+  custom: { shape: string; params: Record<string, any> } | null;
 }
 /** A mod item: `mod` is the mod that draws it; its props are in `canvas/mod_items`. */
 export interface ModItem extends CanvasItemBase { kind: "mod"; mod: string }

@@ -18,7 +18,7 @@
  *   kind: "shape";
  *   shape: "rectangle" | "rounded" | "ellipse" | "diamond" | "triangle" | "hexagon" | "pill" | "parallelogram" | "chevron" | "cylinder" | "custom";
  *   text: string;
- *   custom: { shape: `${string}/${string}`; params: Record<string, any> } | null;
+ *   custom: { shape: string; params: Record<string, any> } | null;
  * }>>} ShapeIsExact
  */
 /** @typedef {Expect<Equal<Omit<import("specular").ModItem, keyof Base>, { kind: "mod"; mod: string }>>} ModIsExact */
