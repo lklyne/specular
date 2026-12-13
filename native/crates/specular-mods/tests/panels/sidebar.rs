@@ -112,10 +112,39 @@ pub(crate) fn shows(tree: &str, id: &str) -> bool {
     tree.contains(&format!("Button \"{id}\""))
 }
 
-/// Whether a glyph carries `id`'s control mark, by which a scripted window
-/// clicks the control.
-fn marked(tree: &str, id: &str) -> bool {
-    tree.contains(&format!(r#"("control", Str("{id}"))"#))
+/// The control marks in the tree, by which a scripted window clicks a
+/// control.
+fn marks(tree: &str) -> impl Iterator<Item = &str> {
+    const MARK: &str = r#"("control", Str(""#;
+    tree.match_indices(MARK).filter_map(|(at, _)| {
+        let rest = &tree[at + MARK.len()..];
+        rest.find("\"))").map(|end| &rest[..end])
+    })
+}
+
+/// The control marks inside `id`'s button, leaving out the buttons of the
+/// other `listed` controls inside it: a project's head holds its +.
+fn marks_in<'t>(tree: &'t str, id: &str, listed: &[String]) -> Vec<&'t str> {
+    let depth = |line: &str| line.len() - line.trim_start().len();
+    let opens = |line: &str, id: &str| line.trim_start().starts_with(&format!("Button \"{id}\""));
+    let mut lines = tree.lines().skip_while(|line| !opens(line, id));
+    let Some(head) = lines.next() else {
+        return Vec::new();
+    };
+    let mut inner = None;
+    let mut found = Vec::new();
+    for line in lines.take_while(|line| depth(line) > depth(head)) {
+        if inner.is_some_and(|at| depth(line) > at) {
+            continue;
+        }
+        inner = (listed.iter())
+            .any(|other| other != id && opens(line, other))
+            .then(|| depth(line));
+        if inner.is_none() {
+            found.extend(marks(line));
+        }
+    }
+    found
 }
 
 #[gpui::test]
@@ -157,21 +186,33 @@ fn the_sidebar_shows_every_control_the_model_lists_but_those_hidden(cx: &mut Tes
             &["sidebar.project.2", "sidebar.head.canvases"],
         ] {
             let tree = Loaded::new(&app, "sidebar", json!({ "hidden": hidden }), SIZE, cx).tree();
-            for id in &listed {
-                let hide = hidden.contains(&id.as_str())
-                    || section_of(&app, id).is_some_and(|head| hidden.contains(&head.as_str()));
+            let add = name == "no project" && !hidden.contains(&"sidebar.head.canvases");
+            let mut controls = listed.clone();
+            controls.push("sidebar.add".to_owned());
+            for id in &controls {
+                let hide = if id == "sidebar.add" {
+                    !add
+                } else {
+                    hidden.contains(&id.as_str())
+                        || section_of(&app, id).is_some_and(|head| hidden.contains(&head.as_str()))
+                };
+                // Each control's own button holds its mark and no other's,
+                // and the mark is nowhere else.
+                let (own, everywhere) = if hide {
+                    (Vec::new(), 0)
+                } else {
+                    (vec![id.as_str()], 1)
+                };
                 assert_eq!(
-                    (shows(&tree, id), marked(&tree, id)),
-                    (!hide, !hide),
+                    (
+                        shows(&tree, id),
+                        marks_in(&tree, id, &controls),
+                        marks(&tree).filter(|mark| mark == id).count()
+                    ),
+                    (!hide, own, everywhere),
                     "{name}: `{id}` with {hidden:?} hidden:\n{tree}"
                 );
             }
-            let add = name == "no project" && !hidden.contains(&"sidebar.head.canvases");
-            assert_eq!(
-                marked(&tree, "sidebar.add"),
-                add,
-                "{name}: + with {hidden:?}"
-            );
         }
     }
 }
