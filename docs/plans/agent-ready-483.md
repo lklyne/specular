@@ -485,3 +485,107 @@ and `shot`). `selection/arrange` has a real caller (CLI `arrange`) and
 
 Gate: fmt clean; `cargo clippy -p specular-api --all-targets -- -D
 warnings` clean; `cargo test -p specular-api`: 51 passed, 0 failed.
+
+### 4c. Crate edges
+
+`cargo metadata --format-version 1 --no-deps`, edges between workspace
+crates. No crate has a build dependency.
+
+| Crate | Normal | Target-specific normal | Dev |
+|---|---|---|---|
+| core, doc, agent | none | none | none |
+| sync | doc | none | testkit |
+| interact | agent, core, doc, sync | none | testkit |
+| scene | core, doc, interact | none | testkit |
+| api | core, doc, interact | none | testkit |
+| compositor | core, scene | none | doc, interact |
+| cef | core (`cef` optional, feature `cef`) | none | none |
+| cef-helper | none (`cef` optional, feature `cef`, its only dependency) | none | none |
+| bench | core | none | none |
+| prism | none (wgpu) | none | none |
+| cli | api | none | none |
+| testkit | core, doc, interact, scene | none | none |
+| mods | doc, interact, scene | none | core, testkit |
+| mod-check | mods | none | none |
+| web | core, doc, interact | `cfg(target_arch = "wasm32")`: compositor, scene | testkit |
+| shell | agent, api, bench, cef, compositor, core, doc, interact, prism, scene | `cfg(target_os = "macos")`: mods | testkit |
+
+Compared with the rules: every edge holds. The pure crates have no wgpu,
+gpui, cef, objc2 or HTTP crate in production. `specular-sync` is pure in
+practice (interact depends on it) but CLAUDE.md's "Layer rules" list does
+not name it; the check treats it as pure. The README's "Dependency
+direction" (as updated in ffa9145a) matches these edges.
+
+Check: `specular-shell/tests/layers.rs`, `the_manifests_keep_the_layer_rules`.
+It runs `cargo metadata` (the `CARGO` the test was built by) and checks: a
+pure crate's production edges (normal and build, any target) to workspace
+crates are in its allow-list; no pure crate has a production edge to a
+crate named `wgpu`, `glyphon`, `gpui*`, `cef*`, `objc2*`,
+`raw-window-handle`, `tiny_http`, `ureq` or `tungstenite`; a pure crate's
+dev edges inside the workspace go only to the testkit; `specular-cef-helper`
+depends on `cef` alone; nothing has the testkit as a production dependency;
+the shell links `specular-mods` only under `cfg(target_os = "macos")`. It
+lives in the shell, the crate that composes the workspace, and runs under
+`cargo test --workspace`; no CI change.
+
+Demonstrated: adding `wgpu` to `specular-core`'s `[dependencies]` and
+`specular-scene` to `specular-api`'s made it fail with
+
+```
+edges that break the layer rules:
+specular-api -> specular-scene: not to its left
+specular-core -> wgpu: GPU, window, CEF or network
+```
+
+`wgpu` as a dev dependency of `specular-core` passed (`1 passed`), as do the
+existing dev-only edges (compositor to doc and interact, every testkit
+edge). Both manifests and `Cargo.lock` were restored from copies and `git
+status` showed only the new test file; the test passes at the committed
+state.
+
+Direct I/O, reviewed by hand (grep of `src/` in core, doc, agent, interact,
+scene, api and sync for `std::fs`, `std::env`, `std::net`,
+`std::process`, `File::`, `Command::new`, `include_str!`, path syscalls
+and clock reads). After 4b no crate reads the environment or writes a file.
+
+- `interact/src/chrome/theme.rs:47,57,75,81,87,88`: `include_str!` of the
+  shipped themes. Compile time; legit.
+- `api/src/bridge.rs:31`, `api/src/page_script.rs:20`: `include_str!` of
+  the page scripts. Compile time; legit.
+- `interact/src/bridge.rs:6`, `interact/src/space_file.rs:9`,
+  `interact/src/mods/manifest.rs:12`, `api/src/lib.rs:46`: `std::path`
+  values and lexical joins only, no `exists`, `canonicalize` or metadata
+  call. Legit.
+- `core/src/ledger.rs:171`: `web_time::Instant::now()` when the ledger
+  starts. A clock read for the timing collector the issue keeps; legit.
+- `core/src/synthetic.rs:369`: `Instant::now()` in the synthetic page
+  source's `pump`. A clock read, not file I/O; outside the rule's letter.
+  Smallest fix if it matters: have the caller pass the time to `pump_at`,
+  which exists.
+
+No hit was changed in this commit.
+
+### 4d. Which lever holds each mistake
+
+- Duplicate shape label table: ownership (`ShapeKind::label_box` in doc),
+  plus the behavioural pin `shape_label.rs`.
+- I/O in a pure crate: ownership for the ledger (the shell owns the env and
+  the file), a CI check for heavy crates in the manifests (`layers.rs`).
+  `std::fs`/`std::env` use inside a pure crate is not caught by any check;
+  it stays the CLAUDE.md instruction "do no GPU, window, CEF or file I/O"
+  and a review. A grep test over `src/` would be the next lever if it
+  recurs.
+- Unclassified routes: a test (`routes.rs` with `routes.txt`).
+- Undeclared crate edges: a CI check (`layers.rs`).
+- Still judgment, so still instructions: whether a clock read or a path
+  helper counts as I/O, where new data belongs, when a legacy route can
+  retire (the retire column records the condition, a person decides),
+  `specular-cef-helper` staying small beyond its manifest.
+- CLAUDE.md lines a check now enforces, left in place: "`specular-cef-helper`
+  depends on `cef` alone" and the manifest half of "`specular-core`, `-doc`,
+  `-agent`, `-interact`, `-scene` and `-api` do no GPU, window, CEF or file
+  I/O" (`layers.rs`); README "Dependency direction" is now also checked.
+
+Gate: fmt clean; `cargo clippy -p specular-shell --all-targets -- -D
+warnings` clean; `cargo test -p specular-shell`: 41 passed, 0 failed, 2
+ignored.
