@@ -730,56 +730,118 @@ def mod_verbs_read_the_mods_and_check_one():
 
 
 @case
-def mod_clone_writes_into_the_running_apps_home():
+def mod_clone_writes_only_where_it_is_sure():
     import shutil
     import tempfile
 
+    # Every write and delete below is under the run's scratch folder. The
+    # app must say its mods are there before anything is touched.
+    run_dir = os.path.realpath(os.path.dirname(SPACE))
+    scratch = os.path.realpath(os.environ["SPECULAR_NATIVE_CONFIG_DIR"])
+    check(scratch.startswith(run_dir + os.sep), f"the scratch config {scratch} is in the run folder {run_dir}")
     folder = ok("mod", "stats").get("folder")
-    check(isinstance(folder, str) and os.path.isdir(os.path.join(folder, "tabs")), f"mod stats names the mods folder: {folder}")
+    check(isinstance(folder, str) and os.path.isabs(folder), f"mod stats names an absolute mods folder: {folder!r}")
+    check(
+        os.path.realpath(folder) == os.path.join(scratch, "mods"),
+        f"the app's mods folder {folder} is the run's scratch config {scratch}; the case stops here",
+    )
+    check(os.path.isdir(os.path.join(folder, "tabs")), f"the shipped mods are in {folder}")
     home = os.path.dirname(folder)
-    elsewhere = tempfile.mkdtemp()
-    named = {"SPECULAR_NATIVE_CONFIG_DIR": elsewhere}
-    # Unset, the CLI would fall back to the standard folder under HOME.
-    unset = {"SPECULAR_NATIVE_CONFIG_DIR": "", "HOME": tempfile.mkdtemp()}
     custom = os.path.join(home, "layouts", "custom.json")
-    check(not os.path.exists(custom), "the scratch app has no custom layout yet")
+    custom_error = custom[: -len(".json")] + ".error"
+    clones = {name: os.path.join(folder, name) for name in ("e2e-toast", "e2e-refused", "e2e-stale", "e2e-tabs")}
+    for path in [*clones.values(), custom, custom_error]:
+        check(not os.path.exists(path), f"{path} is there before the case; the case stops here")
+
+    created = []  # what this case made, the only things it removes
+    work = tempfile.mkdtemp(dir=run_dir)
     shown = ok("state", "layout")["name"]
+
+    def made(path):
+        created.append(path)
+        return path
+
+    def show_custom():
+        for _ in range(25):
+            cli("run", "layout.switch", json.dumps({"name": "custom"}), code=None)
+            if ok("state", "layout")["name"] == "custom":
+                return
+            time.sleep(0.2)
+        raise Failed("the app never showed the custom layout")
+
+    def binds(name):
+        return f'"mod": "{name}"' in json.dumps(ok("state", "layout")["file"])
+
     try:
+        # With the environment naming nothing, the running app's folder.
+        unset = {"SPECULAR_NATIVE_CONFIG_DIR": "", "HOME": os.path.join(work, "home")}
+        made(clones["e2e-toast"])
         ran = cli("mod", "clone", "toast", "e2e-toast", env=unset)
-        equal(ran.out.splitlines()[0], os.path.join(folder, "e2e-toast"), "with the environment unset")
-        with open(os.path.join(folder, "e2e-toast", "mod.json")) as f:
+        equal(ran.out.splitlines()[0], clones["e2e-toast"], "with the environment unset")
+        with open(os.path.join(clones["e2e-toast"], "mod.json")) as f:
             equal(json.load(f).get("cloned_from"), "toast", "the clone is marked")
+        check(not os.path.exists(unset["HOME"]), "nothing under the HOME the CLI would fall back to")
 
-        # A layout the app cannot read is never shown, so --use says so.
+        # Another folder in the environment while an app runs: which one is
+        # meant is unknown, so nothing is written anywhere.
+        elsewhere = os.path.join(work, "elsewhere")
+        os.makedirs(elsewhere)
+        named = {"SPECULAR_NATIVE_CONFIG_DIR": elsewhere}
+        made(clones["e2e-refused"])
+        ran = refused("Nothing was written", "mod", "clone", "tabs", "e2e-refused", "--use", env=named)
+        check(home in ran.err and elsewhere in ran.err, f"it names both folders:\n{ran.err}")
+        check("Unset SPECULAR_NATIVE_CONFIG_DIR" in ran.err, f"and how to choose:\n{ran.err}")
+        check(not os.path.exists(clones["e2e-refused"]), "no clone in the app's folder")
+        check(not os.path.exists(custom), "no custom layout in the app's folder")
+        equal(os.listdir(elsewhere), [], "nothing in the folder the environment named")
+
+        # A `custom` the app shows but can no longer read stays shown as it
+        # was, without the clone; --use says so rather than claim a switch.
+        with open(os.path.join(home, "themes", "default", "layout.json")) as f:
+            shipped = json.load(f)
+        with open(made(custom), "w") as f:
+            json.dump(shipped, f)
+        show_custom()
         with open(custom, "w") as f:
-            json.dump({"id": "root", "type": "nope", "content": {"mod": "tabs"}}, f)
-        ran = refused("did not switch to `custom`", "mod", "clone", "tabs", "e2e-bad", "--use", env=named)
+            json.dump(dict(shipped, type="nope"), f)  # the CLI reads it, the app does not
+        made(custom_error)
+        for _ in range(25):
+            if os.path.exists(custom_error):
+                break
+            time.sleep(0.2)
+        check(os.path.exists(custom_error), "the app wrote custom.error beside the unreadable layout")
+        made(clones["e2e-stale"])
+        ran = refused("does not name `e2e-stale`", "mod", "clone", "tabs", "e2e-stale", "--use", env=unset)
         check("now shows" not in ran.out, f"no claim it switched:\n{ran.out}")
-        os.remove(custom)
+        check(not binds("e2e-stale"), "the app shows the stale layout")
 
-        ran = cli("mod", "clone", "tabs", "e2e-tabs", "--use", env=named)
-        equal(ran.out.splitlines()[0], os.path.join(folder, "e2e-tabs"), "with the environment elsewhere")
-        check("SPECULAR_NATIVE_CONFIG_DIR" in ran.out, f"it says the running app's folder won:\n{ran.out}")
-        check("the app now shows the `custom` layout" in ran.out, f"--use read the switch back:\n{ran.out}")
+        # A custom layout the app reads is shown with the clone in it.
+        os.remove(custom)
+        os.remove(custom_error)
+        made(clones["e2e-tabs"])
+        ran = cli("mod", "clone", "tabs", "e2e-tabs", "--use", env=unset)
+        check("The app now shows the `custom` layout with `e2e-tabs`" in ran.out, f"--use read the switch back:\n{ran.out}")
         equal(ok("state", "layout")["name"], "custom", "the app shows it")
-        equal(os.listdir(elsewhere), [], "nothing lands in the folder the environment named")
+        check(binds("e2e-tabs"), "with the clone in it")
 
         # With no app to ask, the environment's folder is the one.
-        alone = dict(named, SPECULAR_DISCOVERY_FILE=os.path.join(elsewhere, "none.json"))
+        alone = dict(named, SPECULAR_DISCOVERY_FILE=os.path.join(work, "none.json"))
         shutil.copytree(os.path.join(folder, "tabs"), os.path.join(elsewhere, "mods", "tabs"))
         os.makedirs(os.path.join(elsewhere, "themes", "default"))
         shutil.copy(os.path.join(home, "themes", "default", "layout.json"), os.path.join(elsewhere, "themes", "default"))
         os.makedirs(os.path.join(elsewhere, "layouts"))
         ran = cli("mod", "clone", "tabs", "--use", env=alone)
         check(os.path.isdir(os.path.join(elsewhere, "mods", "my-tabs")), "the clone is in the named folder")
-        check("the app is not running" in ran.out, f"and it says the app was not switched:\n{ran.out}")
+        check(not os.path.exists(os.path.join(folder, "my-tabs")), "and not in the app's")
+        check("The app is not running" in ran.out, f"and it says the app was not switched:\n{ran.out}")
     finally:
-        ok("run", "layout.switch", json.dumps({"name": shown}))
-        for name in ("e2e-toast", "e2e-bad", "e2e-tabs"):
-            shutil.rmtree(os.path.join(folder, name), ignore_errors=True)
-        for leftover in (custom, custom[: -len(".json")] + ".error"):
-            if os.path.exists(leftover):
-                os.remove(leftover)
+        cli("run", "layout.switch", json.dumps({"name": shown}), code=None)
+        for path in reversed(created):
+            if os.path.isdir(path):
+                shutil.rmtree(path)
+            elif os.path.exists(path):
+                os.remove(path)
+        shutil.rmtree(work, ignore_errors=True)
 
 
 @case
