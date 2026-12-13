@@ -194,15 +194,7 @@ pub(crate) fn keep_both(
     ours: &str,
     effects: &mut Vec<Effect>,
 ) {
-    let tag = app.fresh_id();
-    let copy = conflict_name(file, tag.get(..6).unwrap_or(&tag));
-    effects.push(Effect::WriteNote {
-        file: copy.clone(),
-        text: theirs.to_owned(),
-    });
-    if !show_beside(app, file, copy.clone(), effects) {
-        tracing::warn!("{file} changed under an edit; the other text is in {copy}");
-    }
+    copy_beside(app, file, theirs, effects);
     if let Some(save) = (app.session.editing.as_mut())
         .filter(|edit| is_of(edit, file))
         .and_then(|edit| edit.note.as_mut())
@@ -210,6 +202,33 @@ pub(crate) fn keep_both(
         save.changed_ms = None;
     }
     write(app, file, ours, effects);
+}
+
+/// A peer's text `theirs` for `file` was refused because the file holds
+/// `disk`, which this app had not read. The file keeps `disk`, and
+/// `theirs` is written beside it as a conflict copy.
+pub(crate) fn keep_disk(
+    app: &mut App,
+    file: &str,
+    disk: &str,
+    theirs: &str,
+    effects: &mut Vec<Effect>,
+) {
+    copy_beside(app, file, theirs, effects);
+    app.session.notes.set_ready(file, disk);
+}
+
+/// Writes `text` to a new conflict copy of `file`, shown beside it.
+fn copy_beside(app: &mut App, file: &str, text: &str, effects: &mut Vec<Effect>) {
+    let tag = app.fresh_id();
+    let copy = conflict_name(file, tag.get(..6).unwrap_or(&tag));
+    effects.push(Effect::WriteNote {
+        file: copy.clone(),
+        text: text.to_owned(),
+    });
+    if !show_beside(app, file, copy.clone(), effects) {
+        tracing::warn!("{file} has two texts; the other is in {copy}");
+    }
 }
 
 /// Shows the conflict copy `copy` of `file` next to the first entity that

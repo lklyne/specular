@@ -417,7 +417,21 @@ fn a_peer_has_only_markdown_and_images_inside_the_folder_written() {
         "run.sh",
         "board.canvas",
     ];
-    for file in named {
+    for (n, file) in named.into_iter().enumerate() {
+        let shown = Command::InsertEntity {
+            entity: Box::new(specular_doc::Entity::new(
+                format!("f{n}").as_str(),
+                rect(0.0, 200.0),
+                Kind::File(specular_doc::FileRef {
+                    file: file.to_owned(),
+                    ..specular_doc::FileRef::default()
+                }),
+            )),
+            at: 0,
+        };
+        if let Err(error) = peer.apply(&mut theirs, shown) {
+            panic!("{error}");
+        }
         let text = Command::SetNote {
             file: file.to_owned(),
             text: Some("x".to_owned()),
@@ -449,5 +463,8 @@ fn a_peer_has_only_markdown_and_images_inside_the_folder_written() {
     fetched.sort_unstable();
     assert_eq!(notes, ["plan.md"]);
     assert_eq!(fetched, ["plan.md", "shots/a.png"]);
-    desktop.assert_undo_returns_to_start();
+    assert!(
+        !desktop.app().can_undo(),
+        "a peer's change is its own to undo"
+    );
 }

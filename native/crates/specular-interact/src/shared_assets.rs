@@ -6,9 +6,10 @@
 //!   that has no hash yet ([`Effect::ShareUploadAsset`]), except the ones
 //!   a peer named: those are the peer's to upload, and the folder may hold
 //!   a file of that name the person never meant to share.
-//! - It asks about each hash a peer names ([`Effect::ShareFetchAsset`]),
-//!   once per connection to the room, so two shells that disagree about a
-//!   file cannot answer each other forever. The shell writes a file that
+//! - It asks about each hash a peer names ([`Effect::ShareFetchAsset`])
+//!   once, so two shells that disagree about a file cannot answer each
+//!   other forever, nor make a new conflict copy on every reconnect. Only a
+//!   question never answered is asked again after a reconnect. The shell writes a file that
 //!   is not there, and keeps one that holds other bytes: the folder's file
 //!   is what the canvas names, and the peer's bytes go to a conflict copy
 //!   shown beside it, as a Document's do.
@@ -38,9 +39,12 @@ pub(crate) struct SharedAssets {
 struct Known {
     /// Every hash asked about or answered, by file.
     checked: HashMap<String, HashSet<String>>,
+    /// The hashes in `checked` the shell answered for, by file.
+    answered: HashMap<String, HashSet<String>>,
     /// The files whose upload was asked for.
     uploading: HashSet<String>,
-    /// The files a peer's change first named, never uploaded from here.
+    /// The files a peer's change first named, never uploaded or read into
+    /// the shared document from here.
     peer_named: HashSet<String>,
     /// The hash each file had when last looked at, without the folder.
     seen: HashMap<String, String>,
@@ -51,6 +55,13 @@ impl Known {
     fn check(&mut self, file: &str, hash: &str) -> bool {
         let hashes = self.checked.entry(file.to_owned()).or_default();
         hashes.insert(hash.to_owned())
+    }
+
+    /// Notes `hash` of `file` as answered: it is not asked about again.
+    fn answer(&mut self, file: &str, hash: &str) {
+        self.check(file, hash);
+        let hashes = self.answered.entry(file.to_owned()).or_default();
+        hashes.insert(hash.to_owned());
     }
 }
 
@@ -80,14 +91,15 @@ fn fetch_named(app: &mut App, canvas: &CanvasId, effects: &mut Vec<Effect>) {
         {
             continue;
         }
-        known.check(file, hash);
         if peer_may_write(file) {
+            known.check(file, hash);
             effects.push(Effect::ShareFetchAsset {
                 canvas: canvas.clone(),
                 file: file.to_owned(),
                 hash: hash.to_owned(),
             });
         } else {
+            known.answer(file, hash);
             tracing::warn!(file, "a peer named a file it may not write; not written");
         }
     }
@@ -150,27 +162,38 @@ fn files_shown(document: &Document) -> impl Iterator<Item = &str> {
     })
 }
 
-/// The files the active canvas's entities show, before a peer's change.
-pub(crate) fn named_files(app: &App) -> HashSet<String> {
-    files_shown(&app.document).map(str::to_owned).collect()
+/// The files `document`'s entities show, before a peer's change.
+pub(crate) fn named_files(document: &Document) -> HashSet<String> {
+    files_shown(document).map(str::to_owned).collect()
 }
 
-/// A peer's change landed: the files it named first are the peer's.
-pub(crate) fn peer_named(app: &mut App, before: &HashSet<String>) {
-    let canvas = app.space.active().id.clone();
-    let known = app.assets.canvases.entry(canvas).or_default();
-    for file in files_shown(&app.document) {
+/// A peer's change to `canvas` landed, and it shows `document`: the files
+/// it named first are the peer's.
+pub(crate) fn peer_named(
+    assets: &mut SharedAssets,
+    canvas: &CanvasId,
+    before: &HashSet<String>,
+    document: &Document,
+) {
+    let known = assets.canvases.entry(canvas.clone()).or_default();
+    for file in files_shown(document) {
         if !before.contains(file) {
             known.peer_named.insert(file.to_owned());
         }
     }
 }
 
+/// Whether a peer's change first named `file` on the active canvas.
+pub(crate) fn is_peer_named(app: &App, file: &str) -> bool {
+    let known = app.assets.canvases.get(&app.space.active().id);
+    known.is_some_and(|known| known.peer_named.contains(file))
+}
+
 /// The canvas was connected again or stopped being shared: what was asked
-/// is asked again, in case an answer was lost with the connection.
+/// and never answered is asked again, in case its answer was lost.
 pub(crate) fn forget(app: &mut App, canvas: &CanvasId) {
     if let Some(known) = app.assets.canvases.get_mut(canvas) {
-        known.checked.clear();
+        known.checked = known.answered.clone();
         known.uploading.clear();
     }
 }
@@ -178,7 +201,7 @@ pub(crate) fn forget(app: &mut App, canvas: &CanvasId) {
 /// The share server holds `file`'s bytes under `hash`.
 pub(crate) fn shared(app: &mut App, canvas: &CanvasId, file: String, hash: String) {
     let known = app.assets.canvases.entry(canvas.clone()).or_default();
-    known.check(&file, &hash);
+    known.answer(&file, &hash);
     known.seen.insert(file.clone(), hash.clone());
     name_hash(app, canvas, file, hash);
 }
@@ -192,7 +215,7 @@ pub(crate) fn written(
     effects: &mut Vec<Effect>,
 ) {
     let known = app.assets.canvases.entry(canvas.clone()).or_default();
-    known.check(file, hash);
+    known.answer(file, hash);
     if *canvas != app.space.active().id {
         return;
     }
@@ -217,7 +240,8 @@ pub(crate) fn conflict(
     effects: &mut Vec<Effect>,
 ) {
     let known = app.assets.canvases.entry(canvas.clone()).or_default();
-    known.check(file, &ours);
+    known.answer(file, &theirs);
+    known.answer(file, &ours);
     name_hash(app, canvas, file.to_owned(), ours);
     let tag = app.fresh_id();
     let copy = edit::note::conflict_name(file, tag.get(..6).unwrap_or(&tag));

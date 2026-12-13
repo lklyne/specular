@@ -11,9 +11,14 @@
 //! - A peer's change to the text being edited is taken into the edit, with
 //!   the caret kept on the text it was on.
 //! - A shell with the space folder holds every Document's text it reads, so
-//!   what peers see is the file, not an older copy of it.
-//! - A text a peer changed is written to its file, unless the peer named a
-//!   file outside the space folder.
+//!   what peers see is the file, not an older copy of it. A file a peer
+//!   named is the exception: it is never read into the shared document, and
+//!   never read at all when it is outside the space folder.
+//! - A text a peer changed is written to its file when the canvas shows
+//!   the file and it is a markdown file inside the space folder. A file
+//!   this app has not read is only ever made: when the shell finds one
+//!   there and refuses the write, the folder's text is kept and the peer's
+//!   goes to a conflict copy.
 
 use std::ops::Range;
 
@@ -117,7 +122,7 @@ fn shifted(
 
 /// A peer's change landed: every file whose held text it changed is
 /// written. A peer may name any path, so only markdown files inside the
-/// space folder are written.
+/// space folder that the canvas shows are written.
 pub(crate) fn write_received(
     app: &mut App,
     before: &[(String, String)],
@@ -128,15 +133,34 @@ pub(crate) fn write_received(
         if same {
             continue;
         }
-        if crate::space_file::peer_may_write(&file) && crate::is_note_file(&file) {
-            note::write(app, &file, &text, effects);
-        } else {
+        let allowed = crate::space_file::peer_may_write(&file)
+            && crate::is_note_file(&file)
+            && notes::shows(&app.document, &file);
+        if !allowed {
             tracing::warn!(
                 file,
                 "a peer's Document names a file it may not write; not written"
             );
+            continue;
         }
+        let read = matches!(app.session.notes.get(&file), Some(NoteState::Ready(_)));
+        if !read {
+            app.session.notes.writing_unread(&file);
+        }
+        note::write(app, &file, &text, effects);
     }
+}
+
+/// Whether a read of `file` may go into the shared document: not when a
+/// peer named it on a shared canvas.
+pub(crate) fn may_hold(app: &App, file: &str) -> bool {
+    !(app.history.is_shared() && crate::shared_assets::is_peer_named(app, file))
+}
+
+/// Whether `file` may be read at all: not when a peer named it outside the
+/// space folder.
+pub(crate) fn may_read(app: &App, file: &str) -> bool {
+    crate::space_file::peer_may_write(file) || !crate::shared_assets::is_peer_named(app, file)
 }
 
 /// Whether the text read from `file` is to be held: on a shared canvas,
