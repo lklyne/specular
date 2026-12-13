@@ -34,9 +34,11 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # Runs every headless scenario too (crates/specular-shell/tests/scenarios.rs),
-      # which prints one pass or FAIL line each and is skipped with a note
-      # when the runner has no GPU adapter.
+      # which prints one pass or FAIL line each. The runner has a Metal
+      # adapter, so a run without one is a failure here, not a skip.
       - run: cargo test --workspace --locked
+        env:
+          SCENARIOS_REQUIRED: "1"
       # The mod runtime's frame budget (ADR 0055): each shipped mod's
       # median render under 2 ms and none over 8 ms, in a release build.
       # One test at a time: the app renders mods on its one UI thread, and
