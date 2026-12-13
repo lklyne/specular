@@ -208,7 +208,9 @@ async fn press_control(name: &str, cx: &AsyncApp) -> Result<(), String> {
     if !name.starts_with("settings.") {
         eprintln!("specular: `{name}` is not drawn; pressed from the models");
     }
-    canvas::dispatch(Event::Control(control, specular_core::Modifiers::default()));
+    // Modifiers a `hold` keeps down reach it as they would a drawn one's
+    // click, and as they do headless.
+    canvas::dispatch(Event::Control(control, crate::keys::modifiers(HELD.get())));
     Ok(())
 }
 

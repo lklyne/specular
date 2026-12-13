@@ -30,7 +30,8 @@ impl Headless {
             Step::Expect(_) | Step::State(_) | Step::Mark(_) | Step::Save(_) => self.do_step(step),
             _ => {
                 self.runtime().clear_sent();
-                self.do_step(step)
+                self.do_step(step)?;
+                self.follow_slot()
             }
         }
     }

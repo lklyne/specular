@@ -11,6 +11,7 @@
 //! the Documents a run makes are kept in memory.
 
 mod bench;
+mod slot;
 mod steps;
 mod window;
 
@@ -182,6 +183,9 @@ fn run_into(
         .map_or_else(PathBuf::new, Path::to_owned);
     let document = script.given_document()?.unwrap_or(document);
     let mut run = Headless::new(source, canvas, args, out)?;
+    if args.script.is_some() {
+        run.slot_window = Some(glam::Vec2::new(args.size.0 as f32, args.size.1 as f32));
+    }
     run.drive(|app| {
         // A script's positions and cameras are the Kit window's, whose
         // chrome covers the viewport's top and left edges.
@@ -201,6 +205,7 @@ fn run_into(
     if run.live {
         run.runtime().settle(true);
     }
+    run.follow_slot()?;
     run.step(Step::Camera(args.camera))?;
     run.checks = Checks::begin(run.hands.app(), &base)?;
     for line in script.steps {
@@ -239,6 +244,9 @@ struct Headless {
     out: PathBuf,
     /// What the `expect` steps compare with.
     checks: Checks,
+    /// The size of the Kit window a script stands for, whose canvas slot is
+    /// the app's viewport. `None` when the viewport is the whole image.
+    slot_window: Option<glam::Vec2>,
 }
 
 impl Headless {
@@ -270,6 +278,7 @@ impl Headless {
             now_ms: START_MS,
             out: out.to_owned(),
             checks: Checks::default(),
+            slot_window: None,
         })
     }
 
