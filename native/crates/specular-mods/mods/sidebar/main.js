@@ -29,9 +29,11 @@ const PILL_INSET = 4;
 const CLEAR = "#00000000";
 // The active row's rim, at half the divider's strength.
 const RIM = 1;
+// A look's colour may be `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`.
 const faint = (hex) => {
-  const alpha = hex.length === 9 ? parseInt(hex.slice(7), 16) : 255;
-  return hex.slice(0, 7) + Math.round(alpha / 2).toString(16).padStart(2, "0");
+  const digits = hex.length <= 5 ? [...hex.slice(1)].map((d) => d + d).join("") : hex.slice(1);
+  const alpha = digits.length === 8 ? parseInt(digits.slice(6), 16) : 255;
+  return `#${digits.slice(0, 6)}${Math.round(alpha / 2).toString(16).padStart(2, "0")}`;
 };
 const HEAD = 36;
 const HEAD_PAD = 12;

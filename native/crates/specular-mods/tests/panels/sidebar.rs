@@ -376,3 +376,25 @@ fn the_sidebar_renders_on_change_only_and_inside_a_frame(cx: &mut TestAppContext
         },
     );
 }
+
+#[gpui::test]
+fn the_active_row_rim_is_half_the_divider_in_every_hex_form(cx: &mut TestAppContext) {
+    let app = app_with_projects();
+    for (divider, rim) in [
+        ("#abc", "#aabbcc80"),
+        ("#abc8", "#aabbcc44"),
+        ("#aabbcc", "#aabbcc80"),
+        ("#aabbcc88", "#aabbcc44"),
+    ] {
+        let mut loaded = Loaded::new(&app, "sidebar", json!({}), SIZE, cx);
+        let mut look = state(app.app())["look"].clone();
+        look["colors"] = json!({ "divider": divider });
+        loaded.hosting.revisions.borrow_mut().publish("look", look);
+        let (panel, hosting) = (&loaded.panel, &loaded.hosting);
+        loaded
+            .vcx
+            .update(|_, cx| panel.refresh_if_stale(hosting, cx));
+        let tree = loaded.tree();
+        assert!(tree.contains(rim), "{divider}: no `{rim}` rim in\n{tree}");
+    }
+}
