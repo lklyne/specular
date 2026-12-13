@@ -30,11 +30,15 @@ when any fails. What a run saves and draws goes to
 `native/runs/scenarios/<mode>/<scenario>/` with its `stderr.log`.
 `cargo test --workspace` runs every headless scenario too
 (`crates/specular-shell/tests/scenarios.rs`), so CI gets them with the
-tests. It prints the names it picked, a `scenarios:` line counting the
-ones discovered, selected, attempted, passed, failed and skipped, the
-skipped steps, and a rerun command for each failure. A `SCENARIO` that
-matches no name fails. With no GPU adapter it attempts none and prints a
-`SKIPPED:` line; `SCENARIOS_REQUIRED=1` (set in CI) makes that a failure.
+tests. Even on a passing run it prints the names it picked, a
+`scenarios:` line counting the ones discovered, selected, attempted,
+passed, failed, that ran nothing and skipped, and the skipped steps by
+word; the `pass`/`FAIL` line each and a rerun command for each failure
+show when it fails or with `-- --nocapture`. A script that runs no step
+(every step window-only, or none) checks nothing and fails the run. A
+`SCENARIO` that matches no name fails. With no GPU adapter it attempts
+none and prints a `SKIPPED:` line; `SCENARIOS_REQUIRED=1` (set in CI)
+makes that a failure.
 
 Headless runs use the synthetic pages and draw no panels: a
 `control NAME` step presses the control from the models. Steps only a

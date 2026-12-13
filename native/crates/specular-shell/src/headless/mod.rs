@@ -83,12 +83,24 @@ pub(crate) fn camera_arg(value: &str) -> anyhow::Result<CameraArg> {
     script::camera(value)
 }
 
-/// What a finished script run did besides pass.
+/// What a script run did: the steps it ran and the ones it skipped, up to
+/// the end or the step that failed.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Report {
+    /// The script's steps this run ran, a failing one included.
+    pub executed: usize,
     /// The steps only a window can do, which this run skipped, as
     /// `line N: text`.
     pub skipped: Vec<String>,
+}
+
+/// A scenario run that failed, with what it did before it failed.
+#[derive(Debug)]
+pub struct ScenarioFailed {
+    /// The steps run and skipped before the failure.
+    pub report: Report,
+    /// Why the run failed, naming the line when a step failed.
+    pub error: anyhow::Error,
 }
 
 /// The canvas the script at `script` names on its first line, relative to
@@ -104,7 +116,15 @@ pub(crate) fn script_canvas(script: &Path) -> anyhow::Result<Option<PathBuf>> {
 /// with no panels, on the canvas its first line names (an empty one when it names none),
 /// and writes what it saves and draws into `out`. Fails at the first step
 /// that fails or fact that does not hold.
-pub fn run_scenario(script: &Path, out: &Path) -> anyhow::Result<Report> {
+pub fn run_scenario(script: &Path, out: &Path) -> Result<Report, ScenarioFailed> {
+    let mut report = Report::default();
+    match run_scenario_into(script, out, &mut report) {
+        Ok(()) => Ok(report),
+        Err(error) => Err(ScenarioFailed { report, error }),
+    }
+}
+
+fn run_scenario_into(script: &Path, out: &Path, report: &mut Report) -> anyhow::Result<()> {
     let canvas = script_canvas(script)?;
     let document = match &canvas {
         Some(canvas) => crate::scene::load_document(Some(canvas), 0, 0)?,
@@ -119,7 +139,7 @@ pub fn run_scenario(script: &Path, out: &Path) -> anyhow::Result<Report> {
         script: Some(script.to_owned()),
         ..HeadlessArgs::default()
     };
-    run(source, document, canvas.as_deref(), &args, out)
+    run_into(source, document, canvas.as_deref(), &args, out, report)
 }
 
 /// Opens `document` (read from `canvas`, if from a file), runs the script
@@ -131,6 +151,28 @@ pub(crate) fn run(
     args: &HeadlessArgs,
     out: &Path,
 ) -> anyhow::Result<Report> {
+    let mut report = Report::default();
+    let result = run_into(source, document, canvas, args, out, &mut report);
+    if !report.skipped.is_empty() {
+        eprintln!(
+            "skipped {} window-only steps:\n  {}",
+            report.skipped.len(),
+            report.skipped.join("\n  ")
+        );
+    }
+    result.map(|()| report)
+}
+
+/// [`run`], recording into `report` as it goes so a failed run still says
+/// what it ran and skipped.
+fn run_into(
+    source: Box<dyn PageSource>,
+    document: Document,
+    canvas: Option<&Path>,
+    args: &HeadlessArgs,
+    out: &Path,
+    report: &mut Report,
+) -> anyhow::Result<()> {
     let script = match &args.script {
         Some(path) => Script::read(path)?,
         None => Script::default(),
@@ -161,7 +203,6 @@ pub(crate) fn run(
     }
     run.step(Step::Camera(args.camera))?;
     run.checks = Checks::begin(run.hands.app(), &base)?;
-    let mut report = Report::default();
     for line in script.steps {
         if line.step.window_only() {
             report
@@ -169,6 +210,7 @@ pub(crate) fn run(
                 .push(format!("line {}: {}", line.number, line.text));
             continue;
         }
+        report.executed += 1;
         run.step(line.step)
             .with_context(|| format!("line {}: `{}`", line.number, line.text))?;
     }
@@ -176,14 +218,7 @@ pub(crate) fn run(
         run.snapshot(path)?;
     }
     run.runtime().shut_down();
-    if !report.skipped.is_empty() {
-        eprintln!(
-            "skipped {} window-only steps:\n  {}",
-            report.skipped.len(),
-            report.skipped.join("\n  ")
-        );
-    }
-    Ok(report)
+    Ok(())
 }
 
 /// The folder of the canvas a run shows, which its relative paths start

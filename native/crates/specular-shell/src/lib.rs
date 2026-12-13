@@ -41,6 +41,6 @@ mod watch;
 
 pub use crate::app::{FolderAsk, Opening, PageOf, Runtime, RuntimeOptions, ShellWindow};
 pub use crate::bench_drive::{Bench, BenchOptions};
-pub use crate::headless::{Report, run_scenario};
+pub use crate::headless::{Report, ScenarioFailed, run_scenario};
 pub use crate::launch::{Launch, launch};
 pub use crate::source_select::run_subprocess_if_needed;

@@ -243,8 +243,10 @@ cargo run -p specular-shell -- --script steps.txt FILE.canvas
   on real pages, `--cli` the CLI end to end) into
   `runs/scenarios/<mode>/`. `cargo test --workspace` runs every headless
   scenario too (`specular-shell/tests/scenarios.rs`; `SCENARIO=name` for
-  the ones whose name holds it, failing when none does). With no GPU adapter
-  it runs none and says so; `SCENARIOS_REQUIRED=1` makes that a failure.
+  the ones whose name holds it, failing when none does). It prints a
+  `scenarios:` summary on every run, and a script that runs no step fails
+  it. With no GPU adapter it runs none and says so; `SCENARIOS_REQUIRED=1`
+  makes that a failure.
   Add to them when a bug only showed up in use.
 - `fixtures/kitchen-sink.canvas` has every kind in every style. It and the
   scenario scripts are lasting reference fixtures: keep them loading as the

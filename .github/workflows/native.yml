@@ -34,7 +34,8 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # Runs every headless scenario too (crates/specular-shell/tests/scenarios.rs),
-      # which prints one pass or FAIL line each. The runner has a Metal
+      # which prints a scenarios: summary, and a FAIL line for each failure
+      # when it fails. The runner has a Metal
       # adapter, so a run without one is a failure here, not a skip.
       - run: cargo test --workspace --locked
         env:
