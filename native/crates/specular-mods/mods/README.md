@@ -527,7 +527,13 @@ stack's `radius`, `"radius": "concentric"`, a block's `background` in its
 props), `"1.14"` (themes: `corner(points)`, a theme folder's own mods) or
 `"1.15"` (comment drafts: `draft` in `chat/context`, `chat.drop-draft`,
 `dismiss: outside` on `overlay.open`). Declare the highest version whose
-features the mod uses. A mod loads on an app of the same generation whose
+features the mod uses. The shipped mods do, so a clone starts with a true
+`api`. `specular mod check` fails a mod whose `api` is lower than what it
+can see the mod use: the names imported from `specular`, the commands and
+keys named by a literal in `run("…")` and `state("…")`, and `mod.json`'s
+keys. What a version added to a command's arguments or a key's fields
+(`menu.open {target: canvas}`, `hoverColor`, `draft`) it cannot see.
+A mod loads on an app of the same generation whose
 revision is at least its own.
 
 ## Shapes (API 1.4)
@@ -857,9 +863,15 @@ shapes or a section starts turned off, so it does not run beside the
 shipped one: turn it on in Settings > Mods.
 When a release stops shipping a mod, its folder goes on the next start,
 unless you changed or added a file there; then it stays, as yours.
-A mod you write from scratch is never touched, as long as its folder's
-name is not one a shipped mod has: the app writes its own mod into that
-folder on every start.
+The app also writes into the mods folder on every start: this guide,
+`specular.d.ts` and the shared library in `lib/`, so don't name a mod
+`lib` or edit those files. Into each mod folder it loads it writes
+`gpui-kit.d.ts`, replaced whenever it is out of date (don't edit it), and
+`jsconfig.json` once, only when the folder has no `jsconfig.json` or
+`tsconfig.json`; after that it is yours. Beyond those, a mod you write
+from scratch is never touched, as long as its folder's name is not one a
+shipped mod has: the app writes its own mod into that folder on every
+start.
 Mods are trusted code: a mod has your files, network and processes, like a
 shell script you run.
 

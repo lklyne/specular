@@ -43,14 +43,24 @@ started with `SPECULAR_NATIVE_CONFIG_DIR` naming another folder:
 
 - Shipped mods belong to Specular: copy one with
   `specular mod clone <name> <new-name>` before editing. A clone is never
-  overwritten; a shipped mod's folder is rewritten on every start. A mod
-  you write from scratch is never touched unless its folder has a shipped
-  mod's name.
+  overwritten; a shipped mod's folder is rewritten on every start (one
+  edited in place is first moved to `<name>-edited`). On every start the
+  app also rewrites `README.md`, `specular.d.ts` and the shared library
+  `lib/` in the mods folder: don't name a mod `lib` or edit those. In every
+  mod folder it loads, it writes `gpui-kit.d.ts`, replaced whenever it is
+  out of date (don't edit it), and `jsconfig.json` once, only when the
+  folder has no `jsconfig.json` or `tsconfig.json` (after that it is
+  yours). Beyond those, a mod you write from scratch is never touched
+  unless its folder has a shipped mod's name.
 - `mod.json` says what the mod adds: `shapes`, `items`, `tools`,
   `commands`, `palette`. Its `"api"` is the version that introduced the
   newest feature the mod uses, such as `"1.4"` for shapes or `"1.6"` for a
   tool's `stroke`. The guide's "Versions" lists what each one added; the
-  last there is the version this app speaks. A mod that declares a higher
+  last there is the version this app speaks. The shipped mods declare
+  theirs this way, so a clone starts with a true `api`; raise it when you
+  use something newer. `specular mod check` fails a mod whose `api` is lower
+  than a function, component, command, state key or `mod.json` key it can
+  see the mod use, and names both versions. A mod that declares a higher
   one does not load, and its error says to update Specular.
   Unknown fields are refused, and the error says which.
 - A mod renders from state only. `state(key)` subscribes it to that key; it
@@ -163,7 +173,8 @@ Then run what you built (`specular run tool.set '{"tool":"<mod>/<tool>"}'`,
 reaches only the app's own controls, the ids in the panel keys, never a
 button a mod draws: to check a mod's button, run the command its click
 handler runs and read the key it changes. An `Icon` name the app lacks
-draws nothing; the guide's `Icon` entry lists the names.
+draws nothing, and `specular mod check` fails on it with the closest
+names; the guide's `Icon` entry lists them.
 
 `specular shot [file.png]` saves the canvas as the window shows it and
 prints its absolute path (default: `specular-shot.png` in your current
