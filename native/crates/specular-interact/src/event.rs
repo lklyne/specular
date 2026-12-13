@@ -197,6 +197,11 @@ pub enum Event {
     /// The shell's context menu closed with nothing picked: a press outside
     /// it, or Escape while it had the keys.
     MenuClosed,
+    /// The controls mods marked that the window drew, with nothing in
+    /// front of them, in its last frame, in paint order: sent when the
+    /// list changes. `control.press` clicks one of these for a name no
+    /// model has. A headless run draws none and never sends it.
+    ControlsDrawn(Vec<crate::ControlId>),
     /// The shell's field with this name stopped being typed in: Return,
     /// Escape or a press elsewhere. Its text, if it asked for anything,
     /// came first as an action of its own.

@@ -784,6 +784,7 @@ impl Viewer {
             | Effect::SaveActiveLayout(_)
             | Effect::ResetLayout
             | Effect::RunShell(_)
+            | Effect::ClickControl(_)
             | Effect::PreviewRegion { .. }
             | Effect::CaptureElement { .. }
             | Effect::TrackElements { .. }

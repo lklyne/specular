@@ -35,6 +35,8 @@ pub(crate) struct WindowAsks {
     pub(crate) field: RefCell<Option<ControlId>>,
     /// The window's own command a key of `keys.json` asked for.
     pub(crate) shell: Cell<Option<specular_interact::ShellCommand>>,
+    /// The control a mod drew that `control.press` asked to click.
+    pub(crate) click: RefCell<Option<ControlId>>,
     /// Set when one of the above changed, until GPUI has been told.
     pub(crate) changed: Cell<bool>,
 }
@@ -47,6 +49,7 @@ impl Default for WindowAsks {
             ime_area: Cell::new((Vec2::ZERO, Vec2::ZERO)),
             field: RefCell::new(None),
             shell: Cell::new(None),
+            click: RefCell::new(None),
             changed: Cell::new(false),
         }
     }
@@ -425,6 +428,11 @@ impl ShellWindow for CanvasSurface {
 
     fn run_shell(&self, command: specular_interact::ShellCommand) {
         self.asks.shell.set(Some(command));
+        self.asks.changed.set(true);
+    }
+
+    fn click_control(&self, control: &ControlId) {
+        self.asks.click.replace(Some(control.clone()));
         self.asks.changed.set(true);
     }
 

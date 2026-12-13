@@ -10,6 +10,7 @@
 mod build;
 mod context;
 mod dock;
+mod drawn;
 mod field;
 mod icon;
 mod id;
@@ -28,6 +29,7 @@ pub(crate) use context::{
     open_target as open_menu_for,
 };
 pub use dock::{dock, tool_options};
+pub(crate) use drawn::{press as press_control, pressable};
 pub use field::{Field, FieldSubmit, FieldWidth};
 pub(crate) use field::{PAGE_URL, field_named};
 pub use icon::Icon;

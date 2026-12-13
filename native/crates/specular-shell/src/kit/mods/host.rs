@@ -31,6 +31,12 @@ impl ModHost for KitHost {
             canvas::with(|canvas| specular_interact::run_named(canvas.runtime.app(), name, args))
                 .ok_or_else(|| RunError("the app is busy; try again".to_owned()))?
                 .map_err(|error| RunError(error.to_string()))?;
+        if matches!(run, Run::Shell(_)) && super::press::pressing() {
+            return Err(RunError(format!(
+                "`{name}` is the window's own command and is not run from a click \
+                 `control.press` delivered"
+            )));
+        }
         // A host function must not re-enter the script engine, and the
         // update a command makes can draw the mods again, so it runs once
         // the script's call has returned.
@@ -76,12 +82,12 @@ fn control_of(props: &HostValue) -> Option<ControlId> {
 }
 
 /// `glyph` with the mark of `control`, so a scripted run's `control NAME`
-/// clicks it where the mod drew it.
+/// and `control.press` click it where the mod drew it.
 fn marked(control: Option<ControlId>, glyph: AnyElement) -> AnyElement {
     match control {
         Some(id) => (div().relative().flex_shrink_0())
             .child(glyph)
-            .child(crate::view::mark(&id))
+            .child(crate::view::mod_mark(&id))
             .into_any_element(),
         None => glyph,
     }

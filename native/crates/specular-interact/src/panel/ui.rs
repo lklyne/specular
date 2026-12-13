@@ -23,6 +23,11 @@ pub struct PanelUi {
     /// The item last picked in the sidebar, which a shift-click selects a
     /// run from.
     pub(crate) anchor: Option<specular_doc::ItemId>,
+    /// The controls mods marked that the window drew in its last frame
+    /// with nothing in front of them ([`Event::ControlsDrawn`](crate::Event)):
+    /// what `control.press` clicks for a name no model has. Empty where
+    /// nothing is drawn.
+    pub(crate) drawn: Vec<ControlId>,
 }
 
 impl PanelUi {

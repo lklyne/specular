@@ -1,10 +1,13 @@
-//! The command registry is well formed, and running by name refuses what
-//! it cannot run.
+//! The command registry is well formed, running by name refuses what it
+//! cannot run, and `control.press` reaches a control a mod drew only while
+//! the window draws it.
 
 use std::collections::HashSet;
 
 use serde_json::{Value, json};
-use specular_interact::{Action, Run, RunError, Tool, commands, run_named};
+use specular_interact::{
+    Action, ControlId, Effect, Event, Run, RunError, Tool, commands, run_named,
+};
 use specular_testkit::TestApp;
 
 #[test]
@@ -79,4 +82,44 @@ fn running_by_name_builds_with_args_and_refuses_what_it_cannot_run() {
             }
         }
     }
+}
+
+#[test]
+fn control_press_clicks_a_mod_mark_only_while_drawn_and_a_model_control_comes_first() {
+    let mut app = TestApp::empty();
+    let press = |id: &str| json!({ "id": id });
+    let refusal = |app: &TestApp, id: &str| {
+        (run_named(app.app(), "control.press", &press(id)).err())
+            .map_or_else(String::new, |error| error.to_string())
+    };
+    // Headless: nothing is drawn, so a mod's name is refused.
+    let headless = refusal(&app, "probe.go");
+    assert!(headless.starts_with("no control `probe.go` is shown; these are: "));
+    assert!(!headless.contains("mods draw"), "{headless}");
+
+    let drawn = ["probe.go", "tool.select"].map(|id| ControlId::from(id.to_owned()));
+    app.send(Event::ControlsDrawn(drawn.to_vec()));
+    let go = ControlId::from("probe.go".to_owned());
+    assert_eq!(
+        run_named(app.app(), "control.press", &press("probe.go")),
+        Ok(Run::Action(Action::PressControl(go.clone())))
+    );
+    let missing = refusal(&app, "probe.nothing");
+    assert!(missing.ends_with("; mods draw: probe.go"), "{missing}");
+
+    app.take_effects();
+    app.act(Action::PressControl(go.clone()));
+    assert_eq!(app.take_effects(), vec![Effect::ClickControl(go)]);
+
+    // A model's control a mod also marks is pressed from the models.
+    app.act(Action::SetTool(Tool::Draw));
+    app.take_effects();
+    app.act(Action::PressControl(ControlId::from(
+        "tool.select".to_owned(),
+    )));
+    assert_eq!(app.session().tool, Tool::Select);
+    assert!(!(app.take_effects().iter()).any(|effect| matches!(effect, Effect::ClickControl(_))));
+
+    app.send(Event::ControlsDrawn(Vec::new()));
+    assert!(refusal(&app, "probe.go").starts_with("no control `probe.go`"));
 }

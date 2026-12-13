@@ -1,0 +1,24 @@
+# `control.press` on buttons a mod draws, which no panel model has: the
+# window clicks each where the mod drew it and the mod's own handler runs.
+# Window only, with the probe mod placed by its seed:
+#   KIT_CONFIG=fixtures/scenarios/kit/mod-press fixtures/scenarios/run.sh --kit kit/mod-press
+# Headless there are no drawn marks and these names are refused
+# (specular-interact/tests/it/commands.rs).
+camera 0,0,1
+wait 300
+expect tool select
+# A plain press: the handler arms the sticky tool.
+run control.press {"id":"probe.go"}
+wait 300
+expect tool sticky
+# The handler may not run the window's own command from this click.
+run control.press {"id":"probe.shell"}
+wait 300
+expect tool text
+# A name nothing has is refused, from a mod's `run` as from `POST /run`.
+run control.press {"id":"probe.missing"}
+wait 300
+expect tool comment
+# A model's control is still pressed from the models.
+run control.press {"id":"tool.select"}
+expect tool select

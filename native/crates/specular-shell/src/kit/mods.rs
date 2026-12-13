@@ -17,6 +17,7 @@
 
 mod composer;
 mod host;
+mod press;
 mod text_field;
 
 use std::cell::RefCell;
@@ -31,6 +32,7 @@ use specular_interact::mods::SectionPlace;
 use specular_interact::{Layout, Overlay};
 use specular_mods::{Hosting, ModCopy, ModSet, Placed};
 
+pub(crate) use self::press::{click as click_control, publish as publish_drawn};
 use crate::{canvas, theme};
 
 /// The mods the window has loaded, once it has a folder for them.

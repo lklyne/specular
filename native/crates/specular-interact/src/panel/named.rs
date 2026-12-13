@@ -28,12 +28,15 @@ use crate::{Action, App, Effect, SidebarRow, edit, hit};
 
 /// A name that no control has now, with the names that controls do have.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("no control `{name}` is shown; these are: {}", shown.join(" "))]
+#[error("no control `{name}` is shown; these are: {}{}", shown.join(" "), super::drawn::listed(drawn))]
 pub struct UnknownControl {
     /// The name asked for.
     pub(crate) name: String,
     /// The names of the controls there are, in the models' order.
     pub(crate) shown: Vec<String>,
+    /// The names of the controls mods draw that no model has
+    /// ([`PanelUi::drawn`](super::PanelUi)), in the order they are drawn.
+    pub(crate) drawn: Vec<String>,
 }
 
 /// What activating a control does.
@@ -345,6 +348,7 @@ pub fn control_named(app: &App, name: &str) -> Result<ControlId, UnknownControl>
         None => Err(UnknownControl {
             name: name.to_owned(),
             shown: (shown.iter().map(|id| id.as_str().to_owned())).collect(),
+            drawn: Vec::new(),
         }),
     }
 }

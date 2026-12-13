@@ -27,7 +27,7 @@ use std::sync::LazyLock;
 
 use serde_json::Value;
 
-use crate::{Action, ApiCall, ApiRun, App, Event, ShellCommand, UnknownControl, control_named};
+use crate::{Action, ApiCall, ApiRun, App, Event, ShellCommand, UnknownControl};
 
 /// One command of the registry.
 #[derive(Debug, Clone, Copy)]
@@ -177,7 +177,7 @@ pub fn run_named(app: &App, name: &str, args: &Value) -> Result<Run, RunError> {
         return Err(RunError::Disabled(spec.name));
     }
     if let Run::Action(Action::PressControl(id)) = &run {
-        control_named(app, id.as_str())?;
+        crate::panel::pressable(app, id.as_str())?;
     }
     Ok(run)
 }

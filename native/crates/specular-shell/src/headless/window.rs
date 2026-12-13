@@ -141,5 +141,7 @@ impl ShellWindow for HeadlessWindow {
 
     fn run_shell(&self, _: specular_interact::ShellCommand) {}
 
+    fn click_control(&self, _: &ControlId) {}
+
     fn set_title(&self, _: &str, _: bool) {}
 }

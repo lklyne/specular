@@ -73,7 +73,7 @@ use specular_interact::{Action, CanvasAction, Event, Region, SidebarAction, Tool
 pub(crate) use self::chat::{composer_box, paste};
 pub(crate) use self::field::{FieldStyle, field_styled as model_field, typed as typed_field};
 pub(crate) use self::material::{make as make_material, material};
-pub(crate) use self::named::{mark, shown as shown_controls};
+pub(crate) use self::named::{mod_control_at, mod_controls, mod_mark, shown as shown_controls};
 pub(crate) use self::palette::toggle as toggle_palette;
 pub(crate) use self::share::share_slot;
 use self::slot::Pointer;
@@ -331,6 +331,13 @@ impl ShellView {
         if let Some(command) = self.asks.shell.take() {
             window.defer(cx, move |_, cx| crate::menus::run_shell(command, cx));
         }
+        if let Some(control) = self.asks.click.take() {
+            // After this frame is drawn: the marks are then the ones on
+            // screen, and the click is not handled inside a render.
+            window.defer(cx, move |window, cx| {
+                crate::mods::click_control(&control, window, cx);
+            });
+        }
     }
 }
 
@@ -353,6 +360,7 @@ impl Render for ShellView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         self.apply_asks(window, cx);
         named::begin_frame();
+        window.defer(cx, |window, _| crate::mods::publish_drawn(window));
         let models = self.models_now(window);
         let size = window.viewport_size();
         let size = (f32::from(size.width), f32::from(size.height));

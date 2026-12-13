@@ -75,6 +75,11 @@ pub trait ShellWindow {
     /// no menus does nothing.
     fn run_shell(&self, command: specular_interact::ShellCommand);
 
+    /// Clicks the control a mod marked `control` where this window drew it,
+    /// if nothing is in front of it. A window that draws no mods does
+    /// nothing.
+    fn click_control(&self, control: &specular_interact::ControlId);
+
     /// The window's title, and whether it shows unsaved changes.
     fn set_title(&self, title: &str, unsaved: bool);
 
