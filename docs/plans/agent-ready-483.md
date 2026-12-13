@@ -1214,3 +1214,20 @@ Two, both found by looking at the real profile afterwards.
   else there is newer than this run. No app was running on that profile.
   The cause is a CLI defect (step 2 above): `mod clone` picks its folder
   from the environment, not from the app the discovery file names.
+
+## Sidebar decisions (Lyle, 2026-12-13)
+
+Made after the run, for the differences step 5 listed. Each is a change
+or a non-change to the shipped sidebar mod; none is built yet.
+
+| Question | Decision | Work |
+|---|---|---|
+| A sidebar mod fails on first load, or the layout names a missing mod | Draw the shipped sidebar mod in its place, with a notice naming the broken mod and its error file | to build |
+| Active canvas mark | The mod's pill | none |
+| Rename on double click | Inline in the row, as the native panel does | to build in the mod |
+| Project actions and head | The mod's: title-row button, project name as the head, no footer | none |
+
+With these, the native panel is not the fallback for anything, so the
+deletion gate's blockers reduce to: the fallback above, inline rename,
+control names on the mod's rows, and the checks only a person can do
+(step 5, C).
