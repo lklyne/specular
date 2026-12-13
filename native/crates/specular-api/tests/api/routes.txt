@@ -1,7 +1,8 @@
 # Every arm of the router (`Api::route` in src/lib.rs and src/unported.rs),
 # by who calls it, what replaces it and what must be true before it goes.
-# `routes.rs` fails when an arm has no block here, a block names no arm, or
-# an arm is written in a way it cannot read.
+# `routes.rs` fails when an arm has no block here, a block names no arm, an
+# arm is written in a way it cannot read, or a replacement quotes a command
+# (`area.verb`) the registry does not hold.
 #
 # A block: the arm's pattern as the source writes it, then five lines.
 #   origin       electron (the Electron app had the route, bc5253fa) or native
@@ -148,7 +149,7 @@ origin: electron
 product: none (the Electron app's MCP tools called it)
 tests: none
 replacement: equivalent: POST /canvas/apply with the same `edges` array (CLI `link`), built by the same code; it answers `{edges}` among the patch's lists instead of `{edgeIds}`
-retire: unknown externally
+retire: Electron-era callers are no longer supported; unknown externally
 
 (Post, ["edges", "delete"])
 origin: electron
@@ -224,7 +225,7 @@ retire: not planned
 origin: electron
 product: none
 tests: tests/api/verbs.rs (`send-to-back`), plan.rs (`bring-forward`)
-replacement: equivalent: POST /run `edit.select {ids}` then `arrange.bring-forward`, `arrange.send-backward`, `arrange.bring-to-front` or `arrange.send-to-back`, the two steps the route takes (it selects the ids, then acts); an unknown id is dropped there where the route answers 404, and the answer has no `entityOrder`
+replacement: equivalent: POST /run `edit.select {ids, edges}` then `arrange.bring-forward`, `arrange.send-backward`, `arrange.bring-to-front` or `arrange.send-to-back`, the two steps the route takes (it selects the items, then acts); the route takes entity and edge ids alike in `ids` and the command wants the edge ids in `edges`, an id that names nothing is dropped there where the route answers 404, and the answer has no `entityOrder`
 retire: verbs.rs and plan.rs moved to /run; unknown externally
 
 (Post, ["history", verb])

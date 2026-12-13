@@ -111,6 +111,18 @@ fn repeated<'a>(names: &[&'a str]) -> Vec<&'a str> {
         .collect()
 }
 
+/// The command names `replacement` quotes: the first word of each
+/// backticked span that reads as one (`area.verb`).
+fn commands_named(replacement: &str) -> Vec<&str> {
+    (replacement.split('`').skip(1).step_by(2))
+        .filter_map(|span| span.split_whitespace().next())
+        .filter(|word| {
+            word.contains('.')
+                && (word.chars()).all(|c| c.is_ascii_lowercase() || c == '.' || c == '-')
+        })
+        .collect()
+}
+
 #[test]
 fn every_route_says_who_calls_it_and_when_it_can_go() {
     let (route, unported) = arms().unwrap_or_else(|error| panic!("{error}"));
@@ -168,5 +180,11 @@ fn every_route_says_who_calls_it_and_when_it_can_go() {
                 .any(|open| fields[3].1.starts_with(open)),
             "{arm}: replacement is `none..`, `equivalent: ..` or `none equivalent: ..`"
         );
+        for name in commands_named(&fields[3].1) {
+            assert!(
+                specular_interact::command(name).is_some(),
+                "{arm}: the replacement names `{name}`, which is no command"
+            );
+        }
     }
 }
