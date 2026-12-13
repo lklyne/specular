@@ -50,6 +50,9 @@ are there too, such as `URL` (`new URL(text).hostname`).
 - Edits apply at once. If a mod is invalid, the app keeps the last good
   build running and writes why to `mods/<name>.error`. Check after every
   edit.
+- A mod that never loaded shows why in its block, except in the block
+  with id `sidebar`: there the shipped sidebar is drawn instead, with a
+  notice naming your mod and its `.error` file, until a save fixes it.
 - `specular mod check <mod folder>` loads a mod once with no window and
   renders it. Never call a mod done without a passing check; also try it in
   the app.
