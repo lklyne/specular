@@ -43,10 +43,11 @@ the app rewrites them on start. `<app home>` is
   `specular mod clone <name> <new-name>` before editing. A clone is never
   overwritten; a shipped mod's folder is rewritten on every start.
 - `mod.json` says what the mod adds: `shapes`, `items`, `tools`,
-  `commands`, `palette`. Write `"api": "1.5"`: 1.2 added overlays,
-  `Field`, the look and the window's keys, 1.3 chat threads anywhere,
-  1.4 shapes and 1.5 the `agents` key, over 1.1's items, tools and commands;
-  `"1.6"` for a tool's `stroke`.
+  `commands`, `palette`. Its `"api"` is the version that introduced the
+  newest feature the mod uses, such as `"1.4"` for shapes or `"1.6"` for a
+  tool's `stroke`. The guide's "Versions" lists what each one added; the
+  last there is the version this app speaks. A mod that declares a higher
+  one does not load, and its error says to update Specular.
   Unknown fields are refused, and the error says which.
 - A mod renders from state only. `state(key)` subscribes it to that key; it
   renders again when the key changes and at no other time. Never loop, poll
