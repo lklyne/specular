@@ -1,17 +1,27 @@
 //! Which app home `mod clone` writes into, and asking the app to show the
 //! layout it pointed at the clone.
 //!
-//! A running app names its mods folder in `GET /mods`, and its home is the
-//! folder that holds it. A clone goes there, so it lands where the app the
-//! CLI talks to will load it. When `SPECULAR_NATIVE_CONFIG_DIR` names
-//! another folder, which one the person meant is unknown, so nothing is
-//! written. An app the discovery file names that answers but does not say
-//! where its mods are is refused the same way. Only with no app running
-//! (no discovery file, or nothing listening where it says) is the folder
-//! found as the app finds it: `SPECULAR_NATIVE_CONFIG_DIR`, else
-//! Application Support on macOS, else the XDG config folder.
+//! | Discovery file | App | `SPECULAR_NATIVE_CONFIG_DIR` | Home |
+//! |---|---|---|---|
+//! | any | answers with its mods folder | unset, or that app's home | the app's |
+//! | any | answers with its mods folder | another folder | refused |
+//! | any | answers without a usable mods folder | any | refused |
+//! | unreadable or another API version | — | any | refused |
+//! | the default one, missing | none | set | the one it names |
+//! | the default one, missing | none | unset | Application Support (macOS), else the XDG config folder |
+//! | the default one | not listening | as above | as above |
+//! | named by `SPECULAR_DISCOVERY_FILE`, missing | none | set | the one it names |
+//! | named by `SPECULAR_DISCOVERY_FILE`, missing | none | unset | refused |
+//! | named by `SPECULAR_DISCOVERY_FILE` | not listening | set / unset | the one it names / refused |
+//!
+//! A discovery file named on purpose points at one app, perhaps a
+//! disposable one still starting or just quit, so its absence is not "no
+//! app": falling back to the standard home would write into the person's
+//! real installation. Only `SPECULAR_NATIVE_CONFIG_DIR` says where to go
+//! then. A running app's mods folder is checked before its parent is taken
+//! as the home: an absolute, plain path to a real `mods` folder, not a link.
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -36,32 +46,53 @@ pub(crate) struct Home {
 /// reason nothing can be written.
 pub(crate) fn find() -> Result<Home, String> {
     let named = named_home();
-    if let Some((client, folder)) = running_app()? {
-        if let Some(named) = named.filter(|named| !same_folder(named, &folder)) {
-            return Err(format!(
-                "The running app keeps its data in {}, but SPECULAR_NATIVE_CONFIG_DIR names {}. \
-                 Nothing was written. Unset SPECULAR_NATIVE_CONFIG_DIR to clone into the running \
-                 app, or set SPECULAR_DISCOVERY_FILE to the discovery file of the app that uses {}.",
-                folder.display(),
-                named.display(),
-                named.display()
-            ));
+    let absent = match running_app()? {
+        Running::App(client, folder) => {
+            if let Some(named) = named.filter(|named| !same_folder(named, &folder)) {
+                return Err(format!(
+                    "The running app keeps its data in {}, but SPECULAR_NATIVE_CONFIG_DIR names {}. \
+                     Nothing was written. Unset SPECULAR_NATIVE_CONFIG_DIR to clone into the running \
+                     app, or set SPECULAR_DISCOVERY_FILE to the discovery file of the app that uses {}.",
+                    folder.display(),
+                    named.display(),
+                    named.display()
+                ));
+            }
+            return Ok(Home {
+                folder,
+                app: Some(*client),
+            });
         }
-        return Ok(Home {
-            folder,
-            app: Some(client),
-        });
+        Running::None(absent) => absent,
+    };
+    if let Some(folder) = named {
+        return Ok(Home { folder, app: None });
     }
-    let folder = named.or_else(standard_home).ok_or_else(|| {
+    if client::discovery_is_named() {
+        return Err(format!(
+            "SPECULAR_DISCOVERY_FILE names an app, but {absent}: it may be starting or have \
+             quit. Nothing was written. Start that app and retry, or set \
+             SPECULAR_NATIVE_CONFIG_DIR to the home to clone into with no app running."
+        ));
+    }
+    let folder = standard_home().ok_or_else(|| {
         "No home folder to find the app's mods in. Set SPECULAR_NATIVE_CONFIG_DIR.".to_owned()
     })?;
     Ok(Home { folder, app: None })
 }
 
+/// What the discovery file led to.
+enum Running {
+    /// An app answered, and this is its home.
+    App(Box<Client>, PathBuf),
+    /// No app is running there, and why that is known.
+    None(String),
+}
+
 /// The app the discovery file names and its home, the folder holding the
-/// mods folder its `GET /mods` names. `None` when no app is running. The
-/// discovery file is read once, so every later request goes to this app.
-fn running_app() -> Result<Option<(Client, PathBuf)>, String> {
+/// mods folder its `GET /mods` names. The discovery file is read once, so
+/// every later request goes to this app.
+fn running_app() -> Result<Running, String> {
     let refused = |why: String| {
         format!(
             "{why}. Nothing was written. Quit that app, or set SPECULAR_DISCOVERY_FILE to the app to clone into."
@@ -69,7 +100,13 @@ fn running_app() -> Result<Option<(Client, PathBuf)>, String> {
     };
     let discovery = match client::read_discovery() {
         Ok(Some(discovery)) => discovery,
-        Ok(None) => return Ok(None),
+        Ok(None) => {
+            let path = client::discovery_path().map_or_else(
+                || "no discovery file".to_owned(),
+                |path| path.display().to_string(),
+            );
+            return Ok(Running::None(format!("there is no {path}")));
+        }
         Err(error) => {
             return Err(refused(format!(
                 "The discovery file cannot be used ({error:#})"
@@ -79,24 +116,39 @@ fn running_app() -> Result<Option<(Client, PathBuf)>, String> {
     let client = Client::pinned(discovery);
     let mods = match client.get("/mods") {
         Ok(mods) => mods,
-        Err(error) if client::unreachable(&error) => return Ok(None),
+        Err(error) if client::unreachable(&error) => {
+            return Ok(Running::None(format!("{error:#}")));
+        }
         Err(error) => {
             return Err(refused(format!(
                 "The running app did not say where its mods are ({error:#})"
             )));
         }
     };
-    let folder = (mods.get("folder").and_then(Value::as_str)).map(PathBuf::from);
-    let home = (folder.as_deref())
-        .filter(|folder| folder.is_absolute())
-        .and_then(Path::parent);
-    let Some(home) = home else {
-        return Err(refused(
-            "The running app named no absolute mods folder in GET /mods".to_owned(),
-        ));
+    let home = app_home(mods.get("folder").and_then(Value::as_str)).map_err(refused)?;
+    Ok(Running::App(Box::new(client), home))
+}
+
+/// The home holding `folder`, the mods folder an app reported: an
+/// absolute path of plain segments ending in `mods`, a folder there and
+/// not a link, whose parent is then the home.
+fn app_home(folder: Option<&str>) -> Result<PathBuf, String> {
+    let Some(folder) = folder.map(Path::new) else {
+        return Err("The running app named no mods folder in GET /mods".to_owned());
     };
-    let home = home.to_path_buf();
-    Ok(Some((client, home)))
+    let plain = folder.is_absolute()
+        && (folder.components())
+            .all(|part| matches!(part, Component::RootDir | Component::Normal(_)));
+    let named_mods = folder.file_name().is_some_and(|name| name == "mods");
+    let real_folder = std::fs::symlink_metadata(folder).is_ok_and(|meta| meta.is_dir());
+    match folder.parent() {
+        Some(home) if plain && named_mods && real_folder => Ok(home.to_path_buf()),
+        _ => Err(format!(
+            "The running app named {} as its mods folder, which is not an absolute path to a \
+             `mods` folder",
+            folder.display()
+        )),
+    }
 }
 
 /// The home `SPECULAR_NATIVE_CONFIG_DIR` names.

@@ -30,6 +30,9 @@ pub(crate) struct Client {
     /// Found on first use: with no agent above it, finding it writes a
     /// file in the temp folder, which a command that sends nothing skips.
     session: OnceCell<String>,
+    /// Whether requests carry the session id, which moves this agent's
+    /// cursor in the app.
+    sends_session: bool,
     name: String,
     /// The `--tab` ref, sent with every request.
     tab: Option<String>,
@@ -49,8 +52,8 @@ fn agent(timeout: Duration) -> ureq::Agent {
 /// `SPECULAR_DISCOVERY_FILE`, under the temp folder when relative, else
 /// the shared file in `~/.specular`. The home folder rather than the temp
 /// one, so a sandbox that moves `TMPDIR` still finds the app.
-fn discovery_path() -> Option<PathBuf> {
-    if let Some(file) = std::env::var_os("SPECULAR_DISCOVERY_FILE").filter(|f| !f.is_empty()) {
+pub(crate) fn discovery_path() -> Option<PathBuf> {
+    if let Some(file) = named_discovery() {
         let file = PathBuf::from(file);
         return Some(if file.is_absolute() {
             file
@@ -60,6 +63,17 @@ fn discovery_path() -> Option<PathBuf> {
     }
     let home = std::env::var_os("HOME")?;
     Some(PathBuf::from(home).join(".specular").join(DISCOVERY_FILE))
+}
+
+/// `SPECULAR_DISCOVERY_FILE`, when set.
+fn named_discovery() -> Option<std::ffi::OsString> {
+    std::env::var_os("SPECULAR_DISCOVERY_FILE").filter(|file| !file.is_empty())
+}
+
+/// Whether `SPECULAR_DISCOVERY_FILE` names the app, rather than the shared
+/// file every app may write.
+pub(crate) fn discovery_is_named() -> bool {
+    named_discovery().is_some()
 }
 
 /// The app the discovery file names. `None` when there is no file, so no
@@ -135,6 +149,7 @@ impl Client {
             agent: agent(TIMEOUT),
             quick: agent(QUICK),
             session: OnceCell::new(),
+            sends_session: true,
             name: std::env::var(CLIENT_ENV).unwrap_or_else(|_| "specular-cli".to_owned()),
             tab: tab
                 .map(str::trim)
@@ -145,10 +160,13 @@ impl Client {
     }
 
     /// A client for the app `discovery` names, which every request goes
-    /// to however the discovery file changes meanwhile.
+    /// to however the discovery file changes meanwhile. It sends no
+    /// session: its requests move no cursor, and finding one could write
+    /// the shared session file even when no app answers.
     pub(crate) fn pinned(discovery: Discovery) -> Self {
         Self {
             discovery: Some(discovery),
+            sends_session: false,
             ..Self::new(None)
         }
     }
@@ -203,8 +221,10 @@ impl Client {
             .uri(&url)
             .header("content-type", "application/json")
             .header(SECRET_HEADER, &discovery.secret)
-            .header(SESSION_HEADER, self.session())
             .header(CLIENT_HEADER, &self.name);
+        if self.sends_session {
+            request = request.header(SESSION_HEADER, self.session());
+        }
         if let Some(tab) = &self.tab {
             request = request.header(TAB_HEADER, encode_component(tab));
         }
