@@ -10,13 +10,16 @@ use yrs::types::{Event, PathSegment};
 use yrs::undo::Options;
 use yrs::updates::decoder::Decode;
 use yrs::{
-    Any, DeepObservable, Doc, GetString, In, Map, MapPrelim, MapRef, OffsetKind, Origin, Out,
-    ReadTxn, StateVector, Text, TextPrelim, Transact, TransactionMut, UndoManager, Update,
+    Any, ClientID, DeepObservable, Doc, GetString, In, Map, MapPrelim, MapRef, OffsetKind, Origin,
+    Out, ReadTxn, StateVector, Text, TextPrelim, Transact, TransactionMut, UndoManager, Update,
 };
 
 use crate::fields::{self, Fields, ORDER};
 use crate::order;
 use crate::touched::{Shadow, Touched};
+
+mod assets;
+mod guests;
 
 /// Local edits that are undo steps.
 const LOCAL: &str = "specular:local";
@@ -30,6 +33,7 @@ const ENTITIES: &str = "entities";
 const EDGES: &str = "edges";
 const ANNOTATIONS: &str = "annotations";
 const NOTES: &str = "notes";
+const ASSETS: &str = "assets";
 
 /// Why a peer's update or state was refused.
 #[derive(Debug, thiserror::Error)]
@@ -67,6 +71,8 @@ pub struct CanvasSync<S = ()> {
     edges: MapRef,
     annotations: MapRef,
     notes: MapRef,
+    /// Each file's share server hash: plain strings, never an undo step.
+    assets: MapRef,
     undo: UndoManager,
     dirty: Arc<Mutex<Dirty>>,
     outgoing: Arc<Mutex<Vec<Vec<u8>>>>,
@@ -107,6 +113,7 @@ struct Dirty {
     edges: BTreeSet<String>,
     annotations: BTreeSet<String>,
     notes: BTreeSet<String>,
+    assets: BTreeSet<String>,
     /// An entity or edge was added or removed, or its order key changed.
     order: bool,
     /// The same for annotations.
@@ -118,7 +125,17 @@ impl<S: Clone + Default> CanvasSync<S> {
     /// it. Peers that join use [`join`](Self::join) instead, so that two
     /// copies of the same canvas are not merged item by item.
     pub fn new(document: &Document) -> Self {
-        let mut sync = Self::empty();
+        Self::seeded(document, yrs::Options::default().client_id)
+    }
+
+    /// [`new`](Self::new) as the yrs client `client`, which no other peer
+    /// of the canvas may use. Only its low 53 bits are kept, as Yjs does.
+    pub fn new_as(document: &Document, client: u64) -> Self {
+        Self::seeded(document, client_id(client))
+    }
+
+    fn seeded(document: &Document, client: ClientID) -> Self {
+        let mut sync = Self::empty(client);
         let touched = Touched::everything(document);
         {
             let mut txn = sync.doc.transact_mut_with(QUIET);
@@ -136,7 +153,17 @@ impl<S: Clone + Default> CanvasSync<S> {
     /// [`encode_state`](Self::encode_state)), returning the shared document
     /// and the [`Document`] it holds.
     pub fn join(state: &[u8]) -> Result<(Self, Document), SyncError> {
-        let mut sync = Self::empty();
+        Self::joined(state, yrs::Options::default().client_id)
+    }
+
+    /// [`join`](Self::join) as the yrs client `client`, as
+    /// [`new_as`](Self::new_as).
+    pub fn join_as(state: &[u8], client: u64) -> Result<(Self, Document), SyncError> {
+        Self::joined(state, client_id(client))
+    }
+
+    fn joined(state: &[u8], client: ClientID) -> Result<(Self, Document), SyncError> {
+        let mut sync = Self::empty(client);
         let mut document = Document::new();
         sync.apply_remote(state, &mut document)?;
         // Joining is not something to send back.
@@ -144,10 +171,11 @@ impl<S: Clone + Default> CanvasSync<S> {
         Ok((sync, document))
     }
 
-    fn empty() -> Self {
+    fn empty(client_id: ClientID) -> Self {
         // Utf16 matches Yjs, so a JavaScript peer and this one agree on
         // text positions.
         let doc = Doc::with_options(yrs::Options {
+            client_id,
             offset_kind: OffsetKind::Utf16,
             ..yrs::Options::default()
         });
@@ -155,6 +183,7 @@ impl<S: Clone + Default> CanvasSync<S> {
         let edges = doc.get_or_insert_map(EDGES);
         let annotations = doc.get_or_insert_map(ANNOTATIONS);
         let notes = doc.get_or_insert_map(NOTES);
+        let assets = doc.get_or_insert_map(ASSETS);
 
         let mut undo = UndoManager::with_options(Options {
             // Every step is one transaction, so nothing is merged by time.
@@ -186,6 +215,7 @@ impl<S: Clone + Default> CanvasSync<S> {
             },
         );
         observe(&notes, &dirty, |dirty| &mut dirty.notes, |_| {});
+        observe(&assets, &dirty, |dirty| &mut dirty.assets, |_| {});
 
         let outgoing = Arc::new(Mutex::new(Vec::new()));
         let sink = Arc::clone(&outgoing);
@@ -204,6 +234,7 @@ impl<S: Clone + Default> CanvasSync<S> {
             edges,
             annotations,
             notes,
+            assets,
             undo,
             dirty,
             outgoing,
@@ -465,12 +496,19 @@ impl<S: Clone + Default> CanvasSync<S> {
             let fields = document.edge(id).and_then(fields::edge);
             put(txn, &self.edges, id.as_str(), fields);
         }
-        for id in &touched.annotations {
+        for id in touched
+            .annotations
+            .iter()
+            .filter(|id| !self.shadow.is_guest(id))
+        {
             let fields = document.annotation(id).and_then(fields::annotation);
             put(txn, &self.annotations, id.as_str(), fields);
         }
         for file in &touched.notes {
             self.write_note(txn, file, document.note(file));
+        }
+        for file in &touched.assets {
+            self.write_asset(txn, file, document.asset(file));
         }
         if touched.order {
             let items: Vec<(&MapRef, &str)> = (document.order().iter())
@@ -482,7 +520,7 @@ impl<S: Clone + Default> CanvasSync<S> {
             write_order(txn, &items);
         }
         if touched.annotation_order {
-            let items: Vec<(&MapRef, &str)> = (document.annotations().iter())
+            let items: Vec<(&MapRef, &str)> = (self.shadow.shared_annotations(document))
                 .map(|annotation| (&self.annotations, annotation.id.as_str()))
                 .collect();
             write_order(txn, &items);
@@ -562,6 +600,7 @@ impl<S: Clone + Default> CanvasSync<S> {
                 });
             }
         }
+        self.project_assets(&txn, dirty, &mut run);
         run
     }
 
@@ -612,6 +651,9 @@ impl<S: Clone + Default> CanvasSync<S> {
     fn project_annotations<T: ReadTxn>(&self, txn: &T, dirty: &Dirty, run: &mut Run<'_>) {
         for id in &dirty.annotations {
             let id = AnnotationId::from(id.as_str());
+            if self.shadow.is_guest(&id) {
+                continue;
+            }
             let wanted = read_fields(txn, &self.annotations, id.as_str())
                 .and_then(|fields| fields::to_annotation(id.as_str(), fields));
             let command = match (run.document.annotation(&id), wanted) {
@@ -630,11 +672,16 @@ impl<S: Clone + Default> CanvasSync<S> {
             }
         }
         if dirty.annotation_order {
-            let ids = run.document.annotations().iter().map(|a| a.id.clone());
-            let wanted = sorted(ids, |id| {
+            let ids = (self.shadow.shared_annotations(run.document)).map(|a| a.id.clone());
+            let mut wanted = sorted(ids, |id| {
                 let key = order_key(txn, &self.annotations, id.as_str());
                 (key, id.as_str().to_owned())
             });
+            // Guests stay after the shared ones, in the order they came.
+            let guests = (run.document.annotations().iter())
+                .filter(|a| self.shadow.is_guest(&a.id))
+                .map(|a| a.id.clone());
+            wanted.extend(guests);
             // There is no reorder command for annotations, so a misplaced
             // one is taken out and put back where it belongs.
             for (at, id) in wanted.into_iter().enumerate() {
@@ -664,6 +711,7 @@ impl Dirty {
             edges: ids(&self.edges),
             annotations: ids(&self.annotations),
             notes: self.notes.clone(),
+            assets: self.assets.clone(),
             order: self.order,
             annotation_order: self.annotation_order,
         }
@@ -929,7 +977,11 @@ fn observe(
 /// Where `old` and `new` differ: the byte offset of the first difference,
 /// how many bytes of `old` go, and what of `new` takes their place. Offsets
 /// fall on character boundaries.
-fn changed_span<'a>(old: &str, new: &'a str) -> (usize, usize, &'a str) {
+/// The one span of `old` that `new` replaced, as the byte offset it starts
+/// at, how many bytes of `old` it covers, and what `new` has there: the
+/// longest common prefix and suffix are left out. A note's shared text is
+/// edited by this span, so an edit elsewhere in it is not disturbed.
+pub fn changed_span<'a>(old: &str, new: &'a str) -> (usize, usize, &'a str) {
     let prefix: usize = (old.chars().zip(new.chars()))
         .take_while(|(a, b)| a == b)
         .map(|(c, _)| c.len_utf8())
@@ -944,6 +996,11 @@ fn changed_span<'a>(old: &str, new: &'a str) -> (usize, usize, &'a str) {
 
 fn utf16_len(text: &str) -> u32 {
     u32::try_from(text.encode_utf16().count()).unwrap_or(u32::MAX)
+}
+
+/// A yrs client id from any number: Yjs ids are 53 bits.
+fn client_id(client: u64) -> ClientID {
+    ClientID::new(client & ((1 << 53) - 1))
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {

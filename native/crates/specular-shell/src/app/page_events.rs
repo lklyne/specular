@@ -21,6 +21,9 @@ impl<W: ShellWindow> Runtime<W> {
             tracing::trace!("frame owed: a page painted");
             self.demand.changed();
         }
+        if let PageEvent::Frame(frame) = &event {
+            self.snapshot_page_painted(frame.page);
+        }
         match &event {
             PageEvent::Loaded { page, http_status } => {
                 tracing::info!(%page, http_status, "page loaded");

@@ -42,6 +42,7 @@ web-time = { workspace = true }
 wgpu = { workspace = true, features = ["webgpu"] }
 
 [dev-dependencies]
+specular-sync = { workspace = true }
 specular-testkit = { workspace = true }
 
 [lints]

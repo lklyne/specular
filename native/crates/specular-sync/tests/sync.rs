@@ -3,6 +3,8 @@
 
 #![expect(clippy::expect_used, reason = "a test fails by panicking")]
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use specular_doc::{AnnotationAnchor, Command, Document, Edge, EntityId, ItemId, Kind, Rect};
 use specular_sync::CanvasSync;
 use specular_testkit::{comment, connected, document, group, inside, page, sticky, with_comment};
@@ -14,16 +16,21 @@ struct Peer {
     doc: Document,
 }
 
+/// The yrs client id of the next peer to join. Every peer has its own, as
+/// the web viewer's comes from the random seed its page passes.
+static NEXT_CLIENT: AtomicU64 = AtomicU64::new(2);
+
 impl Peer {
     fn publish(doc: Document) -> Self {
         Self {
-            sync: CanvasSync::new(&doc),
+            sync: CanvasSync::new_as(&doc, 1),
             doc,
         }
     }
 
     fn join(from: &Peer) -> Self {
-        let (sync, doc) = CanvasSync::join(&from.sync.encode_state()).expect("join");
+        let client = NEXT_CLIENT.fetch_add(1, Ordering::Relaxed);
+        let (sync, doc) = CanvasSync::join_as(&from.sync.encode_state(), client).expect("join");
         Self { sync, doc }
     }
 
@@ -521,4 +528,38 @@ fn typing_in_one_note_at_the_same_time_keeps_both() {
     ann.sync.undo(&mut ann.doc);
     exchange(&mut [&mut ann, &mut ben]);
     assert_eq!(ben.doc.note("plan.md"), Some("🚀 one\ntwo\nthree ✅\n"));
+}
+
+#[test]
+fn a_files_hash_reaches_peers_and_is_no_undo_step() {
+    let mut start = three_stickies();
+    start
+        .apply(Command::SetAsset {
+            file: "assets/a.png".into(),
+            hash: Some("c0ffee".into()),
+        })
+        .expect("asset");
+    let mut ann = Peer::publish(start);
+    let mut ben = Peer::join(&ann);
+    assert_eq!(ben.doc.asset("assets/a.png"), Some("c0ffee"));
+
+    // Told after the fact, as an upload's answer is.
+    let told = Command::SetAsset {
+        file: "assets/b.png".into(),
+        hash: Some("beef".into()),
+    };
+    ben.doc.apply(told).expect("asset");
+    ben.sync.reconcile(&ben.doc);
+    exchange(&mut [&mut ann, &mut ben]);
+    assert_eq!(ann.doc.asset("assets/b.png"), Some("beef"));
+    assert!(!ben.sync.can_undo(), "a hash is not something to undo");
+
+    let forget = Command::SetAsset {
+        file: "assets/a.png".into(),
+        hash: None,
+    };
+    ann.doc.apply(forget).expect("asset");
+    ann.sync.reconcile(&ann.doc);
+    exchange(&mut [&mut ann, &mut ben]);
+    assert_eq!(ben.doc.asset("assets/a.png"), None);
 }

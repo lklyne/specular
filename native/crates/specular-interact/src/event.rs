@@ -177,6 +177,14 @@ pub enum Event {
     /// right press on the canvas opens the menu's state, which the shell
     /// draws and picks from by name. A headless run never sends it.
     ShellChrome,
+    /// The shell draws the chrome, its fields and the context menu as with
+    /// [`Event::ShellChrome`], all floating over the canvas: none of it
+    /// covers the viewport's edges. The web viewer sends it for an edit
+    /// link.
+    FloatingChrome,
+    /// What the shell can host. A shell that hosts less than the desktop
+    /// sends it once at startup, and the app stops offering the rest.
+    ShellCaps(crate::ShellCaps),
     /// The viewport is laid out as under the shell's chrome, the chrome
     /// and the docked tools covering its edges, by a caller that draws
     /// none: a headless script, so it means what it means in a window.
@@ -250,6 +258,10 @@ pub enum Event {
     AgentAct(crate::AgentAct),
     /// Sharing a canvas with peers, and what they send (ADR 0048).
     Share(crate::ShareEvent),
+    /// The comments kept elsewhere to show on the active canvas, in place
+    /// of the ones before: a web viewer's list from the share server. They
+    /// are no undo step and never reach a live room.
+    GuestComments(Vec<specular_doc::Annotation>),
     /// A change the HTTP API asked for. It is answered with an
     /// [`Effect::ApiReply`](crate::Effect::ApiReply) carrying its ticket.
     Api(ApiCall),

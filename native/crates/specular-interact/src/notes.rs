@@ -7,12 +7,12 @@
 //! the shell answers with [`Event::Note`](crate::Event::Note), once when it
 //! has read the file and again each time the file changes on disk.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use specular_doc::{Document, EntityId, Kind};
 
-use crate::edit::{frame, note};
+use crate::edit::{frame, note, note_shared};
 use crate::scroll_follow::placed_rect;
 use crate::{App, Effect, Hit, WheelInput, hit_test};
 
@@ -85,6 +85,12 @@ pub(crate) struct Notes {
     heights: BTreeMap<EntityId, f32>,
     /// Where the renderer found each Document's tick boxes.
     ticks: BTreeMap<EntityId, Vec<TickBox>>,
+    /// The text on disk a refused write of each file last saved a conflict
+    /// copy of, until the file is read again.
+    copied: BTreeMap<String, String>,
+    /// The files a peer's text was written to before this app read them,
+    /// until they are read: a refused write of one is never made again.
+    unread: BTreeSet<String>,
 }
 
 impl Notes {
@@ -104,6 +110,12 @@ impl Notes {
     /// Makes `text` what is known of `file`, asked for or not.
     pub(crate) fn set_ready(&mut self, file: &str, text: &str) {
         (self.by_file).insert(file.to_owned(), NoteState::Ready(text.into()));
+    }
+
+    /// Notes that a peer's text is being written to `file`, which this app
+    /// has not read.
+    pub(crate) fn writing_unread(&mut self, file: &str) {
+        self.unread.insert(file.to_owned());
     }
 
     fn set_scroll(&mut self, entity: &EntityId, offset: f32) {
@@ -131,6 +143,11 @@ pub fn note_file_name(base: &str, number: u32) -> String {
     }
 }
 
+/// Whether an entity of `document` shows `file`.
+pub(crate) fn shows(document: &Document, file: &str) -> bool {
+    wanted(document).any(|wanted| wanted == file)
+}
+
 /// The markdown files `document` shows, each once per entity showing it.
 fn wanted(document: &Document) -> impl Iterator<Item = &str> {
     document
@@ -153,16 +170,22 @@ pub(crate) fn note_file(kind: &Kind) -> Option<&str> {
 
 /// Asks for every markdown file the document shows that has not been asked
 /// for. Files nothing shows any more are kept: an undo can bring them back.
+/// A file a peer named outside the space folder is never read.
 pub(crate) fn request_new(app: &mut App, effects: &mut Vec<Effect>) {
-    let notes = &mut app.session.notes;
-    for file in wanted(&app.document) {
-        if notes.by_file.contains_key(file) {
+    let new: Vec<String> = wanted(&app.document)
+        .filter(|file| !app.session.notes.by_file.contains_key(*file))
+        .map(str::to_owned)
+        .collect();
+    for file in new {
+        let readable = note_shared::may_read(app, &file);
+        let notes = &mut app.session.notes;
+        if !readable {
+            tracing::warn!(file, "a peer named a Document outside the folder; not read");
+            notes.by_file.insert(file, NoteState::Failed);
             continue;
         }
-        notes.by_file.insert(file.to_owned(), NoteState::Loading);
-        effects.push(Effect::LoadNote {
-            file: file.to_owned(),
-        });
+        notes.by_file.insert(file.clone(), NoteState::Loading);
+        effects.push(Effect::LoadNote { file });
     }
 }
 
@@ -185,7 +208,22 @@ pub(crate) fn reopen(app: &mut App, effects: &mut Vec<Effect>) {
     notes.scroll.retain(|entity, _| shows_note(entity));
     notes.heights.retain(|entity, _| shows_note(entity));
     notes.ticks.retain(|entity, _| shows_note(entity));
+    take_held(app, app.history.is_shared());
     request_new(app, effects);
+}
+
+/// Shows the text the document holds for each file asked for that has not
+/// been read, or for every one when `room`: on a shared canvas the text is
+/// the room's, newer than any read of the file kept from before. Elsewhere
+/// the file is.
+pub(crate) fn take_held(app: &mut App, room: bool) {
+    let notes = &mut app.session.notes;
+    for (file, text) in app.document.notes() {
+        let read = matches!(notes.by_file.get(file), Some(NoteState::Ready(_)));
+        if notes.by_file.contains_key(file) && (room || !read) {
+            notes.set_ready(file, text);
+        }
+    }
 }
 
 /// The shell answered for `file`. An answer for a file since let go of is
@@ -197,19 +235,41 @@ pub(crate) fn on_notice(app: &mut App, file: &str, notice: NoteNotice, effects: 
     };
     let state = match notice {
         NoteNotice::Text(disk) => {
+            app.session.notes.copied.remove(file);
+            app.session.notes.unread.remove(file);
             if matches!(known, NoteState::Ready(text) if **text == *disk) {
                 return;
             }
             if note::on_disk_change(app, file, &disk, effects) {
                 return;
             }
-            // An undo goes back from the text the file has now.
-            if app.document.note(file).is_some() {
+            // An undo goes back from the text the file has now, and peers
+            // see the file as it is, unless a peer named it.
+            let held = app.document.note(file).is_some() || note_shared::holds_reads(app);
+            if held && note_shared::may_hold(app, file) {
                 note::hold(app, file, &disk);
             }
             NoteState::Ready(disk.into())
         }
         NoteNotice::Refused { disk, ours } => {
+            // A peer's text never takes a file this app has not read.
+            if app.session.notes.unread.remove(file) {
+                note::keep_disk(app, file, &disk, &ours, effects);
+                return;
+            }
+            // A shell that refuses again over the same text has not learnt
+            // it from the first refusal, and would refuse every write: one
+            // copy of that text is kept, and the writes stop until the file
+            // is read again.
+            let notes = &mut app.session.notes;
+            if notes.copied.get(file) == Some(&disk) {
+                tracing::warn!(
+                    file,
+                    "a write was refused again over the same text; not retried"
+                );
+                return;
+            }
+            notes.copied.insert(file.to_owned(), disk.clone());
             note::keep_both(app, file, &disk, &ours, effects);
             return;
         }

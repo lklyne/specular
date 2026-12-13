@@ -12,6 +12,8 @@ export interface ResolvedConnection {
   scope: Scope;
   docId: string;
   userId: string | null;
+  /** The capability link the connection was redeemed from; null for the owner's. */
+  grantId: string | null;
 }
 
 /**
@@ -49,7 +51,12 @@ async function resolveConnectionToken(
     if (grant.expiresAt && grant.expiresAt.getTime() <= Date.now()) return null;
   }
 
-  return { scope: row.scope as Scope, docId: row.docId, userId: row.userId };
+  return {
+    scope: row.scope as Scope,
+    docId: row.docId,
+    userId: row.userId,
+    grantId: row.parentGrantId,
+  };
 }
 
 export function json(body: unknown, status = 200): Response {

@@ -2,8 +2,9 @@
 
 **Status:** Proposed. Built as `native/crates/specular-web`, `web/` and `server/`, run end to end against a local `wrangler dev`, not deployed. The user has not reviewed this ADR.
 **Date:** 2026-10-27
+**Amended by:** [ADR 0065](./0065-edit-links-edit-in-the-browser.md): an edit link edits the live canvas in the browser.
 **Related:** [ADR 0018](./0018-cloud-sync-and-canvas-sharing.md), the Cloudflare plan this builds the first slice of. [ADR 0048](./0048-crdt-sync-as-a-yrs-mirror.md), the yrs mirror that live editing would use later. [ADR 0042](./0042-update-view-render-loop-effects-only-io.md), the update/view/render loop the viewer drives.
-**Code:** `native/crates/specular-web/src/{viewer,web,keys,bundle}.rs`, tests in `native/crates/specular-web/tests/viewer.rs`; `server/src/{published,comments,routes}.ts`; `web/app.js`; `server/scripts/share.ts`.
+**Code:** `native/crates/specular-web/src/{viewer,web,keys,bundle}.rs`, tests in `native/crates/specular-web/tests/viewer.rs`; `server/src/{published,comments,routes}.ts`; `web/app.js` and the modules it loads (`page.js`, `input.js`, `comments.js`); `server/scripts/share.ts`.
 
 ## Context
 
@@ -39,6 +40,7 @@ The Rust core (`specular-doc`, `-interact`, `-scene`, `-compositor`) compiles fo
 - The browser draws SVG files, not `resvg`: the viewer asks the page for a raster at the size the app wants, as the desktop's loader is asked, and the page draws it with an `<img>`, which runs no script and fetches nothing. That costs no WebAssembly (`resvg` and its text stack were 3.4 MB) and sets SVG text in the viewer's own system fonts. An animated GIF shows its first frame.
 - A browser's WebGPU can draw without an error and show nothing, as Chrome's software WebGPU does. The page reads a few pixels back from its first frame; when they are only black or empty, which the canvas never is, it opens again on WebGL2 (`?webgl`, which also forces it by hand).
 - The page's chrome copies the app's: its colours are the app's light and dark tokens, the canvas follows the browser's theme as the app follows the system's, and the tools float over the canvas as the app's ribbon does.
+- An HTML file node is published as a site: the file and the files it loads by relative URLs (`share/site_refs.rs`), never the rest of its folder, served by the sites host (`SITES_ORIGIN`, `server/src/sites.ts`), apart from the viewer's origin so its scripts reach neither the viewer nor its cookies. The page frames it with an `<iframe>` placed by `Viewer::site_frames` and moved with the camera each frame it draws. Anything drawn over the page on the canvas, such as a comment mark, is under the frame.
 - Pages are only as fresh as the last publish. Their snapshots come from the running app's `/pages/screenshot`; with the app closed a page publishes as an empty frame.
 - On a touch screen one finger acts as the mouse and two pan and pinch-zoom. Text typed through an input method (IME) does not reach a comment.
 - Publishing is a script (`server/scripts/share.ts`) until the desktop has a Share button. It keeps the owner's session in `~/.specular/share.json`, never beside the canvas.

@@ -237,7 +237,10 @@ fn view_controls(app: &App) -> Vec<Control> {
 pub fn toolbar(app: &App) -> ToolbarModel {
     let mut sections: Vec<ToolbarSection> = GROUPS
         .iter()
-        .map(|tools| ToolbarSection::Tools(tools.iter().map(|&tool| button(app, tool)).collect()))
+        .map(|tools| {
+            let offered = tools.iter().filter(|&&tool| app.caps.offers(tool));
+            ToolbarSection::Tools(offered.map(|&tool| button(app, tool)).collect())
+        })
         .collect();
     // The installed mods' tools, a group of their own after the app's.
     // A shape is listed under the shape tool, not here.
@@ -249,7 +252,7 @@ pub fn toolbar(app: &App) -> ToolbarModel {
         sections.push(ToolbarSection::Tools(mods));
     }
     sections.push(ToolbarSection::Zoom(zoom(app)));
-    let chat = app.chat_view().available().then(|| {
+    let chat = (app.chat_view().available() && app.caps.agents).then(|| {
         let open = app.chat_view().shown();
         SidebarButton {
             id: ControlId::new("chat.toggle"),

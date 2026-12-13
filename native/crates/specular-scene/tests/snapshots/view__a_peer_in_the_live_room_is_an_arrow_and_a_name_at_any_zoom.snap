@@ -1,0 +1,9 @@
+---
+source: crates/specular-scene/tests/view.rs
+expression: app.scene_snapshot()
+---
+canvas page p1 100,100 400x300 r=8
+screen rect 50,50 200x150 r=4 stroke=#a6a09b/1/outside
+screen polygon 150,125 150,141 154.4,137.2 161.6,136.6 fill=#7c3aed stroke=#ffffff/1.5
+screen rect 160,139 32.1x18 r=4 fill=#7c3aed
+screen text "Ada" 166,139 box-h=18 11/14 mono #ffffff middle

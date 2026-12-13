@@ -34,6 +34,7 @@ mod layout_handles;
 mod mod_item;
 mod page;
 pub(crate) mod palette;
+mod peers;
 mod place_preview;
 mod presence;
 mod session;

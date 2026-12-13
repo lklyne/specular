@@ -81,6 +81,7 @@ impl<W: ShellWindow> Runtime<W> {
         }
     }
 
+    #[expect(clippy::too_many_lines, reason = "one arm per effect")]
     fn run(&mut self, effect: Effect) -> anyhow::Result<()> {
         if !self.options.writes && leaves_memory(&effect) {
             return Ok(());
@@ -112,12 +113,15 @@ impl<W: ShellWindow> Runtime<W> {
             }
             Effect::TrashCanvasFile { canvas, file } => self.trash_canvas_file(&canvas, &file),
             Effect::SaveSpaceMeta => self.save_space_meta(),
-            // No transport carries shared canvases yet (ADR 0048).
             Effect::ShareSend { canvas, update } => self.share_send(&canvas, update),
+            Effect::SharePointer { canvas, pointer } => self.share_pointer(&canvas, &pointer),
             Effect::ShareConnect { canvas, link } => self.share_connect(canvas, &link),
             Effect::ShareDisconnect(canvas) => self.share_disconnect(&canvas),
             Effect::SharePublish { canvas, title } => self.share_publish(canvas, title),
             Effect::ShareRevoke { canvas } => self.share_revoke(&canvas),
+            effect @ (Effect::ShareUploadAsset { .. } | Effect::ShareFetchAsset { .. }) => {
+                self.share_asset(effect);
+            }
             Effect::InstallMods(needs) => self.install_mods(&needs),
             Effect::BundleMod(name) => self.bundle_mod(&name),
             Effect::LoadImage { image, file } => self.load_image(image, &file),
@@ -210,6 +214,8 @@ const fn leaves_memory(effect: &Effect) -> bool {
             | Effect::ShareConnect { .. }
             | Effect::SharePublish { .. }
             | Effect::ShareRevoke { .. }
+            | Effect::ShareUploadAsset { .. }
+            | Effect::ShareFetchAsset { .. }
             | Effect::InstallMods(_)
             | Effect::BundleMod(_)
     )

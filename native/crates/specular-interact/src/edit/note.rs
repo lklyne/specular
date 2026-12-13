@@ -40,12 +40,20 @@ pub(crate) fn touch(app: &mut App) {
 }
 
 /// Writes `text` to `file`, and shows it at once wherever the file is shown.
-fn write(app: &mut App, file: &str, text: &str, effects: &mut Vec<Effect>) {
+/// A file nothing asked for yet, such as one a peer made, is then asked
+/// for, so the shell watches it; after the write, so the read finds it.
+pub(super) fn write(app: &mut App, file: &str, text: &str, effects: &mut Vec<Effect>) {
+    let asked = app.session.notes.get(file).is_some();
     app.session.notes.set_ready(file, text);
     effects.push(Effect::WriteNote {
         file: file.to_owned(),
         text: text.to_owned(),
     });
+    if !asked {
+        effects.push(Effect::LoadNote {
+            file: file.to_owned(),
+        });
+    }
 }
 
 /// The clock moved: writes the working text once it has been still for the
@@ -74,6 +82,7 @@ pub(crate) fn flush(app: &mut App, effects: &mut Vec<Effect>) {
     save.changed_ms = None;
     let (file, text) = (save.file.clone(), edit.text.clone());
     write(app, &file, &text, effects);
+    super::note_shared::share_working_text(app, effects);
 }
 
 /// The edit of a Document ended: the file gets the text if it is behind, and
@@ -84,6 +93,10 @@ pub(crate) fn finish(app: &mut App, edit: TextEdit, effects: &mut Vec<Effect>) {
     };
     if save.changed_ms.is_some() {
         write(app, &save.file, &edit.text, effects);
+    }
+    if super::note_shared::shares(app) {
+        super::note_shared::step_text(app, &save.file, edit.text, &edit.origin.text, effects);
+        return;
     }
     if edit.text == edit.origin.text {
         return;
@@ -181,12 +194,51 @@ pub(crate) fn keep_both(
     ours: &str,
     effects: &mut Vec<Effect>,
 ) {
+    copy_beside(app, file, theirs, effects);
+    if let Some(save) = (app.session.editing.as_mut())
+        .filter(|edit| is_of(edit, file))
+        .and_then(|edit| edit.note.as_mut())
+    {
+        save.changed_ms = None;
+    }
+    write(app, file, ours, effects);
+}
+
+/// A peer's text `theirs` for `file` was refused because the file holds
+/// `disk`, which this app had not read. The file keeps `disk`, and
+/// `theirs` is written beside it as a conflict copy.
+pub(crate) fn keep_disk(
+    app: &mut App,
+    file: &str,
+    disk: &str,
+    theirs: &str,
+    effects: &mut Vec<Effect>,
+) {
+    copy_beside(app, file, theirs, effects);
+    app.session.notes.set_ready(file, disk);
+}
+
+/// Writes `text` to a new conflict copy of `file`, shown beside it.
+fn copy_beside(app: &mut App, file: &str, text: &str, effects: &mut Vec<Effect>) {
     let tag = app.fresh_id();
     let copy = conflict_name(file, tag.get(..6).unwrap_or(&tag));
     effects.push(Effect::WriteNote {
         file: copy.clone(),
-        text: theirs.to_owned(),
+        text: text.to_owned(),
     });
+    if !show_beside(app, file, copy.clone(), effects) {
+        tracing::warn!("{file} has two texts; the other is in {copy}");
+    }
+}
+
+/// Shows the conflict copy `copy` of `file` next to the first entity that
+/// shows `file`, as one undo step. Whether one does.
+pub(crate) fn show_beside(
+    app: &mut App,
+    file: &str,
+    copy: String,
+    effects: &mut Vec<Effect>,
+) -> bool {
     let beside = (app.document.entities()).find_map(|entity| match &entity.kind {
         Kind::File(shown) if shown.file == file => Some((entity.rect, shown.clone())),
         Kind::File(_)
@@ -197,32 +249,25 @@ pub(crate) fn keep_both(
         | Kind::Shape(_)
         | Kind::Mod(_) => None,
     });
-    if let Some((rect, shown)) = beside {
-        let id = EntityId::from(app.fresh_id().as_str());
-        let rect = rect.translated(rect.width + COPY_GAP, 0.0);
-        let kind = Kind::File(FileRef {
-            file: copy,
-            ..shown
-        });
-        let command = Command::InsertEntity {
-            entity: Box::new(Entity::new(id, rect, kind)),
-            at: app.document.stack_len(),
-        };
-        update::document_step(app, command, effects);
-    } else {
-        tracing::warn!("{file} changed under an edit; the other text is in {copy}");
-    }
-    if let Some(save) = (app.session.editing.as_mut())
-        .filter(|edit| is_of(edit, file))
-        .and_then(|edit| edit.note.as_mut())
-    {
-        save.changed_ms = None;
-    }
-    write(app, file, ours, effects);
+    let Some((rect, shown)) = beside else {
+        return false;
+    };
+    let id = EntityId::from(app.fresh_id().as_str());
+    let rect = rect.translated(rect.width + COPY_GAP, 0.0);
+    let kind = Kind::File(FileRef {
+        file: copy,
+        ..shown
+    });
+    let command = Command::InsertEntity {
+        entity: Box::new(Entity::new(id, rect, kind)),
+        at: app.document.stack_len(),
+    };
+    update::document_step(app, command, effects);
+    true
 }
 
 /// `plan.md` as `plan (conflict a1b2c3).md`, in the same folder.
-fn conflict_name(file: &str, tag: &str) -> String {
+pub(crate) fn conflict_name(file: &str, tag: &str) -> String {
     let (stem, extension) = match file.rsplit_once('.') {
         Some((stem, extension)) if !extension.contains('/') => (stem, extension),
         _ => (file, "md"),
@@ -235,9 +280,11 @@ fn conflict_name(file: &str, tag: &str) -> String {
 pub(crate) fn created(app: &mut App, file: String, rect: Rect, effects: &mut Vec<Effect>) {
     super::end(app, effects);
     // The file is known to be empty, so the edit need not wait for a read.
-    // The load still goes out, to have the file watched.
+    // The load still goes out, to have the file watched. The document holds
+    // the empty text, so a shared canvas's peers learn of the file too.
     app.session.notes.set_ready(&file, "");
     effects.push(Effect::LoadNote { file: file.clone() });
+    hold(app, &file, "");
     let id = EntityId::from(app.fresh_id().as_str());
     let kind = Kind::File(FileRef {
         file,

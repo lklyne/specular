@@ -56,6 +56,7 @@ impl Document {
             Command::RemoveAnnotation(id) => self.remove_annotation(id),
             Command::ReplaceAnnotation(annotation) => self.replace_annotation(annotation),
             Command::SetNote { file, text } => Ok(self.set_note(file, text)),
+            Command::SetAsset { file, hash } => Ok(self.set_asset(file, hash)),
             Command::Batch(commands) => self.apply_batch(commands),
         }
     }
@@ -171,6 +172,14 @@ impl Document {
             None => self.notes.remove(&file),
         };
         Command::SetNote { file, text: before }
+    }
+
+    fn set_asset(&mut self, file: String, hash: Option<String>) -> Command {
+        let before = match hash {
+            Some(hash) => self.assets.insert(file.clone(), hash),
+            None => self.assets.remove(&file),
+        };
+        Command::SetAsset { file, hash: before }
     }
 
     fn apply_batch(&mut self, commands: Vec<Command>) -> Result<Command, CommandError> {

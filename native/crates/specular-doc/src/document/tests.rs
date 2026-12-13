@@ -330,3 +330,27 @@ fn set_note_round_trips_and_is_not_saved() {
     assert_eq!(doc.note("plan.md"), None);
     assert_eq!(doc, Document::new());
 }
+
+#[test]
+fn set_asset_round_trips_and_is_not_saved() {
+    let mut doc = Document::new();
+    let set = Command::SetAsset {
+        file: "assets/a.png".to_owned(),
+        hash: Some("c0ffee".to_owned()),
+    };
+    let forget = doc.apply(set).unwrap();
+    assert_eq!(doc.asset("assets/a.png"), Some("c0ffee"));
+    let saved = doc.to_canvas_string().unwrap();
+    assert!(!saved.contains("c0ffee"), "{saved}");
+
+    let change = Command::SetAsset {
+        file: "assets/a.png".to_owned(),
+        hash: Some("beef".to_owned()),
+    };
+    let back = doc.apply(change).unwrap();
+    assert_eq!(doc.asset("assets/a.png"), Some("beef"));
+    doc.apply(back).unwrap();
+    assert_eq!(doc.asset("assets/a.png"), Some("c0ffee"));
+    doc.apply(forget).unwrap();
+    assert_eq!(doc, Document::new());
+}

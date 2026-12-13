@@ -266,8 +266,11 @@ fn page_menu_item(app: &App, label: &'static str, action: Action) -> MenuItem {
     }
 }
 
-/// Whether `action` has something to act on.
+/// Whether `action` has something to act on, in a shell that hosts it.
 pub(crate) fn has_target(app: &App, action: &Action) -> bool {
+    if !app.caps.allows(action) {
+        return false;
+    }
     let selection = &app.session.selection;
     match action {
         Action::Undo => app.session.editing.is_some() || app.can_undo(),

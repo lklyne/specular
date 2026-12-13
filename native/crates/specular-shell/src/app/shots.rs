@@ -18,6 +18,7 @@ use specular_interact::{Action, Event, update};
 use specular_scene::Draw;
 
 use super::runtime::{Runtime, ShellWindow};
+use super::share_snapshots::is_link_page;
 
 /// The longest side of a picture, in logical pixels. A larger area is
 /// drawn zoomed out to fit, so one request cannot ask for a texture the
@@ -80,11 +81,11 @@ impl<W: ShellWindow> Runtime<W> {
         Ok(body)
     }
 
-    /// The pages of the canvas showing that have a frame to snapshot, for
-    /// a publish.
+    /// The link pages of the canvas showing that have a frame to snapshot,
+    /// for a publish.
     pub(super) fn snapshot_pages(&self) -> Vec<EntityId> {
         (self.app.pages())
-            .filter(|(id, _)| self.hosts.contains_key(*id))
+            .filter(|(id, _)| self.hosts.contains_key(*id) && is_link_page(&self.app, id))
             .map(|(id, _)| id.clone())
             .collect()
     }

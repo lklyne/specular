@@ -4,8 +4,7 @@
 use std::path::PathBuf;
 
 use specular_doc::Rect;
-use specular_interact::{Action, Event, NoteLayout, NoteNotice, TickBox};
-use specular_scene::ColumnMeasure;
+use specular_interact::{Action, Event, NoteNotice};
 
 use super::runtime::{Runtime, ShellWindow};
 use crate::notes::{NoteLoader, NoteOutcome, ReadFailure};
@@ -92,7 +91,7 @@ impl<W: ShellWindow> Runtime<W> {
         }
         self.note_layouts.extend(changed.iter().cloned());
         let layouts = (changed.into_iter())
-            .map(|(entity, measure)| (entity, note_layout(measure)))
+            .map(|(entity, measure)| (entity, measure.into()))
             .collect();
         self.dispatch(Event::NoteLayouts(layouts));
     }
@@ -121,22 +120,5 @@ impl<W: ShellWindow> Runtime<W> {
                 NoteOutcome::Created { file, rect } => Event::NoteCreated { file, rect },
             });
         }
-    }
-}
-
-/// What the renderer measured of a Document, in the app's terms.
-fn note_layout(measure: ColumnMeasure) -> NoteLayout {
-    let ticks = (measure.targets.into_iter())
-        .map(|(task, rect)| TickBox {
-            task,
-            x: rect.x,
-            y: rect.y,
-            width: rect.width,
-            height: rect.height,
-        })
-        .collect();
-    NoteLayout {
-        height: measure.height,
-        ticks,
     }
 }

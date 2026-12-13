@@ -60,6 +60,7 @@ mod grid;
 mod group_drop;
 mod group_fit;
 mod groups;
+mod guest_comments;
 mod guides;
 mod handles;
 mod hit;
@@ -83,6 +84,7 @@ mod page_state;
 mod pages;
 mod palette;
 pub mod panel;
+mod peers;
 mod physical_key;
 mod place;
 mod placement;
@@ -102,6 +104,8 @@ mod select_all;
 mod settings;
 mod share_button;
 mod shared;
+mod shared_assets;
+mod shell_caps;
 mod showing;
 mod sidebar;
 mod space;
@@ -201,7 +205,11 @@ pub use panel::{
     Entries, Face, Field, FieldSubmit, FieldWidth, Icon, Label, MenuTarget, OptionLayout,
     PaintRole, Palette, ShareButton, SidebarButton, Stepper, Swatch, Swatches, ThemeButton, Toggle,
     ToolButton, ToolbarModel, ToolbarSection, UnknownControl, ViewStrip, ViewTab, context_menu,
-    control_named, dock, tool_options, toolbar, view_strip,
+    control_named, dock, field_action, tool_options, toolbar, view_strip,
+};
+pub use peers::{
+    HEARTBEAT_MS, MAX_NAME_CHARS, MIN_GAP_MS, PEER_COLORS, PeerCursor, PeerPointer, RoomPeer,
+    STALE_MS, peer_color, room_presence,
 };
 pub use physical_key::{PhysicalKey, mac_key_input};
 pub use place::{PlaceDrag, PlacePreview};
@@ -223,6 +231,7 @@ pub use settings::{
 };
 pub use share_button::{LinkScope, ShareAction, ShareLinks};
 pub use shared::ShareEvent;
+pub use shell_caps::ShellCaps;
 pub use showing::turn::Turning;
 pub use showing::{Lens, SavedTab, Showing};
 pub use sidebar::{
@@ -233,7 +242,7 @@ pub use space::{
     Canvas, CanvasId, GitChoice, OpenedCanvas, OpenedSpace, Project, ProjectId, SavedCanvas, Space,
     TabRefError, canvas_file_name, folder_label, legacy_canvas_file_name,
 };
-pub use space_file::{file_url_path, resolve_file};
+pub use space_file::{file_url_path, peer_may_write, resolve_file};
 pub use specular_agent::{
     Artifact, ArtifactTarget, Image as ThreadImage, Index as ThreadIndex, MediaType,
     Message as ThreadMessage, Model, Models, ModelsNews, Notice, Progress, ProgressKind, Repos,

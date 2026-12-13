@@ -26,13 +26,18 @@
   --raised-rim-top: rgb(255 255 255 / 0.8);
   --raised-rim-bottom: rgb(0 0 0 / 0.08);
   --raised-shadow: 0 1px 1px rgb(0 0 0 / 0.1), 0 1px 3px rgb(0 0 0 / 0.05);
+  --palette-raised: #ffffff;
+  --palette-raised-lit: rgb(255 255 255 / 0.8);
+  --palette-raised-shaded: rgb(0 0 0 / 0.08);
+  --palette-raised-shade: rgb(0 0 0 / 0.04);
+  --palette-raised-ring: rgb(0 0 0 / 0.12);
+  --palette-raised-near: rgb(0 0 0 / 0.06);
+  --palette-raised-far: rgb(0 0 0 / 0.05);
   --primary: #1c1917;
   --primary-hover: #44403b;
   --primary-ink: #fafaf9;
   --focus-ring: #2b7fff;
   --key-text: #57534d;
-  --glyph-body: #e8e8e8;
-  --glyph-line: #45403c;
   --live: #34c759;
   --error: #c4302b;
   --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
@@ -67,14 +72,18 @@
     --raised-rim-top: rgb(255 255 255 / 0.15);
     --raised-rim-bottom: rgb(255 255 255 / 0.05);
     --raised-shadow: 0 1px 1px rgb(0 0 0 / 0.25), 0 1px 3px rgb(0 0 0 / 0.15);
+    --palette-raised: #54504b;
+    --palette-raised-lit: rgb(255 255 255 / 0.15);
+    --palette-raised-shaded: rgb(255 255 255 / 0.05);
+    --palette-raised-shade: rgb(0 0 0 / 0.2);
+    --palette-raised-ring: rgb(0 0 0 / 0.35);
+    --palette-raised-near: rgb(0 0 0 / 0.25);
+    --palette-raised-far: rgb(0 0 0 / 0.2);
     --primary: #f5f5f4;
     --primary-hover: #d6d3d1;
     --primary-ink: #1c1917;
     --focus-ring: #51a2ff;
     --key-text: #d6d3d1;
-    /* A lined glyph in the dark keeps only its line. */
-    --glyph-body: transparent;
-    --glyph-line: #d4d4d8;
     --error: #ff6b63;
     --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.4), 0 2px 4px -2px rgb(0 0 0 / 0.3);
     color-scheme: dark;
@@ -356,67 +365,544 @@ button.icon:hover,
   touch-action: none;
 }
 
-.ribbon-row {
+/* Live HTML pages, framed over the canvas where their pages are. A frame
+   takes the pointer only once it is clicked, so a drag over it pans. */
+#sites {
   position: absolute;
-  top: 8px;
-  left: 0;
-  right: 0;
-  display: flex;
-  justify-content: center;
+  inset: 0;
+  overflow: hidden;
   pointer-events: none;
 }
 
-.ribbon {
+#sites iframe {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border: 0;
+  transform-origin: 0 0;
+  background: #fff;
+  pointer-events: none;
+}
+
+#sites iframe.active {
   pointer-events: auto;
-  display: flex;
-  gap: 4px;
-  padding: 4px;
-  border-radius: 10px;
+  outline: 2px solid var(--focus-ring);
+}
+
+/* ---- The tool palette (chrome.js) --------------------------------------
+   The app's toolbar, tool options, dock and context menu, drawn as the
+   desktop's mods draw them (native/crates/specular-mods/mods/). */
+
+#palette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+#palette > * {
+  pointer-events: auto;
+}
+
+.ribbon,
+.dock,
+.tool-options,
+.popup,
+.context-menu {
   background: var(--toolbar);
   border: 1px solid var(--chrome-border);
+  border-radius: 10px;
   box-shadow: var(--shadow-md);
+  color: var(--toolbar-text);
+}
+
+.ribbon {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+}
+
+.ribbon.bottom,
+.ribbon.top {
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.ribbon.bottom {
+  bottom: 8px;
+}
+
+.ribbon.top {
+  top: 8px;
+}
+
+.ribbon.left {
+  left: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  flex-direction: column;
+}
+
+.ribbon .separator {
+  width: 1px;
+  height: 16px;
+  margin: 4px;
+}
+
+.ribbon.left .separator {
+  width: 16px;
+  height: 1px;
+}
+
+.separator {
+  flex: none;
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: var(--divider);
+}
+
+.tool-holder,
+.dropdown,
+.has-tip {
+  position: relative;
+}
+
+.tool-holder {
+  display: flex;
+}
+
+#palette button {
+  height: auto;
+  padding: 0;
+  border-radius: 6px;
+  justify-content: center;
+}
+
+#palette button:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 button.tool {
   width: 28px;
-  height: 28px;
-  padding: 0;
-  justify-content: center;
+  height: 28px !important;
 }
 
-button.tool:hover {
+button.tool:hover,
+#palette .control:not(.raised):not(:disabled):hover,
+#palette .row:not(:disabled):hover,
+#palette .cell:not(:disabled):hover,
+#palette .step:not(:disabled):hover {
   background: var(--hover);
 }
 
-button.tool[aria-pressed="true"] {
-  background: var(--raised);
+/* The control that is on, as the Kit's `raised` draws it
+   (kit/view/raised.rs): a rim lit along its top, a hairline ring and two
+   short soft shadows. */
+#palette .raised {
+  background: var(--palette-raised);
   box-shadow:
-    inset 0 1px 0 var(--raised-rim-top),
-    inset 0 -1px 0 var(--raised-rim-bottom),
-    var(--raised-shadow);
+    inset 0 1px 0 var(--palette-raised-lit),
+    inset 0 -1px 0 var(--palette-raised-shaded),
+    inset 0 -2px 3px -2px var(--palette-raised-shade),
+    0 0 0 0.5px var(--palette-raised-ring),
+    0 1px 2px var(--palette-raised-near),
+    0 1px 3px -1px var(--palette-raised-far);
+  color: var(--text);
 }
 
-button.tool svg {
+/* A glyph from the app's own SVG (chrome.js sets its size): drawn as the
+   Kit draws an image, with none of the tab row's line glyph styles. */
+.symbol {
+  display: inline-flex;
+  flex: none;
+  width: var(--size, 20px);
+  height: var(--size, 20px);
+}
+
+.symbol svg {
+  width: 100%;
+  height: 100%;
+}
+
+.face {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.face .word {
+  color: var(--text-muted);
+}
+
+.face .word.on {
+  color: var(--text);
+}
+
+/* A tool's options, beside its button. */
+.tool-options,
+.dock {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  white-space: nowrap;
+}
+
+.tool-options.bottom {
+  left: -4px;
+  bottom: calc(28px + 10px);
+}
+
+.tool-options.top {
+  left: -4px;
+  top: calc(28px + 10px);
+}
+
+.tool-options.left {
+  left: calc(28px + 10px);
+  top: -4px;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.tool-options.left .separator {
+  width: auto;
+  height: 1px;
+  margin: 4px 0;
+}
+
+/* The selection's controls, floating over the top of the canvas. */
+.dock {
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  height: 34px;
+}
+
+.dock.under-ribbon {
+  top: 54px;
+}
+
+#palette .control {
+  height: 24px;
+  min-width: 24px;
+  padding: 0 4px;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+#palette .control.fills {
+  flex: 1;
+}
+
+#palette .control.open {
+  background: var(--on);
+}
+
+.swatches {
+  display: flex;
+  gap: 4px;
+}
+
+#palette .swatch {
   width: 20px;
   height: 20px;
+  border-radius: 50%;
+  border: 2px solid transparent;
 }
 
-button.tool .body {
-  fill: var(--glyph-body);
+/* The desktop's dock mod rings a selected swatch in the muted text
+   colour; the tool options ring it in its own (chrome.js). */
+#palette .dock .swatch.selected {
+  border-color: var(--text-muted) !important;
 }
 
-button.tool .body.outlined {
-  stroke: var(--glyph-line);
-  stroke-width: 1;
+.dot {
+  display: inline-block;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
 }
 
-button.tool .line {
-  fill: var(--glyph-line);
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.stepper .value {
+  min-width: 28px;
+  text-align: center;
+}
+
+#palette .step {
+  width: 20px;
+  height: 20px;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+.field-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+input.field {
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--field-border);
+  border-radius: 6px;
+  background: var(--input);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+
+input.field.short {
+  width: 64px;
+}
+
+input.field.medium {
+  width: 120px;
+}
+
+input.field.wide {
+  width: 220px;
+}
+
+/* A dropdown's list. */
+.popup {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px;
+  background: var(--popup);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.popup.above {
+  bottom: calc(100% + 8px);
+  left: 0;
+}
+
+.popup.below {
+  top: calc(100% + 8px);
+  left: 0;
+}
+
+.popup.beside {
+  left: calc(100% + 6px);
+  top: -4px;
+}
+
+.popup hr,
+.context-menu hr {
+  border: 0;
+  border-top: 1px solid var(--divider);
+  margin: 0 4px;
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 140px;
+}
+
+#palette .row {
+  height: 24px;
+  padding: 0 8px;
+  gap: 16px;
+  justify-content: space-between;
+  color: var(--text);
+  font-size: 12px;
+  width: 100%;
+}
+
+/* A row that previews a typeface has room for its ascenders. */
+#palette .row.tall {
+  height: 28px;
+}
+
+#palette .row.current,
+#palette .row.open {
+  background: var(--on);
+}
+
+.row .far {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+}
+
+#palette kbd,
+.tip kbd {
+  font: inherit;
+  font-size: 11px;
+  color: var(--key-text);
+}
+
+.cells {
+  display: flex;
+  gap: 2px;
+}
+
+.cells.grid {
+  display: grid;
+}
+
+#palette .cell {
+  width: 32px;
+  height: 32px;
+}
+
+#palette .cell.current {
+  background: var(--on);
+}
+
+.controls-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.dropdown-row {
+  position: relative;
+}
+
+.segmented {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: 24px;
+  padding-left: 8px;
+}
+
+.segmented .title {
+  color: var(--text-muted);
+}
+
+.segments {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 6px;
+  background: var(--on);
+}
+
+#palette .segment {
+  height: 16px;
+  padding: 0 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* The context menu, where the right press was. */
+.context-menu {
+  position: absolute;
+  z-index: 4;
+  min-width: 200px;
+  padding: 4px;
+  border-radius: 8px;
+  background: var(--popup);
+  color: var(--text);
+}
+
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+#palette .row:disabled {
+  opacity: 0.4;
+}
+
+/* A key in a dropdown's list is a chip; in the context menu, muted text. */
+#palette .popup kbd {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--on);
+  font-size: 12px;
+}
+
+#palette .context-menu kbd {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* The menu's rows sit flush, each name in the text colour. */
+.context-menu .rows {
+  gap: 0;
+}
+
+#palette .context-menu .row {
+  gap: 24px;
+}
+
+.context-menu .face .word {
+  color: var(--text);
+}
+
+/* A control's name and key, shown while the pointer is over it. */
+.tip {
+  position: absolute;
+  z-index: 5;
+  display: none;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--popup);
+  border: 1px solid var(--chrome-border);
+  box-shadow: var(--shadow-md);
+  color: var(--text);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.has-tip:hover > .tip {
+  display: flex;
+}
+
+.tip.above {
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.tip.below {
+  top: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.tip.right {
+  left: calc(100% + 10px);
+  top: 50%;
+  transform: translateY(-50%);
 }
 
 .hint {
   position: absolute;
-  bottom: 16px;
+  bottom: 60px;
   left: 50%;
   transform: translateX(-50%);
   margin: 0;

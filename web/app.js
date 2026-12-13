@@ -2,46 +2,21 @@
 // token is redeemed for a short-lived connection token, the newest published
 // version of the canvas is loaded into the app's own renderer
 // (native/crates/specular-web, built into ./pkg), and comments go to and come
-// from the server. Every route used here is in server/src/routes.ts.
+// from the server. Every route used here is in server/src/routes.ts. The
+// tools, the dock and the context menu are the app's own (chrome.js).
+
+import { createChrome } from "./chrome.js";
+import { keepToolDefaults, restoreToolDefaults, wireClipboard } from "./clipboard.js";
+import { wireFiles } from "./files.js";
+import { refreshComments, renderThreads, sendGuestChanges, sendNewComments, wireSidebar } from "./comments.js";
+import { wireInput } from "./input.js";
+import { connectLive, NO_LONGER_WORKS, sendLiveUpdates } from "./live.js";
+import { $, api, askName, canvas, note, resize, show, sizeCanvas, state, storedName } from "./page.js";
+import { wirePresence } from "./presence.js";
 
 const POLL_MS = 5000;
-/** How far a finger may move, in CSS pixels, and still be a tap. */
-const TOUCH_SLOP = 6;
 /** The longest side of an svg's raster, as on the desktop. */
 const SVG_MAX_SIDE = 4096;
-const NAME_KEY = "specular.name";
-/** The live room's frame tags (server/src/live-room.ts). */
-const LIVE_STATE = 0;
-const LIVE_UPDATE = 1;
-/** The longest wait before the live room is tried again. */
-const LIVE_MOST_BACKOFF_MS = 30_000;
-
-const $ = (id) => document.getElementById(id);
-const canvas = $("canvas");
-const status = $("status");
-
-const state = {
-  docId: null,
-  /** What the link allows: view, comment or edit. */
-  scope: null,
-  token: null,
-  /** The share link's own token, redeemed again when the live room drops. */
-  linkToken: null,
-  canComment: false,
-  viewer: null,
-  /** The server's comments, oldest first. */
-  comments: [],
-  /** Comments made here that are on their way to the server. */
-  sending: [],
-  /** Each published svg, as a URL an <img> can load, by its path. */
-  svgs: new Map(),
-  showResolved: false,
-  focused: null,
-  /** The zoom the readout shows. */
-  zoom: null,
-  /** Whether the frame drawn still has to be looked at; see `checkDrawn`. */
-  checkFirstFrame: false,
-};
 
 /** `?webgl` in the address draws on WebGL2 where WebGPU would be used. */
 const FORCE_WEBGL = new URLSearchParams(location.search).has("webgl");
@@ -98,77 +73,6 @@ function frameArrived() {
   });
 }
 
-function show(message, isError = false) {
-  status.textContent = message;
-  status.classList.toggle("error", isError);
-}
-
-function storedName() {
-  try {
-    return localStorage.getItem(NAME_KEY);
-  } catch {
-    return null;
-  }
-}
-
-function storeName(name) {
-  try {
-    localStorage.setItem(NAME_KEY, name);
-  } catch {
-    // A private window keeps nothing; the name is asked again next time.
-  }
-}
-
-async function api(path, { method = "GET", body } = {}) {
-  const headers = { authorization: `Bearer ${state.token}` };
-  if (body !== undefined) headers["content-type"] = "application/json";
-  const res = await fetch(path, {
-    method,
-    headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(json.error || res.statusText), { status: res.status });
-  return json;
-}
-
-/**
- * Follows the canvas's live room (ADR 0050): its first frame is everything
- * shared so far and each one after is an edit, so the canvas moves as the
- * desktop does. A dropped socket comes back with a fresh connection token,
- * since the first one lasts an hour.
- */
-function connectLive(backoff = 1000) {
-  const badge = $("live");
-  const url = new URL(`/docs/${state.docId}/live`, location.href);
-  url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
-  url.searchParams.set("token", state.token);
-  const socket = new WebSocket(url);
-  socket.binaryType = "arraybuffer";
-  socket.addEventListener("message", (event) => {
-    if (typeof event.data === "string") return;
-    const frame = new Uint8Array(event.data);
-    const payload = frame.subarray(1);
-    if (frame[0] === LIVE_STATE) state.viewer.live_state(payload);
-    else if (frame[0] === LIVE_UPDATE) state.viewer.live_update(payload);
-    const live = state.viewer.is_live();
-    badge.hidden = !live;
-    badge.classList.remove("away");
-    if (live) backoff = 1000;
-  });
-  socket.addEventListener("close", async () => {
-    badge.classList.add("away");
-    await new Promise((resolve) => setTimeout(resolve, backoff));
-    const redeemed = await fetch("/redeem", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ token: state.linkToken }),
-    }).catch(() => null);
-    if (redeemed?.ok) state.token = (await redeemed.json()).token;
-    connectLive(Math.min(backoff * 2, LIVE_MOST_BACKOFF_MS));
-  });
-}
-
 async function asset(hash) {
   const res = await fetch(`/assets/${hash}`);
   if (!res.ok) throw new Error(`asset ${hash} is missing`);
@@ -197,20 +101,20 @@ async function main() {
     body: JSON.stringify({ token: link.token }),
   });
   if (!redeemed.ok) {
-    show("This link no longer works. Ask whoever shared it for a new one.", true);
+    show(NO_LONGER_WORKS, true);
     return;
   }
   const connection = await redeemed.json();
   state.token = connection.token;
 
-  const { manifest, scope } = await api(`/docs/${state.docId}/manifest`).catch((error) => {
+  const { manifest, scope, sitesUrl } = await api(`/docs/${state.docId}/manifest`).catch((error) => {
     throw new Error(error.status === 404 ? "Nothing has been published here yet." : error.message);
   });
   state.scope = scope;
+  state.sitesUrl = sitesUrl ?? null;
   state.canComment = scope === "comment" || scope === "edit";
   $("title").textContent = manifest.title || "Untitled canvas";
   document.title = `${manifest.title || "Canvas"} · Specular`;
-  $("mode-comment").hidden = !state.canComment;
 
   const [{ module, webgpu }, canvasText] = await Promise.all([
     loadViewer(),
@@ -222,7 +126,7 @@ async function main() {
     state.viewer = await module.WebViewer.create(
       canvas,
       canvasText,
-      state.canComment,
+      scope,
       seed[0] * 2 ** 21 + (seed[1] >>> 11),
       FORCE_WEBGL,
     );
@@ -232,11 +136,32 @@ async function main() {
   }
   state.checkFirstFrame = webgpu;
   if (webgpu && isSafari()) state.viewer.keep_viewports_inside_canvas();
+  restoreToolDefaults(state.viewer);
+  state.files = wireFiles({
+    viewer: state.viewer,
+    canvas,
+    api: () => ({ docId: state.docId, token: state.token }),
+    tell: note,
+    fail: (message) => show(message, true),
+  });
+  state.presence = wirePresence({ viewer: state.viewer, socket: () => state.socket, name: storedName });
+  state.clipboard = wireClipboard(state.viewer, note, (files) => state.files.paste(files));
   followTheme();
   resize();
   show("");
 
+  if (state.sitesUrl) state.viewer.set_sites(Object.keys(manifest.sites || {}));
   loadFiles(manifest);
+  state.chrome = createChrome({
+    root: $("palette"),
+    module,
+    viewer: state.viewer,
+    canvas,
+    afterPress: () => state.clipboard.flush(),
+    beforeComment: async () => {
+      if (storedName() === null) await askName();
+    },
+  });
   wireInput();
   wireChrome();
   wireSidebar();
@@ -256,12 +181,7 @@ function loadFiles(manifest) {
   );
   const files = Object.entries(manifest.files || {}).map(([path, hash]) =>
     asset(hash)
-      .then((bytes) => {
-        if (/\.svg$/i.test(path)) {
-          state.svgs.set(path, URL.createObjectURL(new Blob([bytes], { type: "image/svg+xml" })));
-        }
-        viewer.add_file(path, bytes);
-      })
+      .then((bytes) => viewer.add_file(path, bytes))
       .catch((error) => console.warn(`file ${path}:`, error)),
   );
   Promise.all([...pages, ...files]).then(() => viewer.files_complete());
@@ -274,9 +194,11 @@ function loadFiles(manifest) {
  * and nothing fetched.
  */
 async function drawSvg({ image, file, width, height }) {
+  const bytes = state.viewer.file_bytes(file);
+  const url = bytes && URL.createObjectURL(new Blob([bytes], { type: "image/svg+xml" }));
   try {
     const img = new Image();
-    img.src = state.svgs.get(file);
+    img.src = url;
     await img.decode();
     const ownWidth = Math.max(1, Math.round(img.naturalWidth));
     const ownHeight = Math.max(1, Math.round(img.naturalHeight));
@@ -291,20 +213,9 @@ async function drawSvg({ image, file, width, height }) {
   } catch (error) {
     console.warn(`svg ${file}:`, error);
     state.viewer.svg_failed(image);
+  } finally {
+    if (url) URL.revokeObjectURL(url);
   }
-}
-
-function sizeCanvas() {
-  const rect = canvas.getBoundingClientRect();
-  const scale = window.devicePixelRatio || 1;
-  canvas.width = Math.max(1, Math.round(rect.width * scale));
-  canvas.height = Math.max(1, Math.round(rect.height * scale));
-  return { rect, scale };
-}
-
-function resize() {
-  const { rect, scale } = sizeCanvas();
-  state.viewer?.resize(rect.width, rect.height, scale);
 }
 
 function frame() {
@@ -315,10 +226,22 @@ function frame() {
       state.checkFirstFrame = false;
       if (!frameArrived()) return reopenOnWebgl("drew nothing");
     }
+    if (drew) placeSites();
     showZoom();
     for (const job of viewer.take_svg_jobs()) drawSvg(job);
     canvas.style.cursor = viewer.cursor();
     sendNewComments();
+    sendLiveUpdates();
+    state.presence.flush();
+    sendGuestChanges();
+    state.files.flush();
+    state.clipboard.flush();
+    keepToolDefaults(viewer);
+    const palette = viewer.chrome();
+    if (palette) state.chrome.show(palette);
+    const field = viewer.take_edit_field();
+    if (field) state.chrome.focusField(field);
+    showMode(viewer.mode());
     const focused = viewer.focused_comment() ?? null;
     if (focused !== state.focused) {
       state.focused = focused;
@@ -331,134 +254,40 @@ function frame() {
   requestAnimationFrame(frame);
 }
 
-// ---- Input -----------------------------------------------------------------
-
-function modifiers(event) {
-  return (event.shiftKey ? 1 : 0) | (event.ctrlKey ? 2 : 0) | (event.altKey ? 4 : 0) | (event.metaKey ? 8 : 0);
-}
-
-function local(event) {
-  const rect = canvas.getBoundingClientRect();
-  return [event.clientX - rect.left, event.clientY - rect.top];
-}
-
-function editingText(event) {
-  const target = event.target;
-  return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
-}
-
 /**
- * Touch: one finger is the mouse, two pan and pinch-zoom the canvas. A
- * finger's press waits until it moves or lifts, so a second finger landing
- * makes a pinch rather than a tap or the start of a comment.
+ * Frames each live HTML page over the canvas where its page is, laid out at
+ * the page's CSS size and scaled with the zoom. The frames are on the sites
+ * host, apart from this page's origin, so their scripts and storage are
+ * their own. A frame is never moved in the document, which would load it
+ * again; its stacking follows the canvas's.
  */
-function touchInput(viewer) {
-  const fingers = new Map();
-  let waiting = null;
-  let pressed = null;
-  let gesture = null;
-  const spanOf = () => {
-    const [[ax, ay], [bx, by]] = [...fingers.values()];
-    return { x: (ax + bx) / 2, y: (ay + by) / 2, apart: Math.hypot(bx - ax, by - ay) || 1 };
-  };
-  const press = () => {
-    viewer.pointer("down", ...waiting.at, 0, 0);
-    pressed = waiting.id;
-    waiting = null;
-  };
-  return {
-    down(event) {
-      fingers.set(event.pointerId, local(event));
-      if (fingers.size === 1 && !gesture) {
-        waiting = { id: event.pointerId, at: local(event) };
-      } else if (fingers.size === 2 && pressed === null) {
-        waiting = null;
-        gesture = spanOf();
-      }
-    },
-    move(event) {
-      if (!fingers.has(event.pointerId)) return;
-      fingers.set(event.pointerId, local(event));
-      if (gesture && fingers.size >= 2) {
-        const now = spanOf();
-        viewer.touch_gesture(now.x, now.y, now.x - gesture.x, now.y - gesture.y, now.apart / gesture.apart);
-        gesture = now;
-        return;
-      }
-      if (waiting?.id === event.pointerId) {
-        const [x, y] = local(event);
-        if (Math.hypot(x - waiting.at[0], y - waiting.at[1]) < TOUCH_SLOP) return;
-        press();
-      }
-      if (pressed === event.pointerId) viewer.pointer("move", ...local(event), 0, 0);
-    },
-    up(event) {
-      fingers.delete(event.pointerId);
-      if (waiting?.id === event.pointerId) press();
-      if (pressed === event.pointerId) {
-        viewer.pointer("up", ...local(event), 0, 0);
-        pressed = null;
-      }
-      // The gesture lasts until every finger has lifted.
-      if (fingers.size === 0) gesture = null;
-    },
-  };
-}
-
-function wireInput() {
-  const viewer = state.viewer;
-  const touch = touchInput(viewer);
-  canvas.addEventListener("pointerdown", (event) => {
-    canvas.focus();
-    canvas.setPointerCapture(event.pointerId);
-    event.preventDefault();
-    if (event.pointerType === "touch") return touch.down(event);
-    viewer.pointer("down", ...local(event), event.button, modifiers(event));
-  });
-  canvas.addEventListener("pointermove", (event) => {
-    if (event.pointerType === "touch") return touch.move(event);
-    viewer.pointer("move", ...local(event), event.button, modifiers(event));
-  });
-  canvas.addEventListener("pointerup", (event) => {
-    if (event.pointerType === "touch") return touch.up(event);
-    viewer.pointer("up", ...local(event), event.button, modifiers(event));
-  });
-  canvas.addEventListener("pointercancel", (event) => {
-    if (event.pointerType === "touch") return touch.up(event);
-    viewer.pointer("up", ...local(event), event.button, modifiers(event));
-  });
-  canvas.addEventListener("pointerleave", (event) => {
-    if (!canvas.hasPointerCapture(event.pointerId)) {
-      viewer.pointer("leave", ...local(event), 0, modifiers(event));
+function placeSites() {
+  const placed = state.viewer.site_frames();
+  const shown = new Set();
+  placed.forEach((site, index) => {
+    shown.add(site.page);
+    let frame = state.siteFrames.get(site.page);
+    if (!frame) {
+      frame = document.createElement("iframe");
+      frame.sandbox = "allow-scripts allow-same-origin allow-forms";
+      frame.referrerPolicy = "no-referrer";
+      frame.title = site.file;
+      frame.src = state.sitesUrl + site.file.split("/").map(encodeURIComponent).join("/");
+      $("sites").append(frame);
+      state.siteFrames.set(site.page, frame);
     }
+    frame.style.width = `${site.width}px`;
+    frame.style.height = `${site.height}px`;
+    frame.style.transform = `translate(${site.x}px, ${site.y}px) scale(${site.scale})`;
+    frame.style.visibility = site.visible ? "visible" : "hidden";
+    frame.style.zIndex = String(index);
+    frame.classList.toggle("active", site.active);
   });
-  canvas.addEventListener("contextmenu", (event) => event.preventDefault());
-  canvas.addEventListener(
-    "wheel",
-    (event) => {
-      event.preventDefault();
-      const unit = event.deltaMode === 1 ? 40 : event.deltaMode === 2 ? canvas.clientHeight : 1;
-      viewer.pointer("move", ...local(event), 0, modifiers(event));
-      viewer.wheel(event.deltaX * unit, event.deltaY * unit, modifiers(event));
-    },
-    { passive: false },
-  );
-  const key = (pressed) => (event) => {
-    if (editingText(event) || document.querySelector("dialog[open]")) return;
-    if (viewer.key(event.code, event.key, pressed, event.repeat, modifiers(event))) {
-      event.preventDefault();
-      return;
-    }
-    if (!pressed || event.metaKey || event.ctrlKey || event.altKey) return;
-    if (event.key === "c" || event.key === "C") setMode("comment");
-    else if (event.key === "v" || event.key === "V" || event.key === "h") setMode("pan");
-  };
-  window.addEventListener("keydown", key(true));
-  window.addEventListener("keyup", key(false));
-  new ResizeObserver(resize).observe(canvas);
-
-  $("mode-pan").addEventListener("click", () => setMode("pan"));
-  $("mode-comment").addEventListener("click", () => setMode("comment"));
+  for (const [page, frame] of state.siteFrames) {
+    if (shown.has(page)) continue;
+    frame.remove();
+    state.siteFrames.delete(page);
+  }
 }
 
 /** The canvas in the browser's theme, as the app follows the system's. */
@@ -530,196 +359,11 @@ function wireChrome() {
   });
 }
 
-async function setMode(mode) {
-  if (mode === "comment") {
-    if (!state.canComment) return;
-    if (storedName() === null) await askName();
-  }
-  const now = state.viewer.set_mode(mode) ? mode : "pan";
-  $("mode-pan").setAttribute("aria-pressed", String(now === "pan"));
-  $("mode-comment").setAttribute("aria-pressed", String(now === "comment"));
-  $("hint").hidden = now !== "comment";
-  canvas.focus();
-}
-
-function askName() {
-  const dialog = $("name-dialog");
-  const input = $("name-input");
-  input.value = storedName() || "";
-  return new Promise((resolve) => {
-    dialog.addEventListener(
-      "close",
-      () => {
-        const name = dialog.returnValue === "ok" ? input.value.trim() : "";
-        storeName(name);
-        resolve(name);
-      },
-      { once: true },
-    );
-    dialog.showModal();
-  });
-}
-
-// ---- Comments --------------------------------------------------------------
-
-async function refreshComments() {
-  try {
-    const { comments } = await api(`/docs/${state.docId}/comments`);
-    state.comments = comments;
-    state.viewer.set_comments(JSON.stringify(comments));
-    renderThreads();
-  } catch (error) {
-    console.warn("comments:", error);
-  }
-}
-
-function sendNewComments() {
-  const fresh = JSON.parse(state.viewer.take_new_comments());
-  for (const annotation of fresh) {
-    state.sending.push(annotation);
-    renderThreads();
-    api(`/docs/${state.docId}/comments`, {
-      method: "POST",
-      body: { annotation, authorName: storedName() || undefined },
-    })
-      .catch((error) => show(`Your comment was not saved: ${error.message}`, true))
-      .finally(() => {
-        state.sending = state.sending.filter((each) => each.id !== annotation.id);
-        refreshComments();
-      });
-  }
-}
-
-function wireSidebar() {
-  const sidebar = $("sidebar");
-  const toggle = $("toggle-comments");
-  toggle.addEventListener("click", () => {
-    sidebar.hidden = !sidebar.hidden;
-    toggle.setAttribute("aria-expanded", String(!sidebar.hidden));
-    resize();
-  });
-  $("show-resolved").addEventListener("change", (event) => {
-    state.showResolved = event.target.checked;
-    renderThreads();
-  });
-}
-
-const done = (comment) => comment.status === "resolved" || comment.status === "dismissed";
-
-function when(iso) {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  const minutes = Math.round((Date.now() - date.getTime()) / 60000);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes}m ago`;
-  if (minutes < 60 * 24) return `${Math.round(minutes / 60)}h ago`;
-  return date.toLocaleDateString();
-}
-
-function who(entry) {
-  if (entry.authorName) return entry.authorName;
-  if (entry.author === "agent") return "Agent";
-  return entry.via === "web" ? "Guest" : "Owner";
-}
-
-function element(tag, props = {}, ...children) {
-  const node = Object.assign(document.createElement(tag), props);
-  node.append(...children.filter((child) => child !== null && child !== undefined));
-  return node;
-}
-
-function renderThreads() {
-  // What the canvas shows: the comments it was published with, the server's,
-  // and the ones on their way there.
-  const all = JSON.parse(state.viewer.comments());
-  const listed = new Set(state.comments.map((comment) => comment.id));
-  const sending = new Set(state.sending.map((comment) => comment.id));
-  for (const comment of all) {
-    comment.sending = sending.has(comment.id) && !listed.has(comment.id);
-    comment.onServer = listed.has(comment.id);
-  }
-  const open = all.filter((comment) => !done(comment)).length;
-  $("count").textContent = open ? String(open) : "";
-  const shown = all.filter((comment) => state.showResolved || !done(comment));
-  shown.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-  $("empty").hidden = shown.length > 0;
-  $("threads").replaceChildren(...shown.map(thread));
-}
-
-function thread(comment) {
-  const item = element("li", {
-    className: `thread${comment.id === state.focused ? " focused" : ""}${done(comment) ? " resolved" : ""}`,
-  });
-  item.addEventListener("click", (event) => {
-    if (event.target.closest(".actions")) return;
-    state.viewer.reveal_comment(comment.id);
-  });
-  item.append(
-    element(
-      "div",
-      { className: "meta" },
-      element("span", { className: "who", textContent: comment.sending ? "You" : who(comment) }),
-      element("span", { textContent: comment.sending ? "sending…" : when(comment.createdAt) }),
-      done(comment) ? element("span", { className: "state", textContent: "Resolved" }) : null,
-    ),
-    element("p", { className: "text", textContent: comment.text }),
-  );
-  if (comment.replies?.length) {
-    item.append(
-      element(
-        "ul",
-        { className: "replies" },
-        ...comment.replies.map((reply) =>
-          element(
-            "li",
-            {},
-            element(
-              "div",
-              { className: "meta" },
-              element("span", { className: "who", textContent: who(reply) }),
-              element("span", { textContent: when(reply.timestamp) }),
-            ),
-            element("p", { className: "text", textContent: reply.text }),
-          ),
-        ),
-      ),
-    );
-  }
-  // Replies and resolving go through the server, which only holds the
-  // comments made on the web; the desktop's own are answered there.
-  if (state.canComment && comment.onServer) item.append(actions(comment));
-  return item;
-}
-
-function actions(comment) {
-  const input = element("input", { placeholder: "Reply…", maxLength: 10000 });
-  const reply = element("button", { type: "submit", className: "secondary", textContent: "Reply" });
-  const resolve = element("button", {
-    type: "button",
-    className: "secondary",
-    textContent: done(comment) ? "Reopen" : "Resolve",
-  });
-  const form = element("form", { className: "actions" }, input, reply, resolve);
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const text = input.value.trim();
-    if (!text) return;
-    if (storedName() === null) await askName();
-    input.disabled = true;
-    await api(`/docs/${state.docId}/comments/${encodeURIComponent(comment.id)}/replies`, {
-      method: "POST",
-      body: { text, authorName: storedName() || undefined },
-    }).catch((error) => show(`Your reply was not saved: ${error.message}`, true));
-    refreshComments();
-  });
-  resolve.addEventListener("click", async () => {
-    await api(`/docs/${state.docId}/comments/${encodeURIComponent(comment.id)}`, {
-      method: "PATCH",
-      body: { status: done(comment) ? "pending" : "resolved" },
-    }).catch((error) => show(error.message, true));
-    refreshComments();
-  });
-  return form;
+/** Shows how to comment while a press on the canvas comments. */
+function showMode(mode) {
+  if (mode === state.mode) return;
+  state.mode = mode;
+  $("hint").hidden = mode !== "comment";
 }
 
 main().catch((error) => {

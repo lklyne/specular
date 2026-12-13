@@ -101,6 +101,11 @@ expect effects has text: "on disk"
 expect effects has write-note { file: "Untitled Note.md", text: "ours" }
 expect count document 3
 expect pages has note ready ours
+# refused again over the same text, as a shell that never read the file
+# refuses every write: no second copy, and no write to be refused again
+note-refused Untitled\sNote.md on disk | ours
+expect effects lacks write-note
+expect count document 3
 
 # a Document takes every format, and Tab types an indent
 double-click 300 250

@@ -2,13 +2,14 @@
 //! room connection per shared canvas, the updates handed to it, and what the
 //! rooms sent, told to the app.
 
-use std::collections::{HashMap, VecDeque};
-use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
+use std::collections::HashMap;
+use std::sync::mpsc::{self, Receiver, TryRecvError};
 
-use specular_doc::EntityId;
-use specular_interact::{CanvasId, Event, ShareEvent};
+use specular_interact::{CanvasId, Event, PeerPointer, ShareEvent, room_presence};
 
 use super::runtime::{Runtime, ShellWindow};
+use super::share_snapshots::Snapshots;
+use crate::share::assets::AssetWorker;
 use crate::share::publish::{self, Note, Publish};
 use crate::share::{Incoming, LiveLink, ShareLink, revoke};
 
@@ -17,9 +18,13 @@ use crate::share::{Incoming, LiveLink, ShareLink, revoke};
 #[derive(Debug, Default)]
 pub(crate) struct Shares {
     live: HashMap<CanvasId, LiveLink>,
+    /// The link each live room was opened with, for its files.
+    pub(super) links: HashMap<CanvasId, ShareLink>,
+    /// The shared canvases' files on their way to or from the server.
+    pub(super) assets: AssetWorker,
     publishing: Vec<(CanvasId, Receiver<Note>)>,
     revoking: Vec<(CanvasId, Receiver<Result<(), String>>)>,
-    snapshots: Vec<(VecDeque<EntityId>, Sender<Option<publish::PageShot>>)>,
+    pub(super) snapshots: Vec<Snapshots>,
 }
 
 impl<W: ShellWindow> Runtime<W> {
@@ -36,7 +41,7 @@ impl<W: ShellWindow> Runtime<W> {
             let (send, pages) = mpsc::channel();
             let page_count = to_draw.len();
             if page_count > 0 {
-                self.shares.snapshots.push((to_draw.into(), send));
+                self.start_snapshots(to_draw, send);
             }
             publish::start(Publish {
                 file,
@@ -70,11 +75,16 @@ impl<W: ShellWindow> Runtime<W> {
 
     pub(super) fn share_connect(&mut self, canvas: CanvasId, link: &str) {
         let started = ShareLink::parse(link).and_then(|link| {
-            LiveLink::start(link).map_err(|error| format!("cannot start the share thread: {error}"))
+            let live = LiveLink::start(link.clone());
+            live.map(|live| (link, live))
+                .map_err(|error| format!("cannot start the share thread: {error}"))
         });
         match started {
             // A canvas connected again replaces its old connection.
-            Ok(live) => drop(self.shares.live.insert(canvas, live)),
+            Ok((link, live)) => {
+                self.shares.links.insert(canvas.clone(), link);
+                self.shares.live.insert(canvas, live);
+            }
             Err(error) => tracing::warn!("the canvas is not shared: {error}"),
         }
     }
@@ -87,8 +97,15 @@ impl<W: ShellWindow> Runtime<W> {
         }
     }
 
+    pub(super) fn share_pointer(&mut self, canvas: &CanvasId, pointer: &PeerPointer) {
+        if let Some(live) = self.shares.live.get(canvas) {
+            live.send_presence(pointer.to_json().into_bytes());
+        }
+    }
+
     pub(super) fn share_disconnect(&mut self, canvas: &CanvasId) {
         self.shares.live.remove(canvas);
+        self.shares.links.remove(canvas);
     }
 
     /// Whether a room, a publish or a revoke may answer with no event to
@@ -98,24 +115,7 @@ impl<W: ShellWindow> Runtime<W> {
             || !self.shares.publishing.is_empty()
             || !self.shares.revoking.is_empty()
             || !self.shares.snapshots.is_empty()
-    }
-
-    /// Draws the next page snapshot a publish waits for, one a turn.
-    fn snapshot_one(&mut self) {
-        let Some((pages, _)) = self.shares.snapshots.first_mut() else {
-            return;
-        };
-        let Some(page) = pages.pop_front() else {
-            self.shares.snapshots.remove(0);
-            return;
-        };
-        let shot = self.page_snapshot(&page);
-        if let Some((pages, send)) = self.shares.snapshots.first() {
-            // A publish that has ended needs no more.
-            if send.send(shot).is_err() || pages.is_empty() {
-                self.shares.snapshots.remove(0);
-            }
-        }
+            || self.shares.assets.busy()
     }
 
     /// Tells the app what every publish, revoke and room answered since the
@@ -167,19 +167,23 @@ impl<W: ShellWindow> Runtime<W> {
         for (canvas, live) in &self.shares.live {
             while let Some(incoming) = live.take() {
                 let canvas = canvas.clone();
-                events.push(match incoming {
-                    Incoming::State(state) => ShareEvent::Connected { canvas, state },
-                    Incoming::Update(update) => ShareEvent::Receive { canvas, update },
+                events.extend(match incoming {
+                    Incoming::State(state) => Some(ShareEvent::Connected { canvas, state }),
+                    Incoming::Update(update) => Some(ShareEvent::Receive { canvas, update }),
+                    Incoming::Presence(payload) => room_presence(canvas, &payload),
+                    Incoming::Dropped => Some(ShareEvent::Dropped { canvas }),
                     Incoming::Refused(reason) => {
                         refused.push(canvas.clone());
-                        ShareEvent::Ended { canvas, reason }
+                        Some(ShareEvent::Ended { canvas, reason })
                     }
                 });
             }
         }
         for canvas in refused {
             self.shares.live.remove(&canvas);
+            self.shares.links.remove(&canvas);
         }
+        events.extend(self.take_asset_answers());
         for event in events {
             self.dispatch(Event::Share(event));
         }

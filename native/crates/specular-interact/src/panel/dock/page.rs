@@ -121,6 +121,16 @@ fn address(app: &App, pages: &[&Entity]) -> Control {
 }
 
 pub(super) fn controls(app: &App, entities: &[&Entity]) -> ControlsModel {
+    // A shell with no page host keeps what pages share with any item.
+    if !app.caps.pages {
+        let noun = match entities.len() {
+            1 => "page".to_owned(),
+            count => format!("{count} pages"),
+        };
+        return ControlsModel {
+            controls: Actions::all(&noun, entities.len()).controls(),
+        };
+    }
     let single = match entities {
         [one] => Some(*one),
         _ => None,

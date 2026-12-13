@@ -159,8 +159,8 @@ pub(crate) fn naming(run: &Run) -> Option<&'static CommandSpec> {
 
 /// What running `name` with `args` on `app` does, refused for a name no
 /// command has (with the nearest names), for arguments it does not take,
-/// for a command with nothing to act on, and for a control that is not
-/// there.
+/// for a command with nothing to act on or that the shell cannot host, and
+/// for a control that is not there.
 pub fn run_named(app: &App, name: &str, args: &Value) -> Result<Run, RunError> {
     if let Some(action) = crate::mods::call_action(app, name, args) {
         return Ok(Run::Action(action));
@@ -173,7 +173,11 @@ pub fn run_named(app: &App, name: &str, args: &Value) -> Result<Run, RunError> {
         RunError::Args(reason) => RunError::Args(format!("`{name}` takes {}: {reason}", spec.args)),
         other => other,
     })?;
-    if !(spec.enabled)(app) {
+    let hosted = match &run {
+        Run::Action(action) => app.caps.allows(action),
+        Run::Shell(_) | Run::Api(_) => true,
+    };
+    if !(spec.enabled)(app) || !hosted {
         return Err(RunError::Disabled(spec.name));
     }
     if let Run::Action(Action::PressControl(id)) = &run {

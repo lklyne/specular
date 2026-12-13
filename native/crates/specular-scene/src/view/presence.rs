@@ -56,6 +56,7 @@ pub(crate) fn draw(frame: &Frame<'_>, scene: &mut Scene) {
             draw_arrow(tip, SYNCED, Color::WHITE, scene);
         }
     }
+    super::peers::draw(frame, scene);
     let cursors = frame.app.agent_cursors();
     for cursor in &cursors {
         draw_read(frame, cursor, scene);
@@ -136,7 +137,7 @@ fn draw_spotlight(frame: &Frame<'_>, scene: &mut Scene) {
     }));
 }
 
-fn draw_arrow(tip: Point, color: Color, edge: Color, scene: &mut Scene) {
+pub(super) fn draw_arrow(tip: Point, color: Color, edge: Color, scene: &mut Scene) {
     scene.push(Item::screen(PolygonDraw {
         points: (ARROW.iter())
             .map(|(x, y)| Point::new(tip.x + x, tip.y + y))

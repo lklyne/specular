@@ -12,8 +12,9 @@
 
 use std::time::{Duration, Instant};
 
+use specular_core::PointerEventKind;
 use specular_doc::Rect;
-use specular_interact::{Effect, Event, ShareEvent};
+use specular_interact::{Effect, Event, PointerInput, ShareEvent, room_presence};
 use specular_testkit::{TestApp, document, sticky};
 
 use super::publish::{self, Publish};
@@ -37,22 +38,38 @@ impl Peer {
         let until = Instant::now() + time;
         while Instant::now() < until {
             for effect in self.app.take_effects() {
-                if let Effect::ShareSend { update, .. } = effect {
-                    self.live.send(update);
+                match effect {
+                    Effect::ShareSend { update, .. } => self.live.send(update),
+                    Effect::SharePointer { pointer, .. } => {
+                        self.live.send_presence(pointer.to_json().into_bytes());
+                    }
+                    _ => {}
                 }
             }
             while let Some(incoming) = self.live.take() {
                 let canvas = self.app.app().space().active().id.clone();
                 let event = match incoming {
-                    Incoming::State(state) => ShareEvent::Connected { canvas, state },
-                    Incoming::Update(update) => ShareEvent::Receive { canvas, update },
+                    Incoming::State(state) => Some(ShareEvent::Connected { canvas, state }),
+                    Incoming::Update(update) => Some(ShareEvent::Receive { canvas, update }),
+                    Incoming::Presence(payload) => room_presence(canvas, &payload),
+                    Incoming::Dropped => Some(ShareEvent::Dropped { canvas }),
                     Incoming::Refused(reason) => panic!("refused: {reason}"),
                 };
-                self.app.send(Event::Share(event));
+                if let Some(event) = event {
+                    self.app.send(Event::Share(event));
+                }
             }
             std::thread::sleep(Duration::from_millis(20));
         }
     }
+}
+
+fn pointer(kind: PointerEventKind) -> Event {
+    Event::Pointer(PointerInput {
+        kind,
+        screen: glam::Vec2::new(300.0, 200.0),
+        modifiers: specular_core::Modifiers::default(),
+    })
 }
 
 #[test]
@@ -85,6 +102,21 @@ fn two_apps_edit_one_canvas_through_a_room() {
     }
     assert_eq!(ann.app.document(), ben.app.document());
     assert_ne!(ben.app.rect("s1"), Rect::new(0.0, 0.0, 200.0, 100.0));
+
+    // Ann's pointer shows on Ben's canvas, by name, and goes when it leaves.
+    ann.app
+        .send(Event::Share(ShareEvent::Named("Ann".to_owned())));
+    ann.app.tick(1_000);
+    ann.app.send(pointer(PointerEventKind::Move));
+    ann.pump(second);
+    ben.pump(second);
+    let cursors = ben.app.app().peer_cursors();
+    assert_eq!(cursors.len(), 1, "{cursors:?}");
+    assert_eq!(cursors[0].name, "Ann");
+    ann.app.send(pointer(PointerEventKind::Leave));
+    ann.pump(second);
+    ben.pump(second);
+    assert_eq!(ben.app.app().peer_cursors().len(), 0);
 }
 
 #[test]

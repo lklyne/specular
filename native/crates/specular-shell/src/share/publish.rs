@@ -14,6 +14,7 @@ use sha2::{Digest as _, Sha256};
 use specular_interact::ShareLinks;
 
 use super::account::{Account, Published};
+use super::site;
 
 /// How long the publish waits for the runtime's next page snapshot.
 const SNAPSHOT_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
@@ -149,38 +150,36 @@ fn run(publish: &Publish, tell: &Sender<Note>) -> anyhow::Result<ShareLinks> {
     let text = std::fs::read(file).with_context(|| format!("read {}", file.display()))?;
     let canvas: serde_json::Value = serde_json::from_slice(&text).context("read the canvas")?;
     let folder = file.parent().unwrap_or(Path::new("."));
-    let names = files_of(&canvas);
-    let total = u32::try_from(page_count + names.len() + 1).unwrap_or(u32::MAX);
+    let (html, names): (Vec<String>, Vec<String>) = files_of(&canvas)
+        .into_iter()
+        .partition(|name| site::is_page(name));
+    let site_files = site::files_of_pages(folder, &html);
+    let total = u32::try_from(page_count + names.len() + site_files.len() + 1).unwrap_or(u32::MAX);
     let mut sent = 0;
     let mut sent_one = || {
         sent += 1;
         let _ = tell.send(Note::Progress { sent, total });
     };
     let _ = tell.send(Note::Progress { sent: 0, total });
-    let mut shots = serde_json::Map::new();
-    for _ in 0..*page_count {
-        // A runtime that stopped drawing them ends the pages early.
-        let Ok(page) = pages.recv_timeout(SNAPSHOT_WAIT) else {
-            break;
-        };
-        if let Some(page) = page {
-            let png = crate::offscreen::encode_png(&page.rgba, page.width, page.height)?;
-            let asset = upload(server, &doc, &token, &png, "image/png")?;
-            let shot =
-                serde_json::json!({ "asset": asset, "width": page.width, "height": page.height });
-            shots.insert(page.id, shot);
-        }
-        sent_one();
-    }
-    let mut files = serde_json::Map::new();
-    for name in names {
+    let shots = upload_shots(server, (&doc, &token), (*page_count, pages), &mut sent_one)?;
+    let share = |name: String, into: &mut serde_json::Map<_, _>| -> anyhow::Result<()> {
         match std::fs::read(folder.join(&name)) {
             Ok(bytes) => {
                 let asset = upload(server, &doc, &token, &bytes, content_type(&name))?;
-                files.insert(name, asset.into());
+                into.insert(name, asset.into());
             }
             Err(error) => tracing::warn!("{name} is not shared: {error}"),
         }
+        Ok(())
+    };
+    let mut files = serde_json::Map::new();
+    for name in names {
+        share(name, &mut files)?;
+        sent_one();
+    }
+    let mut sites = serde_json::Map::new();
+    for name in site_files {
+        share(name, &mut sites)?;
         sent_one();
     }
     let manifest = serde_json::json!({
@@ -190,6 +189,7 @@ fn run(publish: &Publish, tell: &Sender<Note>) -> anyhow::Result<ShareLinks> {
         "canvas": upload(server, &doc, &token, &text, "application/json")?,
         "pages": shots,
         "files": files,
+        "sites": sites,
     });
     sent_one();
     let versions = ureq::post(format!("{server}/docs/{doc}/versions"))
@@ -198,6 +198,32 @@ fn run(publish: &Publish, tell: &Sender<Note>) -> anyhow::Result<ShareLinks> {
         .send(manifest.to_string().as_str());
     answered(versions)?;
     Ok(links)
+}
+
+/// Uploads the `count` page snapshots the runtime sends on `pages`, as the
+/// manifest's `pages`, calling `sent_one` after each.
+fn upload_shots(
+    server: &str,
+    (doc, token): (&str, &str),
+    (count, pages): (usize, &Receiver<Option<PageShot>>),
+    sent_one: &mut impl FnMut(),
+) -> anyhow::Result<serde_json::Map<String, serde_json::Value>> {
+    let mut shots = serde_json::Map::new();
+    for _ in 0..count {
+        // A runtime that stopped drawing them ends the pages early.
+        let Ok(page) = pages.recv_timeout(SNAPSHOT_WAIT) else {
+            break;
+        };
+        if let Some(page) = page {
+            let png = crate::offscreen::encode_png(&page.rgba, page.width, page.height)?;
+            let asset = upload(server, doc, token, &png, "image/png")?;
+            let shot =
+                serde_json::json!({ "asset": asset, "width": page.width, "height": page.height });
+            shots.insert(page.id, shot);
+        }
+        sent_one();
+    }
+    Ok(shots)
 }
 
 pub(super) type Request = ureq::RequestBuilder<ureq::typestate::WithBody>;
@@ -235,7 +261,7 @@ pub(super) fn session(account: &mut Account, server: &str) -> anyhow::Result<Str
 }
 
 /// Uploads `bytes` unless the server has them already; their asset id.
-fn upload(
+pub(super) fn upload(
     server: &str,
     doc: &str,
     token: &str,
@@ -288,13 +314,14 @@ fn files_of(canvas: &serde_json::Value) -> Vec<String> {
     files
 }
 
-fn content_type(file: &str) -> &'static str {
+pub(super) fn content_type(file: &str) -> &'static str {
     let extension = file.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
     match extension.as_str() {
         "png" => "image/png",
         "jpg" | "jpeg" => "image/jpeg",
         "gif" => "image/gif",
         "webp" => "image/webp",
+        "avif" => "image/avif",
         "svg" => "image/svg+xml",
         "md" | "markdown" => "text/markdown; charset=utf-8",
         _ => "application/octet-stream",

@@ -173,7 +173,17 @@ pub(crate) fn on_read(app: &mut App, content: ClipboardContent, effects: &mut Ve
         return;
     }
     let at = paste_point(app);
-    match Paste::of(content) {
+    // What the shell cannot host is pasted as what it can: an image as
+    // nothing, an address as its text.
+    let content = ClipboardContent {
+        image: content.image.filter(|_| app.caps.files),
+        ..content
+    };
+    let paste = match Paste::of(content) {
+        Paste::Page(url) if !app.caps.pages => Paste::Text(url),
+        paste => paste,
+    };
+    match paste {
         Paste::Items(copied) => paste_items(app, &copied, at, effects),
         Paste::Image(image) => {
             let id = EntityId::new(app.fresh_id());
@@ -225,9 +235,16 @@ pub(crate) fn paste_point(app: &App) -> DVec2 {
 
 /// Adds everything in `copied` with fresh ids, its top-left corner at `at`,
 /// and selects what was not inside a copied group. What came without its
-/// page is hooked to the page it lands on, or to none (ADR 0031).
+/// page is hooked to the page it lands on, or to none (ADR 0031). What the
+/// shell could not host is left out.
 fn paste_items(app: &mut App, copied: &Document, at: DVec2, effects: &mut Vec<Effect>) {
-    let Some(bounds) = bounds(copied) else {
+    let caps = app.caps;
+    let hosted = |id: &EntityId| copied.entity(id).is_some_and(|entity| caps.copies(entity));
+    let Some(bounds) = (copied.entities())
+        .filter(|entity| caps.copies(entity))
+        .map(|entity| entity.rect)
+        .reduce(Rect::union)
+    else {
         return;
     };
     if copied
@@ -237,14 +254,13 @@ fn paste_items(app: &mut App, copied: &Document, at: DVec2, effects: &mut Vec<Ef
         return;
     }
     let delta = at - geometry::origin(bounds);
-    let all = |_: &EntityId| true;
-    let ids = clone::fresh_ids(app, |_| clone::needed(copied, all));
+    let ids = clone::fresh_ids(app, |_| clone::needed(copied, hosted));
     let stack = app.document.stack_len();
     let source = Source {
         document: copied,
         scrolls: &Scrolls::default(),
     };
-    let (commands, renamed) = clone::insertions(&source, all, ids, stack, delta, Orphan::Leaves);
+    let (commands, renamed) = clone::insertions(&source, hosted, ids, stack, delta, Orphan::Leaves);
     let members: Vec<ItemId> = (copied.entities())
         .filter(|entity| {
             (entity.parent.as_ref()).is_none_or(|parent| !renamed.contains_key(parent))
@@ -256,12 +272,6 @@ fn paste_items(app: &mut App, copied: &Document, at: DVec2, effects: &mut Vec<Ef
     let command = anchor::placed_copies(&mut app.document, &scrolls, Command::Batch(commands));
     update::document_step(app, command, effects);
     app.session.selection.set(members);
-}
-
-fn bounds(document: &Document) -> Option<Rect> {
-    (document.entities())
-        .map(|entity| entity.rect)
-        .reduce(Rect::union)
 }
 
 /// The page a pasted URL makes: Electron's `paste_url` page at the Desktop

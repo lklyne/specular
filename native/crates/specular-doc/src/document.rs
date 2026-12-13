@@ -30,6 +30,9 @@ pub struct Document {
     /// The text of markdown files that have been edited, by the `file` path
     /// file entities name them with. Not saved: see [`Document::note`].
     notes: HashMap<String, String>,
+    /// Which bytes each file holds on the share server, by the `file` path
+    /// file entities name it with. Not saved: see [`Document::asset`].
+    assets: HashMap<String, String>,
     /// See [`Document::stamp`]. Left out of equality.
     stamp: u64,
 }
@@ -43,6 +46,7 @@ impl Default for Document {
             annotations: Vec::new(),
             extra: JsonMap::new(),
             notes: HashMap::new(),
+            assets: HashMap::new(),
             stamp: fresh_stamp(),
         }
     }
@@ -56,6 +60,7 @@ impl PartialEq for Document {
             && self.annotations == other.annotations
             && self.extra == other.extra
             && self.notes == other.notes
+            && self.assets == other.assets
     }
 }
 
@@ -99,6 +104,19 @@ impl Document {
     /// Every markdown file the document holds a text for, with the text.
     pub fn notes(&self) -> impl Iterator<Item = (&str, &str)> {
         (self.notes.iter()).map(|(file, text)| (file.as_str(), text.as_str()))
+    }
+
+    /// The hash the share server keeps the bytes of the file `file` under,
+    /// when a peer of the shared canvas has told it (ADR 0065). The file in
+    /// the space folder is the source of truth and this is never written to
+    /// the `.canvas`; it is how a peer without the folder finds the bytes.
+    pub fn asset(&self, file: &str) -> Option<&str> {
+        self.assets.get(file).map(String::as_str)
+    }
+
+    /// Every file the document holds a share server hash for, with the hash.
+    pub fn assets(&self) -> impl Iterator<Item = (&str, &str)> {
+        (self.assets.iter()).map(|(file, hash)| (file.as_str(), hash.as_str()))
     }
 
     /// The stack order, back-to-front. Every entity and edge has one slot.

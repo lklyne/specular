@@ -28,7 +28,7 @@ pub(crate) use context::{
     open_target as open_menu_for,
 };
 pub use dock::{dock, tool_options};
-pub use field::{Field, FieldSubmit, FieldWidth};
+pub use field::{Field, FieldSubmit, FieldWidth, field_action};
 pub(crate) use field::{PAGE_URL, field_named};
 pub use icon::Icon;
 pub use id::ControlId;

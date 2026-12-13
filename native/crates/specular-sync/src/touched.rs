@@ -1,7 +1,7 @@
 //! Which items to copy into the shared document: the ones a command
 //! touched, or the ones the document changed behind the sync's back.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use specular_doc::{
     Annotation, AnnotationId, Command, Document, Edge, EdgeId, Entity, EntityId, ItemId,
@@ -14,6 +14,7 @@ pub(crate) struct Touched {
     pub(crate) edges: BTreeSet<EdgeId>,
     pub(crate) annotations: BTreeSet<AnnotationId>,
     pub(crate) notes: BTreeSet<String>,
+    pub(crate) assets: BTreeSet<String>,
     pub(crate) order: bool,
     pub(crate) annotation_order: bool,
 }
@@ -29,6 +30,7 @@ impl Touched {
                 .map(|a| a.id.clone())
                 .collect(),
             notes: document.notes().map(|(file, _)| file.to_owned()).collect(),
+            assets: document.assets().map(|(file, _)| file.to_owned()).collect(),
             order: true,
             annotation_order: true,
         }
@@ -83,6 +85,9 @@ impl Touched {
             Command::SetNote { file, .. } => {
                 self.notes.insert(file.clone());
             }
+            Command::SetAsset { file, .. } => {
+                self.assets.insert(file.clone());
+            }
             Command::Batch(commands) => {
                 for command in commands {
                     self.add(command);
@@ -98,6 +103,7 @@ impl Touched {
             && self.edges.is_empty()
             && self.annotations.is_empty()
             && self.notes.is_empty()
+            && self.assets.is_empty()
             && !self.order
             && !self.annotation_order
     }
@@ -113,7 +119,10 @@ pub(crate) struct Shadow {
     edges: HashMap<EdgeId, Edge>,
     annotations: Vec<Annotation>,
     notes: HashMap<String, String>,
+    assets: HashMap<String, String>,
     order: Vec<ItemId>,
+    /// Annotations held only in the document, never shared.
+    guests: HashSet<AnnotationId>,
 }
 
 impl Shadow {
@@ -147,15 +156,19 @@ impl Shadow {
             }
         }
         touched.order = self.order != document.order();
-        if self.annotations != document.annotations() {
-            for annotation in document.annotations() {
+        if !self
+            .annotations
+            .iter()
+            .eq(self.shared_annotations(document))
+        {
+            for annotation in self.shared_annotations(document) {
                 let seen = self.annotations.iter().find(|a| a.id == annotation.id);
                 if seen != Some(annotation) {
                     touched.annotations.insert(annotation.id.clone());
                 }
             }
             for annotation in &self.annotations {
-                if document.annotation(&annotation.id).is_none() {
+                if document.annotation(&annotation.id).is_none() || self.is_guest(&annotation.id) {
                     touched.annotations.insert(annotation.id.clone());
                 }
             }
@@ -169,6 +182,16 @@ impl Shadow {
         for file in self.notes.keys() {
             if document.note(file).is_none() {
                 touched.notes.insert(file.clone());
+            }
+        }
+        for (file, hash) in document.assets() {
+            if self.assets.get(file).map(String::as_str) != Some(hash) {
+                touched.assets.insert(file.to_owned());
+            }
+        }
+        for file in self.assets.keys() {
+            if document.asset(file).is_none() {
+                touched.assets.insert(file.clone());
             }
         }
         touched
@@ -189,7 +212,7 @@ impl Shadow {
             };
         }
         if !touched.annotations.is_empty() || touched.annotation_order {
-            self.annotations = document.annotations().to_vec();
+            self.annotations = self.shared_annotations(document).cloned().collect();
         }
         for file in &touched.notes {
             match document.note(file) {
@@ -197,8 +220,40 @@ impl Shadow {
                 None => self.notes.remove(file),
             };
         }
+        for file in &touched.assets {
+            match document.asset(file) {
+                Some(hash) => self.assets.insert(file.clone(), hash.to_owned()),
+                None => self.assets.remove(file),
+            };
+        }
         if touched.order {
             self.order = document.order().to_vec();
         }
+    }
+
+    /// Whether the annotation `id` is held out of the shared document.
+    pub(crate) fn is_guest(&self, id: &AnnotationId) -> bool {
+        self.guests.contains(id)
+    }
+
+    /// The annotations held out of the shared document.
+    pub(crate) fn guests(&self) -> &HashSet<AnnotationId> {
+        &self.guests
+    }
+
+    /// The annotations of `document` that are shared, in order.
+    pub(crate) fn shared_annotations<'a>(
+        &self,
+        document: &'a Document,
+    ) -> impl Iterator<Item = &'a Annotation> {
+        let guests = &self.guests;
+        (document.annotations().iter()).filter(move |a| !guests.contains(&a.id))
+    }
+
+    /// Holds `guests` out from now on, and forgets the shared copies of
+    /// them it kept.
+    pub(crate) fn set_guests(&mut self, guests: HashSet<AnnotationId>) {
+        self.guests = guests;
+        self.annotations.retain(|a| !self.guests.contains(&a.id));
     }
 }

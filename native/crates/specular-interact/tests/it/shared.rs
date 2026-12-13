@@ -397,3 +397,74 @@ fn a_failed_publish_or_a_refused_room_says_why_and_can_be_tried_again() {
     assert!(!app.app().is_shared());
     assert!(share_button(&app).note.is_some());
 }
+
+#[test]
+fn a_peer_has_only_markdown_and_images_inside_the_folder_written() {
+    let mut desktop = TestApp::from_document(document([sticky("s1", rect(0.0, 0.0), "one")]));
+    desktop.send(Event::Share(ShareEvent::Start));
+    let state = sent(&mut desktop).remove(0);
+    let (mut peer, mut theirs) = match specular_sync::CanvasSync::<()>::join(&state) {
+        Ok(joined) => joined,
+        Err(error) => panic!("{error}"),
+    };
+    let named = [
+        "plan.md",
+        "shots/a.png",
+        "../out.md",
+        "/tmp/out.png",
+        ".git/hooks/pre-commit",
+        "notes/.hidden.md",
+        "run.sh",
+        "board.canvas",
+    ];
+    for (n, file) in named.into_iter().enumerate() {
+        let shown = Command::InsertEntity {
+            entity: Box::new(specular_doc::Entity::new(
+                format!("f{n}").as_str(),
+                rect(0.0, 200.0),
+                Kind::File(specular_doc::FileRef {
+                    file: file.to_owned(),
+                    ..specular_doc::FileRef::default()
+                }),
+            )),
+            at: 0,
+        };
+        if let Err(error) = peer.apply(&mut theirs, shown) {
+            panic!("{error}");
+        }
+        let text = Command::SetNote {
+            file: file.to_owned(),
+            text: Some("x".to_owned()),
+        };
+        let hash = Command::SetAsset {
+            file: file.to_owned(),
+            hash: Some("c0ffee".to_owned()),
+        };
+        for command in [text, hash] {
+            if let Err(error) = peer.apply(&mut theirs, command) {
+                panic!("{error}");
+            }
+        }
+    }
+    deliver(&mut desktop, peer.take_outgoing().into_iter().collect());
+    let effects = desktop.take_effects();
+    let notes: Vec<&str> = (effects.iter())
+        .filter_map(|effect| match effect {
+            Effect::WriteNote { file, .. } => Some(file.as_str()),
+            _ => None,
+        })
+        .collect();
+    let mut fetched: Vec<&str> = (effects.iter())
+        .filter_map(|effect| match effect {
+            Effect::ShareFetchAsset { file, .. } => Some(file.as_str()),
+            _ => None,
+        })
+        .collect();
+    fetched.sort_unstable();
+    assert_eq!(notes, ["plan.md"]);
+    assert_eq!(fetched, ["plan.md", "shots/a.png"]);
+    assert!(
+        !desktop.app().can_undo(),
+        "a peer's change is its own to undo"
+    );
+}

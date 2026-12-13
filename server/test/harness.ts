@@ -8,6 +8,9 @@ import { Miniflare } from "miniflare";
 const here = dirname(fileURLToPath(import.meta.url));
 const serverRoot = join(here, "..");
 
+/** The sites host the harness's worker serves live HTML pages on. */
+export const SITES_ORIGIN = "http://sites.test";
+
 export interface ServerHarness {
   /** Base URL of the live miniflare instance (real ephemeral port). */
   url: string;
@@ -64,6 +67,8 @@ export interface HarnessOptions {
    * Directory for miniflare to persist D1 / R2 state between boots.
    */
   persistRoot?: string;
+  /** `SITES_ORIGIN`, when not the default `SITES_ORIGIN` host. */
+  sitesOrigin?: string;
 }
 
 /**
@@ -87,6 +92,8 @@ export async function bootServerHarness(
     bindings: {
       BETTER_AUTH_SECRET: "test-secret-please-change",
       BETTER_AUTH_URL: "http://localhost",
+      // Reached with `mf.dispatchFetch`, which hands the worker its URL as is.
+      SITES_ORIGIN: options.sitesOrigin ?? SITES_ORIGIN,
     },
     port: 0,
   });

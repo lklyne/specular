@@ -1,141 +1,17 @@
 //! The web viewer: what a viewer's input may do to a published canvas, and
 //! what the bundle answers for its pages and comments.
-#![expect(
-    clippy::panic,
-    reason = "a helper panics to fail the test it is called from"
-)]
 
 use glam::Vec2;
-use specular_core::{Modifiers, PageId, PixelSize, PointerButton, PointerEventKind};
-use specular_doc::{Annotation, AnnotationAnchor, AnnotationId, Document, Rect};
-use specular_doc::{Entity, FileRef, Kind};
+use specular_core::{Modifiers, PageId, PixelSize};
+use specular_doc::{Annotation, AnnotationId, Document, Rect};
 use specular_interact::{Appearance, ImageState, NoteState};
-use specular_testkit::{document, page, sticky};
-use specular_web::{Access, Mode, Upload, Viewer, key_input};
+use specular_testkit::{document, page};
+use specular_web::{Access, Mode, Upload, Viewer};
 
-const NONE: Modifiers = Modifiers {
-    shift: false,
-    control: false,
-    alt: false,
-    meta: false,
+use crate::support::{
+    NONE, click, drag, key, note, open, published, rect_of, remote_comment, screen, type_text,
+    viewer,
 };
-
-/// A Document `id` at `rect`, showing the markdown file `path`.
-fn note(id: &str, rect: Rect, path: &str) -> Entity {
-    let file = FileRef {
-        file: path.to_owned(),
-        ..FileRef::default()
-    };
-    Entity::new(id, rect, Kind::File(file))
-}
-
-/// A page `p1` at (100, 100) and a sticky `s1` at (700, 100), published.
-fn canvas() -> String {
-    let document = document([
-        page("p1", Rect::new(100.0, 100.0, 400.0, 300.0)),
-        sticky("s1", Rect::new(700.0, 100.0, 200.0, 200.0), "ship it"),
-    ]);
-    published(&document)
-}
-
-#[track_caller]
-fn published(document: &Document) -> String {
-    match document.to_canvas_string() {
-        Ok(text) => text,
-        Err(error) => panic!("the canvas could not be written: {error:?}"),
-    }
-}
-
-#[track_caller]
-fn open(canvas: &str, access: Access, seed: u64) -> Viewer {
-    match Viewer::new(canvas, access, seed) {
-        Ok(viewer) => viewer,
-        Err(error) => panic!("{error}"),
-    }
-}
-
-fn viewer(access: Access) -> Viewer {
-    let mut viewer = open(&canvas(), access, 7);
-    viewer.tick(1_761_500_000_000);
-    viewer.resize(Vec2::new(1200.0, 800.0), 1.0);
-    viewer
-}
-
-/// Where the canvas point `world` is on screen now.
-fn screen(viewer: &Viewer, world: (f32, f32)) -> Vec2 {
-    viewer
-        .app()
-        .session()
-        .camera
-        .world_to_screen(Vec2::new(world.0, world.1))
-}
-
-fn press(viewer: &mut Viewer, at: Vec2) {
-    let kind = PointerEventKind::Down {
-        button: PointerButton::Left,
-        click_count: 1,
-    };
-    viewer.pointer(kind, at, NONE);
-}
-
-fn release(viewer: &mut Viewer, at: Vec2) {
-    let kind = PointerEventKind::Up {
-        button: PointerButton::Left,
-        click_count: 1,
-    };
-    viewer.pointer(kind, at, NONE);
-}
-
-fn drag(viewer: &mut Viewer, from: Vec2, to: Vec2) {
-    press(viewer, from);
-    viewer.pointer(PointerEventKind::Move, (from + to) / 2.0, NONE);
-    viewer.pointer(PointerEventKind::Move, to, NONE);
-    release(viewer, to);
-}
-
-fn click(viewer: &mut Viewer, at: Vec2) {
-    viewer.pointer(PointerEventKind::Move, at, NONE);
-    press(viewer, at);
-    release(viewer, at);
-}
-
-fn key(viewer: &mut Viewer, code: &str, key: &str, modifiers: Modifiers) -> bool {
-    let used = viewer.key(key_input(code, key, true, false, modifiers));
-    viewer.key(key_input(code, key, false, false, modifiers));
-    used
-}
-
-fn type_text(viewer: &mut Viewer, text: &str) {
-    for character in text.chars() {
-        let code = match character {
-            ' ' => "Space".to_owned(),
-            letter => format!("Key{}", letter.to_ascii_uppercase()),
-        };
-        key(viewer, &code, &character.to_string(), NONE);
-    }
-}
-
-fn rect_of(viewer: &Viewer, id: &str) -> Option<Rect> {
-    let entity = viewer
-        .app()
-        .document()
-        .entity(&specular_doc::EntityId::new(id))?;
-    Some(entity.rect)
-}
-
-/// A comment from the server on the canvas point `at`.
-fn remote_comment(id: &str, at: (f64, f64), text: &str) -> Annotation {
-    let mut comment = Annotation::new(
-        AnnotationId::new(id),
-        AnnotationAnchor::Canvas {
-            canvas_x: at.0,
-            canvas_y: at.1,
-        },
-        "2026-10-27T01:00:00.000Z".to_owned(),
-    );
-    text.clone_into(&mut comment.text);
-    comment
-}
 
 #[test]
 fn a_drag_in_pan_mode_moves_the_camera_and_leaves_the_canvas() {
@@ -379,4 +255,49 @@ fn the_canvas_takes_the_browsers_theme_and_the_zoom_menu_zooms() {
     viewer.zoom_step(false);
     viewer.zoom_step(false);
     assert!(viewer.app().session().camera.zoom < 1.0);
+}
+
+#[test]
+fn a_published_site_is_framed_over_its_page_and_takes_the_pointer_once_clicked() {
+    let site = note(
+        "h1",
+        Rect::new(100.0, 100.0, 400.0, 300.0),
+        "demo/index.html",
+    );
+    let mut viewer = open(&published(&document([site])), Access::View, 7);
+    viewer.resize(Vec2::new(1200.0, 800.0), 1.0);
+    assert!(
+        viewer.site_frames().is_empty(),
+        "not framed until published"
+    );
+    viewer.set_sites(["demo/index.html".to_owned(), "demo/style.css".to_owned()]);
+
+    let frame = |viewer: &Viewer| viewer.site_frames()[0].clone();
+    let zoom = viewer.app().session().camera.zoom;
+    let placed = frame(&viewer);
+    assert_eq!(placed.file, "demo/index.html");
+    assert_eq!(placed.origin, screen(&viewer, (100.0, 100.0)));
+    assert_eq!((placed.viewport.width, placed.viewport.height), (400, 300));
+    assert!((placed.scale - zoom).abs() < 1e-5);
+    assert!(placed.visible && !placed.active);
+
+    // A drag over it pans, and the frame moves with the canvas.
+    let middle = screen(&viewer, (300.0, 250.0));
+    drag(&mut viewer, middle, middle + Vec2::new(-90.0, 30.0));
+    assert_eq!(
+        frame(&viewer).origin,
+        placed.origin + Vec2::new(-90.0, 30.0)
+    );
+
+    let middle = screen(&viewer, (300.0, 250.0));
+    click(&mut viewer, middle);
+    assert!(frame(&viewer).active, "a click hands it the pointer");
+    click(&mut viewer, middle + Vec2::new(500.0, 0.0));
+    assert!(!frame(&viewer).active, "a click beside it takes it back");
+    click(&mut viewer, middle);
+    key(&mut viewer, "Escape", "Escape", NONE);
+    assert!(!frame(&viewer).active, "and so does Escape");
+
+    drag(&mut viewer, middle, middle + Vec2::new(3000.0, 0.0));
+    assert!(!frame(&viewer).visible, "panned out of view");
 }

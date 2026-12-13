@@ -89,7 +89,11 @@ pub fn update(app: &mut App, event: Event) -> Vec<Effect> {
             space::file_changed(app, &canvas, *document, &mut effects);
         }
         Event::Clipboard(content) => clipboard::on_read(app, content, &mut effects),
-        Event::FilesDropped { files, screen } => drop::on_drop(app, &files, screen, &mut effects),
+        Event::FilesDropped { files, screen } => {
+            if app.caps.files {
+                drop::on_drop(app, &files, screen, &mut effects);
+            }
+        }
         Event::ElementAt {
             page,
             point,
@@ -105,6 +109,8 @@ pub fn update(app: &mut App, event: Event) -> Vec<Effect> {
         Event::Control(id, keys) => crate::panel::activate_control(app, &id, keys, &mut effects),
         Event::ContextMenu(screen) => crate::panel::open_menu_at(app, screen),
         Event::ShellChrome => app.session.panel = crate::PanelUi::drawn_by_shell(),
+        Event::FloatingChrome => app.session.panel = crate::PanelUi::floating(),
+        Event::ShellCaps(caps) => app.caps = caps,
         Event::ChromeLayout => app.session.panel.chrome_covers = true,
         Event::LayoutsLoaded(read) => app.chrome.load(*read),
         Event::KeymapLoaded(keymap) => app.keymap = keymap,
@@ -126,6 +132,7 @@ pub fn update(app: &mut App, event: Event) -> Vec<Effect> {
         Event::AgentAct(act) => crate::presence::on_act(app, act, &mut effects),
         Event::Api(call) => api::run(app, call, &mut effects),
         Event::Share(event) => crate::shared::on_event(app, event, &mut effects),
+        Event::GuestComments(comments) => crate::guest_comments::show(app, comments),
     }
     // The person moving the camera takes it back from a follow.
     if by_person && app.session.camera != camera {
@@ -173,7 +180,9 @@ pub fn update(app: &mut App, event: Event) -> Vec<Effect> {
     if !ticks {
         cursor::refresh(app, &mut effects);
     }
+    crate::shared_assets::settle(app, &mut effects);
     crate::shared::flush(app, &mut effects);
+    crate::peers::settle(app, &mut effects);
     effects
 }
 
@@ -206,6 +215,9 @@ fn set_tool_variant(app: &mut App, patch: ToolDefaultPatch, effects: &mut Vec<Ef
 
 #[expect(clippy::too_many_lines, reason = "one arm per action")]
 pub(crate) fn run_action(app: &mut App, action: Action, effects: &mut Vec<Effect>) {
+    if !app.caps.allows(&action) {
+        return;
+    }
     match action {
         // Escape puts a field's old value back before it does anything else,
         // and closes an open dropdown before it backs out of anything.
@@ -396,6 +408,7 @@ fn on_tick(app: &mut App, unix_ms: u64, effects: &mut Vec<Effect>) {
     crate::showing::turn::on_tick(app);
     sync::on_tick(app, effects);
     crate::presence::on_tick(app, effects);
+    crate::peers::on_tick(app);
     crate::presence::follow::on_tick(app, elapsed);
     crate::flick::on_tick(app, effects);
     crate::overlays::on_tick(app);

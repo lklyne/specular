@@ -29,7 +29,8 @@ pub(crate) enum Orphan {
 }
 
 /// Copies of everything in `scope`, `delta` away from the originals, with
-/// fresh ids. `None` when there is nothing to copy.
+/// fresh ids. `None` when there is nothing to copy. What the shell could
+/// not host a copy of is left out.
 ///
 /// The copies keep their order in the stack and go in front. A copy stays in
 /// its group unless the group is copied too, in which case it joins the
@@ -41,7 +42,12 @@ pub(crate) enum Orphan {
 /// that page's copy when the page is copied with it, and is otherwise left
 /// free for placement to decide (`anchor::placed_copies`).
 pub(crate) fn copies(app: &mut App, scope: &SelectionScope, delta: DVec2) -> Option<Copies> {
-    let copied = |id: &EntityId| scope.operands.contains(id);
+    let caps = app.caps;
+    let hostable = (app.document.entities())
+        .filter(|entity| caps.copies(entity))
+        .map(|entity| entity.id.clone())
+        .collect::<std::collections::HashSet<_>>();
+    let copied = |id: &EntityId| scope.operands.contains(id) && hostable.contains(id);
     let ids = fresh_ids(app, |app| needed(&app.document, copied));
     let at = app.document.stack_len();
     let source = Source {

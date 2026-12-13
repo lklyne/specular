@@ -146,6 +146,8 @@ struct Pulse {
     zoom_moving: bool,
     animation_frames: u64,
     agent_cursors: u64,
+    /// A quiet peer's cursor is dropped on the clock.
+    peer_cursors: u64,
     /// A hover card opens and closes on the clock.
     overlays: usize,
 }
@@ -158,6 +160,7 @@ impl Pulse {
             zoom_moving: app.zoom_moving(),
             animation_frames: app.animation_epoch(),
             agent_cursors: app.agent_cursor_epoch(),
+            peer_cursors: app.peer_cursor_epoch(),
             overlays: app.overlays().len(),
         }
     }
