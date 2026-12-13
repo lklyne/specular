@@ -26,9 +26,13 @@ pub struct CheckReport {
     /// The lines it showed with `notify`, `level: text` each.
     pub notices: Vec<String>,
     /// What is wrong though it rendered: an icon name with no glyph, in
-    /// `mod.json` or drawn, and an `api` lower than what it uses. Each
-    /// fails the check.
+    /// `mod.json` or drawn, and an `api` lower than what it is seen to use.
+    /// Each fails the check.
     pub problems: Vec<String>,
+    /// What may be wrong: a use past its `api` seen where the checker
+    /// could not read the script to its end, and an import it could not
+    /// follow. They do not fail the check.
+    pub warnings: Vec<String>,
 }
 
 /// A host that runs nothing and remembers what it was asked.
@@ -115,11 +119,13 @@ pub fn check(
         .chain(drawn);
     let mut problems: Vec<String> = icons.filter_map(|icon| unknown_icon(&icon)).collect();
     problems.dedup();
-    problems.extend(understated_api(dir, &manifest));
+    let (api, warnings) = understated_api(dir, manifest.api);
+    problems.extend(api);
     Ok(CheckReport {
         tree,
         runs: recorder.runs.take(),
         notices: recorder.notices.take(),
         problems,
+        warnings,
     })
 }

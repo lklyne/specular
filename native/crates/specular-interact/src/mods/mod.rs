@@ -65,4 +65,4 @@ pub(crate) use self::stand_in::{
 pub(crate) use self::state::{mod_items_json, tool_json};
 pub use self::tool::{ModStroke, ModToolId, StrokePhase, tool_is_live};
 pub(crate) use self::tool::{begin_stroke, cancel_stroke, drag_stroke, finish_stroke};
-pub use self::versions::{ADDED, Feature, added_in};
+pub use self::versions::{ADDED, ArgKeys, Feature, added_in, manifest_keys, palette_runs};

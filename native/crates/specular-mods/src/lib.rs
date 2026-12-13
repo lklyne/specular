@@ -45,7 +45,7 @@ pub use check::{CheckReport, check, fresh_state};
 pub use chrome::chrome_colors;
 pub use components::{Build, Components, HOST_COMPONENTS};
 pub use host::{Hosting, MODULE, ModHost, RunError, specular_module};
-pub use lint::{take_unknown_icons, understated_api, unknown_icon};
+pub use lint::{least_api, take_unknown_icons, understated_api, unknown_icon};
 pub use manifest::read_manifest;
 pub use reads::Reads;
 pub use runner::{Mod, ModStats};

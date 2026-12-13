@@ -531,25 +531,40 @@ publishes the `call` key, `{command, number, args}`: act once per `number`.
 `icon` is one of the app's glyphs by its kebab-case name (the list is
 under `Icon` in "Host components").
 
-**Versions.** `api` is `1` (1.0), `"1.1"`, `"1.2"` (the whole window,
-above), `"1.3"` (chat threads anywhere, below), `"1.4"` (shapes, below),
-`"1.5"` (agents), `"1.6"` (a tool's `stroke`, `tool.stroke`, brush paths),
-`"1.7"` (projects, below), `"1.8"` (sidebar sections, below), `"1.9"`
-(sidebar menus: `menu.open {target: canvas}`, a canvas row's `renaming`,
-`Field {control}`), `"1.10"` (hover cards: `overlay.hover`,
-`overlay.unhover`), `"1.11"` (the `Tip` component, `hoverColor` and
-`group` on `Icon`), `"1.12"` (the `sidebar` material, a block's
-`material` in its props), `"1.13"` (rounded boxes: a row, column or
-stack's `radius`, `"radius": "concentric"`, a block's `background` in its
-props), `"1.14"` (themes: `corner(points)`, a theme folder's own mods) or
-`"1.15"` (comment drafts: `draft` in `chat/context`, `chat.drop-draft`,
-`dismiss: outside` on `overlay.open`). Declare the highest version whose
-features the mod uses. The shipped mods do, so a clone starts with a true
-`api`. `specular mod check` fails a mod whose `api` is lower than what it
-can see the mod use: the names imported from `specular`, the commands and
-keys named by a literal in `run("…")` and `state("…")`, and `mod.json`'s
-keys. What a version added to a command's arguments or a key's fields
-(`menu.open {target: canvas}`, `hoverColor`, `draft`) it cannot see.
+**Versions.** `api` is `1` (1.0), `"1.1"` (mod items, tools and
+commands), `"1.2"` (the whole window, above; also `window.close`,
+`window.zoom`, `look()`, `Pattern`, `Swatch`, and `item.add` with no `x`
+or `y`), `"1.3"` (chat threads anywhere, below; also `Popover`), `"1.4"`
+(shapes, below), `"1.5"` (agents; also `Material`), `"1.6"` (a tool's
+`stroke`, `tool.stroke`, brush paths), `"1.7"` (projects, below), `"1.8"`
+(sidebar sections, below), `"1.9"` (sidebar menus: `menu.open`, a canvas
+row's `renaming`, `Field {control}`), `"1.10"` (hover cards:
+`overlay.hover`, `overlay.unhover`), `"1.11"` (the `Tip` component,
+`hoverColor` and `group` on `Icon`), `"1.12"` (the `sidebar` material, a
+block's `material` in its props), `"1.13"` (rounded boxes: a row, column
+or stack's `radius`, `"radius": "concentric"`, a block's `background` in
+its props), `"1.14"` (themes: `corner(points)`, a theme folder's own mods)
+or `"1.15"` (comment drafts: `draft` in `chat/context`, `chat.drop-draft`,
+`dismiss: outside` on `overlay.open`; `share.generate`, `Spinner`).
+Declare the highest version whose features the mod uses. The shipped mods
+do, so a clone starts with a true `api`.
+
+`specular mod check` fails a mod whose `api` is lower than what it sees the
+mod use. It reads `mod.json` for the keys present, however empty or false
+(`"starts_off": false` is a 1.8 key: an older app refuses the file for
+having it), and the commands its `palette` runs. It reads `main.js` and
+every script `main.js` reaches by a relative `import` (`.js` or `.mjs`) as
+code, so a comment, a string or a script nothing imports counts for
+nothing. In them it sees the names imported from `specular` (`import { run
+as go }` and `import * as s` included), and each `run` or `state` call
+whose first argument is a literal, with the keys of an object literal
+passed as the second (`chat.new-thread {id}` is 1.3 though
+`chat.new-thread` is 1.2). A use it saw where it could not tell code from
+text, and an import it could not follow (a computed path, a file outside
+the mod's folder), is a `warning:` line that does not fail the check. It
+cannot see a name built at run time (`run(name)`, `state(key)`), what a
+version added to a value or a key's fields (`hoverColor`, `draft`), or a
+`run` passed around under another name.
 A mod loads on an app of the same generation whose
 revision is at least its own.
 

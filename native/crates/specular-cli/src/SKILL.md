@@ -59,8 +59,9 @@ started with `SPECULAR_NATIVE_CONFIG_DIR` naming another folder:
   last there is the version this app speaks. The shipped mods declare
   theirs this way, so a clone starts with a true `api`; raise it when you
   use something newer. `specular mod check` fails a mod whose `api` is lower
-  than a function, component, command, state key or `mod.json` key it can
-  see the mod use, and names both versions. A mod that declares a higher
+  than a function, component, command, argument, state key or `mod.json`
+  key it sees in code (not in comments, strings or scripts `main.js` never
+  imports), and names both versions; a use it is unsure of is a `warning:`. A mod that declares a higher
   one does not load, and its error says to update Specular.
   Unknown fields are refused, and the error says which.
 - A mod renders from state only. `state(key)` subscribes it to that key; it

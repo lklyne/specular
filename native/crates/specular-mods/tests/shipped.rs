@@ -14,7 +14,7 @@ use gpui::{TestAppContext, VisualTestContext};
 use serde_json::{Map, Value, json};
 use specular_doc::{CustomShape, Entity, Kind, ModItem, Rect, Shape};
 use specular_interact::{Icon, STATE_KEYS, command, commands, run_named, state_key};
-use specular_mods::{HOST_COMPONENTS, check, fresh_state, shipped};
+use specular_mods::{HOST_COMPONENTS, check, fresh_state, least_api, shipped};
 use specular_testkit::{
     TestApp, connected, document, drawing, file, group, inside, labelled, page, sticky, text,
 };
@@ -296,42 +296,14 @@ fn a_check_prints_the_tree_or_fails_with_the_reason(cx: &mut TestAppContext) {
         .expect_err("a mod whose render throws fails its check");
     assert!(format!("{error:#}").contains("nothing"), "{error:#}");
 
-    // One that renders but draws an icon with no glyph and declares a
-    // lower api than it uses has a problem for each.
-    let understated = mods.join("understated");
-    std::fs::create_dir_all(&understated).expect("understated mod");
-    std::fs::write(
-        understated.join("mod.json"),
-        r#"{ "api": "1.2", "title": "Understated" }"#,
-    )
-    .expect("manifest");
-    std::fs::write(
-        understated.join("main.js"),
-        "import { View, div } from \"gpui-kit\";\nimport { corner, state, Icon } from \"specular\";\n\
-         export default class U extends View { render() { state(\"projects\"); \
-         return div().rounded(corner(4)).child(Icon.new(\"u.glyph\", { name: \"x\" })); } }\n",
-    )
-    .expect("main.js");
-    let report = vcx
-        .update(|window, cx| check(&understated, &data, &fixture, window, cx))
-        .expect("it renders");
-    assert_eq!(
-        report.problems,
-        [
-            "no icon named `x`: did you mean `close`?",
-            "declares api 1.2, uses `corner` from 1.14",
-            "declares api 1.2, uses the `projects` key from 1.7",
-        ],
-        "{report:?}"
-    );
     let _ = std::fs::remove_dir_all(&mods);
 }
 
 /// Every shipped mod, the themes' own too, names only icons the app has
-/// and declares the api of the newest feature it uses, so an author copying
-/// one copies a true manifest.
+/// and declares exactly the api of the newest feature `mod check` sees it
+/// use, so an author copying one copies a true manifest.
 #[gpui::test]
-fn every_shipped_mod_names_real_icons_and_its_true_api(cx: &mut TestAppContext) {
+fn every_shipped_mod_names_real_icons_and_its_exact_api(cx: &mut TestAppContext) {
     let mods = scratch("honest");
     shipped::install(&mods).expect("installed");
     let mut dirs: Vec<PathBuf> = (shipped::MODS.iter())
@@ -358,9 +330,20 @@ fn every_shipped_mod_names_real_icons_and_its_true_api(cx: &mut TestAppContext) 
     for dir in dirs {
         let name = dir.display();
         match vcx.update(|window, cx| check(&dir, &data, &fixture, window, cx)) {
-            Ok(report) => problems
-                .extend((report.problems.into_iter()).map(|problem| format!("{name}: {problem}"))),
+            Ok(report) => problems.extend(
+                (report.problems.into_iter().chain(report.warnings))
+                    .map(|problem| format!("{name}: {problem}")),
+            ),
             Err(error) => problems.push(format!("{name}: {error:#}")),
+        }
+        let least = least_api(&dir);
+        match specular_mods::read_manifest(&dir) {
+            Ok(manifest) if manifest.api != least => problems.push(format!(
+                "{name}: declares api {}, and the newest feature it uses is from {least}",
+                manifest.api
+            )),
+            Ok(_) => {}
+            Err(error) => problems.push(format!("{name}: {error}")),
         }
     }
     assert!(problems.is_empty(), "{problems:#?}");

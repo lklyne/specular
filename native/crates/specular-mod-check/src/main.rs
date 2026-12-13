@@ -100,6 +100,9 @@ fn run(args: &Args) -> anyhow::Result<()> {
     for notice in &report.notices {
         println!("notice: {notice}");
     }
+    for warning in &report.warnings {
+        eprintln!("warning: {warning}");
+    }
     for problem in &report.problems {
         eprintln!("problem: {problem}");
     }

@@ -1,0 +1,235 @@
+//! Whether a mod's `api` is as high as what it can be seen to use: the
+//! keys present in its `mod.json`, the commands its palette runs, and, in
+//! `main.js` and each script it imports by a relative path, the names it
+//! imports from `specular` and its `run` and `state` calls whose first
+//! argument is a literal. The scripts are read as tokens, so a comment, a
+//! string or a script nothing imports is never taken for a use.
+
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
+use serde_json::Value;
+use specular_interact::mods::{
+    ADDED, ApiVersion, ArgKeys, FILE, Feature, added_in, manifest_keys, palette_runs,
+};
+
+use super::lex::{Lexed, lex};
+use super::script::{Reading, read};
+
+/// The script a mod is loaded from.
+const ENTRY: &str = "main.js";
+
+/// What a mod uses past 1.0, each as the version that added it and what
+/// it is.
+#[derive(Debug, Default)]
+struct Uses {
+    /// Seen as code, or as a key of `mod.json`.
+    sure: Vec<(ApiVersion, String)>,
+    /// Seen in a script the checker could not read to its end, with that
+    /// script: past an unclosed comment or literal, code may be text.
+    unsure: Vec<(ApiVersion, String, String)>,
+    /// What the checker could not follow, said whole.
+    unread: Vec<String>,
+}
+
+impl Uses {
+    fn note(&mut self, feature: Feature<'_>, unsure_in: Option<&str>) {
+        let Some(added) = added_in(feature) else {
+            return;
+        };
+        // An argument dated whatever its value is named without the value.
+        let feature = match feature {
+            Feature::Arg(command, key, Some(_))
+                if added_in(Feature::Arg(command, key, None)) == Some(added) =>
+            {
+                Feature::Arg(command, key, None)
+            }
+            other => other,
+        };
+        match unsure_in {
+            None => self.sure.push((added, feature.to_string())),
+            Some(file) => self
+                .unsure
+                .push((added, feature.to_string(), file.to_owned())),
+        }
+    }
+
+    /// A command run with `args`, which are all its arguments when
+    /// `whole`.
+    fn run(&mut self, name: &str, args: &ArgKeys, whole: bool, unsure_in: Option<&str>) {
+        self.note(Feature::Command(name), unsure_in);
+        for (key, value) in args {
+            self.note(Feature::Arg(name, key, value.as_deref()), unsure_in);
+        }
+        if !whole {
+            return;
+        }
+        for (known, _) in ADDED {
+            if let Feature::Without(command, key) = *known
+                && command == name
+                && !args.iter().any(|(given, _)| given == key)
+            {
+                self.note(*known, unsure_in);
+            }
+        }
+    }
+}
+
+/// What `specular mod check` says of the mod in `dir`'s `api`: a
+/// problem for each use it is sure of past the `declared` version, and a
+/// warning for each it is not sure of and for what it could not read.
+pub fn understated_api(dir: &Path, declared: ApiVersion) -> (Vec<String>, Vec<String>) {
+    let uses = uses(dir);
+    let mut problems: Vec<(ApiVersion, String)> = (uses.sure.into_iter())
+        .filter(|(added, _)| *added > declared)
+        .collect();
+    problems.sort_unstable_by(|a, b| b.cmp(a));
+    problems.dedup();
+    let sure: BTreeSet<&str> = problems.iter().map(|(_, what)| what.as_str()).collect();
+    let mut unsure: Vec<(ApiVersion, String, String)> = (uses.unsure.into_iter())
+        .filter(|(added, what, _)| *added > declared && !sure.contains(what.as_str()))
+        .collect();
+    unsure.sort_unstable_by(|a, b| b.cmp(a));
+    unsure.dedup();
+    let warnings = (unsure.into_iter())
+        .map(|(added, what, file)| {
+            format!(
+                "declares api {declared}, may use {what} from {added}: seen in `{file}` after a \
+                 comment or literal the checker could not find the end of, so it may be text"
+            )
+        })
+        .chain(uses.unread)
+        .collect();
+    let problems = (problems.into_iter())
+        .map(|(added, what)| format!("declares api {declared}, uses {what} from {added}"))
+        .collect();
+    (problems, warnings)
+}
+
+/// The least `api` the mod in `dir` can declare for all the checker is
+/// sure it uses: 1.0 when it uses nothing added since.
+pub fn least_api(dir: &Path) -> ApiVersion {
+    let first = ApiVersion {
+        generation: 1,
+        revision: 0,
+    };
+    (uses(dir).sure.into_iter())
+        .map(|(added, _)| added)
+        .fold(first, ApiVersion::max)
+}
+
+fn uses(dir: &Path) -> Uses {
+    let mut uses = Uses::default();
+    let manifest = std::fs::read_to_string(dir.join(FILE))
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .unwrap_or(Value::Null);
+    for key in manifest_keys(&manifest) {
+        uses.note(Feature::Manifest(&key), None);
+    }
+    for (run, args) in palette_runs(&manifest) {
+        uses.run(&run, &args, true, None);
+    }
+    for (file, lexed, reading) in scripts(dir, &mut uses.unread) {
+        let unsure_in = (!lexed.whole).then_some(file.as_str());
+        script_uses(&mut uses, &reading, unsure_in);
+    }
+    uses
+}
+
+fn script_uses(uses: &mut Uses, reading: &Reading, unsure_in: Option<&str>) {
+    for name in &reading.imports {
+        uses.note(Feature::Import(name), unsure_in);
+    }
+    for call in &reading.calls {
+        // A template's text before its `${}` is the start of a name: only
+        // the part up to its last separator is sure.
+        let sep = if call.function == "run" { '.' } else { '/' };
+        let name = if call.prefix {
+            match call.name.rfind(sep) {
+                Some(end) => &call.name[..=end],
+                None => continue,
+            }
+        } else {
+            call.name.as_str()
+        };
+        if call.function == "run" {
+            uses.run(name, &call.args, call.whole, unsure_in);
+        } else {
+            uses.note(Feature::Key(name), unsure_in);
+        }
+    }
+}
+
+/// `main.js` and each script it reaches by relative imports, as the path
+/// from `dir`, its tokens and what it uses. What cannot be followed is
+/// said in `unread`.
+fn scripts(dir: &Path, unread: &mut Vec<String>) -> Vec<(String, Lexed, Reading)> {
+    let Ok(root) = dir.canonicalize() else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    let mut seen = BTreeSet::new();
+    let mut queue = vec![root.join(ENTRY)];
+    while let Some(path) = queue.pop() {
+        if !seen.insert(path.clone()) {
+            continue;
+        }
+        let shown = shown(&root, &path);
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        let lexed = lex(&text);
+        let reading = read(&lexed.tokens);
+        if reading.unfollowed > 0 {
+            unread.push(format!(
+                "`{shown}` imports a module by a computed path: what that module uses is not checked"
+            ));
+        }
+        let base = path.parent().unwrap_or(&root).to_path_buf();
+        for spec in &reading.relative {
+            match resolve(&base, spec) {
+                Some(next) if next.starts_with(&root) => queue.push(next),
+                Some(_) => unread.push(format!(
+                    "`{shown}` imports `{spec}` from outside the mod's folder: what it uses is not checked"
+                )),
+                None => {}
+            }
+        }
+        out.push((shown, lexed, reading));
+    }
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out
+}
+
+/// The script `spec` names from a script in `base`: the file itself, or
+/// with `.js` or `.mjs` added. `None` for a file that is no script.
+fn resolve(base: &Path, spec: &str) -> Option<PathBuf> {
+    let named = base.join(spec);
+    let found = [
+        named.clone(),
+        with_ext(&named, "js"),
+        with_ext(&named, "mjs"),
+    ]
+    .into_iter()
+    .find(|path| path.is_file())?
+    .canonicalize()
+    .ok()?;
+    (found.extension())
+        .is_some_and(|ext| ext == "js" || ext == "mjs")
+        .then_some(found)
+}
+
+fn with_ext(path: &Path, ext: &str) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(".");
+    name.push(ext);
+    PathBuf::from(name)
+}
+
+fn shown(root: &Path, path: &Path) -> String {
+    path.strip_prefix(root)
+        .unwrap_or(path)
+        .to_string_lossy()
+        .into_owned()
+}
