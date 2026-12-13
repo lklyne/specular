@@ -7,6 +7,7 @@
 //! puts the old value back. Either way the keys go back to the canvas.
 
 use std::collections::HashMap;
+use std::time::{Duration, Instant};
 
 use gpui_kit::component::input::{Escape, Input, InputEvent, InputState};
 use gpui_kit::component::{Sizable as _, h_flex};
@@ -32,13 +33,34 @@ struct Held {
     _events: Subscription,
 }
 
+/// How long a field asked to be given the keys has to be drawn. One not
+/// drawn by then (its row hidden, or not drawn at all) never takes them: a
+/// request left over would take the keys whenever it showed up later.
+const WANTED_FOR: Duration = Duration::from_secs(1);
+
 /// The fields on screen, by name, the one opened in place of a label, and
-/// the one `update` asked to be given the keys when it is next drawn.
+/// the one `update` asked to be given the keys when it is next drawn, with
+/// when it asked.
 #[derive(Default)]
 struct Fields {
     held: HashMap<ControlId, Held>,
     inline: Option<ControlId>,
-    wanted: Option<ControlId>,
+    wanted: Option<(ControlId, Instant)>,
+}
+
+impl Fields {
+    /// The field asked to be given the keys, while it still may be.
+    fn wanted(&self) -> Option<&ControlId> {
+        (self.wanted.as_ref())
+            .filter(|(_, at)| at.elapsed() < WANTED_FOR)
+            .map(|(id, _)| id)
+    }
+}
+
+/// Whether `id` names a canvas's name field in the sidebar, which opens in
+/// place of its row's label in whichever sidebar draws the row.
+fn in_a_row(id: &ControlId) -> bool {
+    id.as_str().starts_with("sidebar.")
 }
 
 impl Global for Fields {}
@@ -129,9 +151,23 @@ fn input_of(model: &Field, window: &mut Window, cx: &mut App) -> Entity<InputSta
 
 /// Asks for the field `id` to be given the keys, with its text selected,
 /// when this frame draws it: what Command+L and a new tab ask of the
-/// address field.
+/// address field, and a rename of a sidebar row. One not drawn in time is
+/// let go, and the app told the field closed, so the edit it began for it
+/// does not take the keys unseen.
 pub(super) fn want(id: ControlId, cx: &mut App) {
-    cx.default_global::<Fields>().wanted = Some(id);
+    let at = Instant::now();
+    cx.default_global::<Fields>().wanted = Some((id.clone(), at));
+    cx.spawn(async move |cx| {
+        cx.background_executor().timer(WANTED_FOR).await;
+        cx.update(|cx| {
+            let fields = cx.default_global::<Fields>();
+            if fields.wanted.as_ref() == Some(&(id.clone(), at)) {
+                fields.wanted = None;
+                canvas::dispatch(Event::FieldClosed(id));
+            }
+        });
+    })
+    .detach();
 }
 
 /// The input of `model` alone, as wide as what it is put in. `address` is
@@ -189,8 +225,16 @@ fn input_styled(
 ) -> AnyElement {
     let input = input_of(model, window, cx);
     let fields = cx.default_global::<Fields>();
-    if fields.wanted.as_ref() == Some(&model.id) {
+    if fields.wanted() == Some(&model.id) {
         fields.wanted = None;
+        if in_a_row(&model.id) {
+            fields.inline = Some(model.id.clone());
+        }
+        eprintln!(
+            "TRACE field focused {:?} t={:?}",
+            model.id,
+            std::time::Instant::now()
+        );
         input.update(cx, |state, cx| {
             state.focus(window, cx);
             state.select_all(window, cx);
@@ -328,9 +372,11 @@ pub(super) fn is_focused(id: &ControlId, window: &Window, cx: &mut App) -> bool 
     input.is_some_and(|input| input.read(cx).focus_handle(cx).is_focused(window))
 }
 
-/// Whether `id` is the field opened in place of its label.
+/// Whether `id` is the field opened in place of its label, or a row's
+/// name asked to be given the keys, which opens there to take them.
 pub(super) fn is_inline(id: &ControlId, cx: &mut App) -> bool {
-    cx.default_global::<Fields>().inline.as_ref() == Some(id)
+    let fields = cx.default_global::<Fields>();
+    fields.inline.as_ref() == Some(id) || (in_a_row(id) && fields.wanted() == Some(id))
 }
 
 /// Opens `model` in place of its label, with its text selected.
