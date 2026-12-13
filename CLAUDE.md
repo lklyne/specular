@@ -91,8 +91,8 @@ undo is a stack of inverses (ADR 0041).
 
 The crates and their dependency direction are in `native/README.md`. The rules:
 
-- `specular-core`, `-doc`, `-agent`, `-interact`, `-scene` and `-api` do no
-  GPU, window, CEF or file I/O. Only `specular-shell` and `specular-cef` do I/O.
+- `specular-core`, `-doc`, `-agent`, `-sync`, `-interact`, `-scene` and
+  `-api` do no GPU, window, CEF or file I/O. Only `specular-shell` and `specular-cef` do I/O.
 - A new effect gets its runner once, in the runtime (`specular-shell/src/app/`).
 - `specular-cef-helper` depends on `cef` alone; each crate linked into it is
   paid for five times in the bundle.

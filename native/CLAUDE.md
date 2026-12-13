@@ -25,8 +25,10 @@ Event -> update(&mut App, Event) -> Vec<Effect>     pure, no I/O
   `Document` for editing it from several places at once (ADR 0048).
   Local commands go out as yrs updates and peers' updates come in as
   commands. Interact's `shared` module holds one per shared canvas in
-  place of the plain `History`, and the shell carries `Effect::ShareSend`
-  (no transport yet).
+  place of the plain `History`. The shell carries `Effect::ShareSend` to
+  the canvas's live room (ADR 0050): `specular-shell/src/share/` holds the
+  room's websocket on a thread of its own, and `app/share_run.rs` runs the
+  share effects.
 - `specular-scene` owns the `Scene` display list and `view`, one module per
   kind under `src/view/`.
 - `specular-web` is the view-and-comment web viewer (ADR 0049): an `App`
@@ -355,9 +357,11 @@ A mod (ADR 0055) is a folder of `mod.json` and `main.js`, run by
   key it read moved. The window's side is `src/kit/mods.rs`,
   `src/kit/mods/host.rs` and `src/kit/view/mod_bar.rs` (where each mod is
   drawn); the menu mod is placed in `view/canvas_menu.rs`.
-- **The shipped mods.** `default` draws every panel with a mod:
-  `toolbar`, `tabs`, `share`, `toast`, `sidebar`, `dock`, `palette`,
-  `chat` and `menu`; `welcome` is opt-in; `confirm` and `prompt` are dialogs any mod
+- **The shipped mods.** `default` draws every panel but chat with a mod:
+  `toolbar`, `tabs`, `share`, `toast`, `sidebar`, `dock`, `palette` and
+  `menu`. Its chat block is the app's own panel (`{"panel": "chat"}`), as
+  in `classic` and `retro`, until the `chat` mod draws markdown, tool rows
+  and artifact cards; `welcome` is opt-in; `confirm` and `prompt` are dialogs any mod
   opens, `status` is a status bar (`retro` places it), and `star` is the example
   mod shape. A text field in a mod is the `Field` host component
   (`kit/mods/text_field.rs`), its text on `shared/field/<id>`.

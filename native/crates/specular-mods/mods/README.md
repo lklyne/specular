@@ -276,20 +276,20 @@ the window keeps an even margin of glass round its corners, full screen
 too. The shipped `default` layout is this look: the root's sidebar
 material under everything, the sidebar on it with no fill (its props name
 the material), and the rest in a `card` column 4 points in from the window
-(`"padding": 4` on `main`), with `"radius": "concentric"`:
+(`"padding": 4` on the root), with `"radius": "concentric"`:
 
 ```json
-{ "id": "root", "type": "row", "material": "sidebar", "children": [
+{ "id": "root", "type": "row", "material": "sidebar", "padding": 4, "gap": 2, "children": [
   { "id": "sidebar", "type": "block", "size": { "px": 256 },
     "content": { "mod": "sidebar", "props": { "material": "sidebar" } } },
-  { "id": "main", "type": "column", "padding": 4, "children": [
+  { "id": "main", "type": "column", "children": [
     { "id": "card", "type": "column", "radius": "concentric", "children": [
       { "id": "tabs", "type": "block", "size": { "px": 38 }, "background": "toolbar",
         "content": { "mod": "tabs" } },
       { "id": "body", "type": "row", "children": [ ".." ] } ] } ] } ] }
 ```
 
-Leave out the root's material, `main`'s padding and the card's radius
+Leave out the root's material and padding and the card's radius
 for a look that runs to the window's edges.
 
 ```json
@@ -901,9 +901,10 @@ guide nor the types, assume a mod can't do it.
 app's: a mod can't draw into it, change selection outlines, handles,
 snapping or hit-testing. The settings window, the macOS menu bar, the page
 inspector and the page tools' own popups stay the app's. The shipped panel
-mods cover the common paths; the app's own panels still do more (dragging
-rows, a canvas row's menu, images and comment chips in the composer,
-markdown in the transcript), so `default` keeps them until the mods catch up.
+mods cover the common paths. The app's own chat panel still does more
+(markdown, tool rows and artifact cards in the transcript), so `default`
+places it, not the chat mod, until the mod catches up; every other panel
+in `default` is a mod.
 Threads are read for the active canvas only: a thread of another canvas
 reads `null` until that canvas shows, and a thread is sent the panel's
 context (the canvas and the selection) whichever view sent to it.

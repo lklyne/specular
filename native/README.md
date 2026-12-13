@@ -43,6 +43,7 @@ tests and the headless modes below need no window.
 | `specular-core` | lib | Camera math, the f32 `Point`, `Size` and `Rect`, the page model, the `PageSource` and `PageFrame` contracts, the input model, the text-measure trait, the synthetic page source, the locator scoring for interaction sync |
 | `specular-doc` | lib | The typed `Document`: entities, edges, annotations, `Command`s with inverses, `History`, and the `.canvas` reader and writer |
 | `specular-agent` | lib | The agent thread model: the `Threads` store, the thread files' shape, the prompts, the `claude` stream parser, repo bindings. Pure |
+| `specular-sync` | lib | `CanvasSync`, a yrs mirror of one canvas's `Document` (ADR 0048): local commands out as yrs updates, peers' updates in as commands, and undo that reverts only local edits. Pure |
 | `specular-interact` | lib | `App`, `Session`, `Space`, `Event`, `Effect`, `Action`, `Tool`, `Gesture`, hit-test, `update`, the text editor, the key binding table, and every panel model (toolbar, dock, sidebar, menus, chat, settings, first run) |
 | `specular-scene` | lib | The `Scene` display list, `view` with one module a kind, the markdown parser, and the panel glyphs as SVG for the Kit |
 | `specular-api` | lib | The HTTP API with the socket taken off: a request and `&App` in, a read answer or an `Event::Api` out. Also the per-page CDP routing, and the JSON both ends share (`wire.rs`) |
@@ -50,6 +51,8 @@ tests and the headless modes below need no window.
 | `specular-compositor` | lib | The wgpu renderer. Draws a `Scene` over the dot grid in one 4x multisampled pass: page textures, SDF shapes, glyphon text, lyon paths. Imports page IOSurfaces with no copy on macOS. Implements the text measure |
 | `specular-prism` | lib | The Prism, the thread avatar, rendered on wgpu from three's own WGSL at parity with the web build (ADR 0047). Depends on wgpu alone |
 | `specular-cef` | lib | The CEF offscreen `PageSource` (feature `cef`) and the CEF-free helpers it is built from. See [`crates/specular-cef/README.md`](crates/specular-cef/README.md) |
+| `specular-cef-helper` | bin | The executable inside each `Helper*.app`: loads the CEF framework and runs one Chromium child process. Depends on `cef` alone |
+| `specular-web` | cdylib + rlib | The view-and-comment web viewer (ADR 0049): a published canvas drawn by the compositor in a browser. Its rules (`Viewer`) are tested natively; the browser half builds only for wasm32 |
 | `specular-shell` | lib + bin | The library is `Runtime`, which owns the `App` and runs every effect: page hosts, space files, images, Documents, clipboard, the HTTP and CDP servers, the agent runner. Also the command line, the headless `--snapshot` and `--script` modes (a `Runtime` over an offscreen window) and `--bench`. The binary `specular` (`src/kit/`, ADR 0040) is the GPUI Kit window: the Kit draws the chrome (tab row, toolbar, dock), sidebar, menus, settings, first run and the chat panel from the models, and the compositor draws the canvas in a view under GPUI's |
 | `specular-mods` | lib | The mod host (ADR 0055): mods (`mod.json` + `main.js`) run by `gpui-shell`, the `specular` host module and its host components (`Icon`, `Zoom`, `ToolOptions`), which keys each mod read, the `ModSet` a layout names, and the shipped mods with their guide and `specular.d.ts` (`mods/`), written into `<app home>/mods/` on every start. Builds and tests headless on any OS; the Kit window hosts it from `src/kit/mods.rs` |
 | `specular-mod-check` | bin | `specular mod check <dir> [--state fixture.json]`: loads a mod on GPUI's test platform against a state fixture and prints its tree, the commands it ran and its console. Its own crate so GPUI's `test-support` stays out of the app and the CLI |
@@ -61,24 +64,35 @@ tests and the headless modes below need no window.
 As the manifests have it, each crate depending only on crates to its left:
 
 ```
-core, doc, agent  <-  interact  <-  scene  <-  compositor
-                                \-  api
+doc  <-  sync
+core, doc, agent, sync  <-  interact  <-  scene  <-  compositor
+                                      \-  api    <-  cli
+interact, scene, doc  <-  mods  <-  mod-check
 core  <-  cef, bench
-everything above  <-  shell  ->  prism
+core, doc, interact, scene, compositor  <-  web
+everything above but sync, cli, mod-check and web  <-  shell  ->  prism
 ```
 
-- `core`, `doc` and `agent` depend on no other crate here.
-- `interact` depends on `doc`, `core` and `agent`. `scene` and `api` each
-  depend on `interact`, `doc` and `core`.
+- `core`, `doc` and `agent` depend on no other crate here. `sync` depends
+  on `doc` alone.
+- `interact` depends on `doc`, `core`, `agent` and `sync`. `scene` and
+  `api` each depend on `interact`, `doc` and `core`.
 - `compositor` depends on `scene` and `core`. It names `doc` and `interact`
   only in its tests.
-- `shell` depends on all of the above except the testkit, and on `prism`,
+- `cli` depends on `api` alone, for the JSON both ends share.
+- `shell` depends on all of the above except `sync` (it reaches it through
+  `interact`), `cli`, `mod-check`, `web` and the testkit, and on `prism`,
   which depends on no other crate here.
 - `mods` depends on `interact`, `scene` and `doc`, with `gpui-shell`;
   `mod-check` on `mods`. Only the Kit window (macOS) links `mods` into the
   shell.
-- `core`, `doc`, `agent`, `interact`, `scene` and `api` have no GPU, window,
-  CEF or file I/O.
+- `web` depends on `interact`, `doc` and `core`, and on `scene` and
+  `compositor` only when built for wasm32.
+- `cef-helper` depends on no crate here, only on `cef`.
+- `testkit` depends on `core`, `doc`, `interact` and `scene`; every crate
+  that uses it names it only in its tests.
+- `core`, `doc`, `agent`, `sync`, `interact`, `scene` and `api` have no
+  GPU, window, CEF or file I/O.
 
 Two things differ from the plan's diagram. There is no `specular-ui` or
 `specular-render` crate: panel models live in `interact`, the Kit draws
