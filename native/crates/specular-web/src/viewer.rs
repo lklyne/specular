@@ -35,31 +35,33 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 mod chrome;
+mod comments;
 mod edit;
+mod effects;
 mod files;
 mod guests;
+mod input;
 mod live;
 mod local;
 mod notes;
+mod pages;
+mod sites;
 
 pub use files::{AssetUpload, MAX_UPLOAD_BYTES};
 pub use guests::GuestChange;
+pub use pages::SvgJob;
+pub use sites::SiteFrame;
+
+use self::pages::Host;
 
 use glam::Vec2;
-use specular_core::{
-    Camera, CpuFrame, CssSize, Modifiers, PageId, PixelSize, PointerButton, PointerEventKind, Rect,
-};
-use specular_doc::{Annotation, AnnotationId, CanvasError, Document, EntityId, Kind};
+use specular_core::{CpuFrame, CssSize, PageId, PixelSize, PointerEventKind};
+use specular_doc::{Annotation, CanvasError, Document, EntityId};
 use specular_interact::{
-    Action, App, Appearance, Effect, Event, ImageKey, ImageNotice, KeyInput, PageNotice,
-    PointerInput, ShellCaps, TextMeasure, Tool, WheelInput, update,
+    Action, App, Appearance, Event, ImageKey, PointerInput, ShellCaps, TextMeasure, Tool, update,
 };
 
-use self::files::decode;
 use crate::{Access, Policy};
-
-/// How far a press may move, in logical pixels, and still be a click.
-const CLICK_SLOP: f32 = 3.0;
 
 /// What a press on the canvas does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -100,39 +102,6 @@ pub enum Upload {
     DropImage(ImageKey),
 }
 
-/// An svg for the page to draw: the file `file`, into `want` pixels or, when
-/// there is no `want`, at its own size.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SvgJob {
-    /// The texture's key.
-    pub image: ImageKey,
-    /// The path the canvas writes it with.
-    pub file: String,
-    /// The device pixels to fill, keeping its proportions.
-    pub want: Option<PixelSize>,
-}
-
-/// Where the page frames a live HTML page over the canvas: an element laid
-/// out at `viewport` CSS pixels, scaled by `scale` about its top-left
-/// corner, which sits at `origin`.
-#[derive(Debug, Clone, PartialEq)]
-pub struct SiteFrame {
-    /// The page entity.
-    pub page: EntityId,
-    /// Its HTML file, by the path the site serves it at.
-    pub file: String,
-    /// The top-left corner, in logical pixels from the canvas element's.
-    pub origin: Vec2,
-    /// The CSS size the page is laid out at.
-    pub viewport: CssSize,
-    /// Logical pixels on screen to one of the page's CSS pixels.
-    pub scale: f32,
-    /// Whether any of it is in view.
-    pub visible: bool,
-    /// Whether it takes the pointer: it was clicked, and nothing else since.
-    pub active: bool,
-}
-
 /// Why a viewer could not be made.
 #[derive(Debug, thiserror::Error)]
 pub enum ViewerError {
@@ -142,13 +111,6 @@ pub enum ViewerError {
     /// A comment from the server is not an annotation.
     #[error("a comment could not be read: {0}")]
     Comment(#[from] serde_json::Error),
-}
-
-/// A page the app asked to host.
-#[derive(Debug, Clone, Copy)]
-struct Host {
-    page: PageId,
-    viewport: CssSize,
 }
 
 /// A press in pan mode.
@@ -380,286 +342,9 @@ impl Viewer {
         self.answer_waiting();
     }
 
-    /// A page's snapshot arrived: the PNG it was published with.
-    pub fn add_snapshot(&mut self, page: &str, png: Vec<u8>) {
-        let page = EntityId::new(page);
-        self.snapshots.insert(page.clone(), png.into());
-        if let Some(host) = self.hosts.get(&page).copied() {
-            self.show_snapshot(&page, host);
-        }
-    }
-
-    /// The files published as live sites, by their paths. An HTML file
-    /// among them is framed live rather than drawn.
-    pub fn set_sites(&mut self, paths: impl IntoIterator<Item = String>) {
-        self.sites = paths.into_iter().collect();
-        let live: Vec<EntityId> = (self.hosts.keys())
-            .filter(|page| self.site_file(page).is_some())
-            .cloned()
-            .collect();
-        for page in live {
-            self.site_loaded(page);
-        }
-    }
-
-    /// Where each live HTML page is framed, back to front.
-    pub fn site_frames(&self) -> Vec<SiteFrame> {
-        let camera = self.app.session().camera;
-        // To edit, a page entered as on the desktop takes the pointer.
-        let entered = (self.policy() == Policy::Edit)
-            .then(|| self.app.session().focus.page())
-            .flatten();
-        (self.app.document().entities())
-            .filter_map(|entity| {
-                let file = self.site_file(&entity.id)?;
-                let placement = self.app.page_placement(&entity.id)?;
-                let rect = Rect::new(
-                    placement.rect.x as f32,
-                    placement.rect.y as f32,
-                    placement.rect.width as f32,
-                    placement.rect.height as f32,
-                );
-                let viewport = placement.viewport;
-                Some(SiteFrame {
-                    page: entity.id.clone(),
-                    file: file.to_owned(),
-                    origin: camera.world_to_screen(Vec2::new(rect.x, rect.y)),
-                    viewport,
-                    scale: rect.width * camera.zoom / viewport.width.max(1) as f32,
-                    visible: self
-                        .viewport
-                        .is_some_and(|view| camera.is_visible(rect, view)),
-                    active: self.active_site.as_ref() == Some(&entity.id)
-                        || entered.is_some_and(|page| *page == entity.id),
-                })
-            })
-            .collect()
-    }
-
-    /// The site file the page entity `page` frames, when it is one.
-    fn site_file(&self, page: &EntityId) -> Option<&str> {
-        match &self.app.document().entity(page)?.kind {
-            Kind::File(file) if file.is_html() && self.sites.contains(&file.file) => {
-                Some(file.file.as_str())
-            }
-            _ => None,
-        }
-    }
-
-    /// The live site under `screen`, frontmost first.
-    fn site_at(&self, screen: Vec2) -> Option<EntityId> {
-        (self.site_frames().into_iter().rev())
-            .find(|frame| {
-                let size = Vec2::new(frame.viewport.width as f32, frame.viewport.height as f32);
-                let inside = (screen - frame.origin) / frame.scale;
-                inside.cmpge(Vec2::ZERO).all() && inside.cmplt(size).all()
-            })
-            .map(|frame| frame.page)
-    }
-
-    fn set_active_site(&mut self, site: Option<EntityId>) {
-        if self.active_site != site {
-            self.active_site = site;
-            self.dirty = true;
-        }
-    }
-
-    /// A live site needs no snapshot: the app is told it has loaded, so it
-    /// draws the page as one with nothing to wait for.
-    fn site_loaded(&mut self, page: EntityId) {
-        self.send(Event::Page {
-            page,
-            notice: PageNotice::Loaded { http_status: 200 },
-        });
-    }
-
     /// What the renderer has to be given since the last call.
     pub fn take_uploads(&mut self) -> Vec<Upload> {
         std::mem::take(&mut self.uploads)
-    }
-
-    /// The svgs the page has to draw since the last call. Each is answered
-    /// with [`Viewer::svg_drawn`] or [`Viewer::svg_failed`].
-    pub fn take_svg_jobs(&mut self) -> Vec<SvgJob> {
-        std::mem::take(&mut self.svg_jobs)
-    }
-
-    /// The page drew the svg `image` into `size` pixels of straight-alpha
-    /// RGBA. `intrinsic` is the size its own `width`, `height` and `viewBox`
-    /// give it.
-    pub fn svg_drawn(
-        &mut self,
-        image: ImageKey,
-        intrinsic: PixelSize,
-        size: PixelSize,
-        rgba: Vec<u8>,
-    ) {
-        if !self.svgs_drawing.remove(&image) {
-            return;
-        }
-        self.uploads.push(Upload::Image {
-            key: image,
-            size,
-            rgba,
-        });
-        self.send(Event::Image {
-            image,
-            notice: ImageNotice::Ready {
-                width: intrinsic.width,
-                height: intrinsic.height,
-            },
-        });
-    }
-
-    /// The page could not draw the svg `image`.
-    pub fn svg_failed(&mut self, image: ImageKey) {
-        if self.svgs_drawing.remove(&image) {
-            self.send(Event::Image {
-                image,
-                notice: ImageNotice::Failed,
-            });
-        }
-    }
-
-    /// The pointer moved, pressed or released at `screen`. A press's click
-    /// count is the browser's.
-    pub fn pointer(&mut self, kind: PointerEventKind, screen: Vec2, modifiers: Modifiers) {
-        if self.policy() == Policy::Edit {
-            self.edit_pointer(kind, screen, modifiers);
-            return;
-        }
-        let pans = |button| button == PointerButton::Middle;
-        match kind {
-            PointerEventKind::Down { button, .. }
-                if self.mode == Mode::Pan || pans(button) || self.press.is_some() =>
-            {
-                self.press = Some(Press {
-                    start: screen,
-                    last: screen,
-                    moved: false,
-                });
-                self.dirty = true;
-            }
-            PointerEventKind::Move if self.press.is_some() => self.pan_to(screen),
-            PointerEventKind::Up { .. } if self.press.is_some() => {
-                if let Some(press) = self.press.take()
-                    && !press.moved
-                    && self.mode == Mode::Pan
-                {
-                    let comment = self.app.comment_mark_at(screen);
-                    let site = comment.is_none().then(|| self.site_at(screen)).flatten();
-                    self.set_active_site(site);
-                    self.act(Action::FocusComment(comment));
-                }
-                self.dirty = true;
-            }
-            // A double click in pan mode would start editing text.
-            PointerEventKind::Down { button, .. } if self.mode == Mode::Comment => {
-                self.input(Event::Pointer(PointerInput {
-                    kind: PointerEventKind::Down {
-                        button,
-                        click_count: 1,
-                    },
-                    screen,
-                    modifiers,
-                }));
-            }
-            PointerEventKind::Up { button, .. } => {
-                self.input(Event::Pointer(PointerInput {
-                    kind: PointerEventKind::Up {
-                        button,
-                        click_count: 1,
-                    },
-                    screen,
-                    modifiers,
-                }));
-            }
-            PointerEventKind::Down { .. } | PointerEventKind::Move | PointerEventKind::Leave => {
-                self.input(Event::Pointer(PointerInput {
-                    kind,
-                    screen,
-                    modifiers,
-                }));
-            }
-        }
-    }
-
-    fn pan_to(&mut self, screen: Vec2) {
-        let Some(press) = self.press.as_mut() else {
-            return;
-        };
-        press.moved |= screen.distance(press.start) > CLICK_SLOP;
-        if !press.moved {
-            return;
-        }
-        let delta = screen - press.last;
-        press.last = screen;
-        let camera = self.app.session().camera;
-        self.act(Action::SetCamera(Camera::new(
-            camera.pan + delta,
-            camera.zoom,
-        )));
-    }
-
-    /// A wheel or trackpad scroll. Held Cmd or Control zooms, as it does on
-    /// the desktop; a browser reports a trackpad pinch that way too.
-    pub fn wheel(&mut self, delta: Vec2, modifiers: Modifiers) {
-        self.input(Event::Wheel(WheelInput { delta, modifiers }));
-    }
-
-    /// Two fingers on a touch screen: their midpoint is at `centre` and moved
-    /// by `moved`, and they are `spread` times as far apart as they were.
-    /// The canvas follows the fingers, zooming about their midpoint.
-    pub fn touch_gesture(&mut self, centre: Vec2, moved: Vec2, spread: f32) {
-        self.press = None;
-        self.send(Event::Pointer(PointerInput {
-            kind: PointerEventKind::Move,
-            screen: centre,
-            modifiers: Modifiers::default(),
-        }));
-        self.send(Event::Pinch {
-            delta: spread - 1.0,
-        });
-        self.send(Event::Wheel(WheelInput {
-            delta: moved,
-            modifiers: Modifiers::default(),
-        }));
-        self.dirty = true;
-    }
-
-    /// A key went down or up. Returns whether the viewer used it, so the
-    /// page can keep the browser from acting on it too.
-    pub fn key(&mut self, input: KeyInput) -> bool {
-        use specular_interact::Key;
-        if self.policy() == Policy::Edit {
-            return self.edit_key(input);
-        }
-        let shortcut = input.modifiers.meta || input.modifiers.control;
-        // Undo would step back through the canvas, which a viewer has no
-        // history of.
-        if shortcut && matches!(input.key, Key::Char('z' | 'y')) {
-            return true;
-        }
-        if self.app.comment_draft().is_some() {
-            self.input(Event::Key(input));
-            return true;
-        }
-        if !input.pressed {
-            return false;
-        }
-        if input.key == Key::Escape {
-            self.set_active_site(None);
-        }
-        let action = match input.key {
-            Key::Escape => Action::Cancel,
-            Key::Char('=' | '+') if shortcut => Action::ZoomIn,
-            Key::Char('-') if shortcut => Action::ZoomOut,
-            Key::Char('0') if shortcut => Action::ZoomReset,
-            Key::Char('1') if input.modifiers.shift => Action::ZoomToFit,
-            _ => return false,
-        };
-        self.act(action);
-        true
     }
 
     /// The wall clock, once a frame.
@@ -670,26 +355,6 @@ impl Viewer {
         }
     }
 
-    /// Fits the whole canvas in the view.
-    pub fn zoom_to_fit(&mut self) {
-        self.act(Action::ZoomToFit);
-    }
-
-    /// Zooms one step in or out about the middle of the view, as the app's
-    /// zoom menu does.
-    pub fn zoom_step(&mut self, closer: bool) {
-        self.act(if closer {
-            Action::ZoomIn
-        } else {
-            Action::ZoomOut
-        });
-    }
-
-    /// Zooms to 100% about the middle of the view.
-    pub fn zoom_reset(&mut self) {
-        self.act(Action::ZoomReset);
-    }
-
     /// Draws the canvas in the dark theme or the light, as the browser
     /// prefers. A canvas follows the system the way the app's does.
     pub fn set_dark(&mut self, dark: bool) {
@@ -698,47 +363,6 @@ impl Viewer {
         } else {
             Appearance::Light
         }));
-    }
-
-    /// Gives the comment `id` the focus, or with `None` takes it away.
-    pub fn focus_comment(&mut self, id: Option<AnnotationId>) {
-        self.act(Action::FocusComment(id));
-    }
-
-    /// Brings the comment `id` into view and gives it the focus.
-    pub fn reveal_comment(&mut self, id: AnnotationId) {
-        self.act(Action::RevealComment(id));
-    }
-
-    /// The comment that has the focus.
-    pub fn focused_comment(&self) -> Option<&AnnotationId> {
-        self.app.focused_comment()
-    }
-
-    /// The comments the server holds now, oldest first. They replace the
-    /// ones shown, once no comment is being written.
-    pub fn set_comments(&mut self, comments: Vec<Annotation>) {
-        let listed: HashSet<&AnnotationId> = comments.iter().map(|each| &each.id).collect();
-        self.posted.retain(|each| !listed.contains(&each.id));
-        self.remote = comments;
-        self.comments_waiting = true;
-        if self.app.comment_draft().is_none() {
-            self.show_comments();
-        }
-    }
-
-    /// The comments made here since the last call, for the page to send.
-    pub fn take_new_comments(&mut self) -> Vec<Annotation> {
-        std::mem::take(&mut self.outbox)
-    }
-
-    /// Shows the server's comments and the ones made here that it has yet
-    /// to list, as guests over the canvas's own.
-    fn show_comments(&mut self) {
-        self.comments_waiting = false;
-        let guests = self.remote.iter().chain(&self.posted).cloned().collect();
-        self.send(Event::GuestComments(guests));
-        self.accept();
     }
 
     fn act(&mut self, action: Action) {
@@ -763,43 +387,6 @@ impl Viewer {
         self.send(event);
         if checks {
             self.hold();
-        }
-    }
-
-    /// Puts back whatever input changed. A new comment the link allows
-    /// goes to the server and stays shown as a guest.
-    fn hold(&mut self) {
-        let document = self.app.document();
-        let canvas_kept = document.entities().eq(self.accepted.entities())
-            && document.edges().eq(self.accepted.edges())
-            && document.order() == self.accepted.order();
-        let before: HashMap<&AnnotationId, &Annotation> = (self.accepted.annotations().iter())
-            .map(|each| (&each.id, each))
-            .collect();
-        let now: HashSet<&AnnotationId> =
-            document.annotations().iter().map(|each| &each.id).collect();
-        let kept = before
-            .iter()
-            .all(|(id, was)| document.annotation(id) == Some(*was) && now.contains(id));
-        let new: Vec<Annotation> = (document.annotations().iter())
-            .filter(|each| !before.contains_key(&each.id))
-            .cloned()
-            .collect();
-        if canvas_kept && kept && new.is_empty() {
-            return;
-        }
-        if !(canvas_kept && kept && self.can_comment()) {
-            tracing::debug!("put back a change a viewer cannot make");
-        }
-        if self.can_comment() {
-            self.posted.extend(new.iter().cloned());
-            self.outbox.extend(new);
-        }
-        let focused = self.app.focused_comment().cloned();
-        self.send(Event::DocumentOpened(Box::new(self.accepted.clone())));
-        self.show_comments();
-        if focused.is_some() {
-            self.act(Action::FocusComment(focused));
         }
     }
 
@@ -828,174 +415,4 @@ impl Viewer {
             self.accept();
         }
     }
-
-    fn run(&mut self, effect: Effect, queue: &mut Vec<Event>) {
-        match effect {
-            Effect::CreatePage { page, viewport, .. } => self.create_host(page, viewport),
-            Effect::ClosePage(page) => {
-                if let Some(host) = self.hosts.remove(&page) {
-                    self.uploads.push(Upload::ClosePage(host.page));
-                }
-            }
-            Effect::SetPageViewport { page, viewport } => self.resize_host(&page, viewport),
-            Effect::LoadImage { image, file } => self.ask_image(image, file, None),
-            Effect::RasterImage { image, file, size } => self.ask_image(image, file, Some(size)),
-            Effect::DropImage(image) => {
-                self.images_waiting
-                    .retain(|(waiting, ..)| *waiting != image);
-                self.svg_jobs.retain(|job| job.image != image);
-                self.svgs_drawing.remove(&image);
-                self.uploads.push(Upload::DropImage(image));
-            }
-            Effect::LoadNote { file } => {
-                self.notes_waiting.push(file);
-                self.answer_waiting();
-            }
-            Effect::DropNote { file } => self.notes_waiting.retain(|waiting| *waiting != file),
-            Effect::CreateNote { rect } => self.create_note(rect, queue),
-            Effect::WriteNote { file, text } => self.write_note(file, &text),
-            // A snapshot has no elements: a comment there is on the point.
-            Effect::QueryElement { page, point } => queue.push(Event::ElementAt {
-                page,
-                point,
-                element: None,
-            }),
-            Effect::QueryRegionGrab { region, .. } => queue.push(Event::RegionGrab {
-                region,
-                grabs: Vec::new(),
-            }),
-            Effect::SetCursor(cursor) => self.cursor = cursor,
-            Effect::ShareSend { update, .. } => self.share_out(update),
-            Effect::SharePointer { pointer, .. } => self.presence_out = Some(pointer.to_json()),
-            Effect::EditField(id) => self.edit_field = Some(id.as_str().to_owned()),
-            Effect::WriteClipboard(text) => self.copied(text),
-            Effect::ReadClipboard => self.clipboard_asked(),
-            Effect::SaveToolDefaults(defaults) => self.tool_defaults_changed(&defaults),
-            Effect::CopyAsset { from, file } => self.copy_asset(&from, file),
-            Effect::WriteAsset { file, bytes } => self.write_asset(file, bytes.as_slice().into()),
-            // There is no page to talk to, no disk and no agent.
-            Effect::ApiReply { .. }
-            | Effect::AgentGo { .. }
-            | Effect::Navigate { .. }
-            | Effect::AskScrollProgress(_)
-            | Effect::AskScrollRoom { .. }
-            | Effect::ScrollPage { .. }
-            | Effect::CapturePage(_)
-            | Effect::AskCandidates { .. }
-            | Effect::ReplayPointer { .. }
-            | Effect::FocusPage(_)
-            | Effect::ForwardInput { .. }
-            | Effect::SetImeAllowed(_)
-            | Effect::SetImeCursorArea { .. }
-            | Effect::Save
-            | Effect::WriteCanvas(_)
-            | Effect::RenameCanvasFile { .. }
-            | Effect::TrashCanvasFile { .. }
-            | Effect::SaveSpaceMeta
-            | Effect::ShareUploadAsset { .. }
-            | Effect::ShareFetchAsset { .. }
-            | Effect::InspectAt { .. }
-            | Effect::SaveRepos
-            | Effect::ChooseSpace { .. }
-            | Effect::OpenSpace(_)
-            | Effect::RevealSpace
-            | Effect::ChooseProject
-            | Effect::OpenProject(_)
-            | Effect::RevealProject(_)
-            | Effect::SaveProjects
-            | Effect::WriteGitChoice(_)
-            | Effect::ProjectEntered
-            | Effect::CloseProject(_)
-            | Effect::LoadProjectThreads(_)
-            | Effect::Quit
-            | Effect::SaveSettings(_)
-            | Effect::SaveLayoutToggles(..)
-            | Effect::SaveActiveLayout(_)
-            | Effect::ResetLayout
-            | Effect::RunShell(_)
-            | Effect::PreviewRegion { .. }
-            | Effect::CaptureElement { .. }
-            | Effect::TrackElements { .. }
-            | Effect::SaveAgentModel(_)
-            | Effect::SaveTheme(_)
-            | Effect::SetPageColorScheme { .. }
-            | Effect::SetPageDevice { .. }
-            | Effect::ShareConnect { .. }
-            | Effect::ShareDisconnect(_)
-            | Effect::SharePublish { .. }
-            | Effect::ShareRevoke { .. }
-            | Effect::LoadThreads
-            | Effect::WriteThread(_)
-            | Effect::WriteThreadIndex
-            | Effect::RunAgent(_)
-            | Effect::CancelAgent(_)
-            | Effect::InstallMods(_)
-            | Effect::BundleMod(_) => {}
-        }
-    }
-
-    /// A page entity's host: its snapshot, when there is one.
-    fn create_host(&mut self, page: EntityId, viewport: CssSize) {
-        let host = Host {
-            page: PageId(self.next_page),
-            viewport,
-        };
-        self.next_page += 1;
-        if self.snapshots.contains_key(&page) {
-            self.show_snapshot(&page, host);
-        }
-        let live = self.site_file(&page).is_some();
-        self.hosts.insert(page.clone(), host);
-        if live {
-            self.site_loaded(page);
-        }
-    }
-
-    fn resize_host(&mut self, page: &EntityId, viewport: CssSize) {
-        if let Some(host) = self.hosts.get_mut(page) {
-            host.viewport = viewport;
-            let host = *host;
-            if self.snapshots.contains_key(page) {
-                self.show_snapshot(page, host);
-            }
-        }
-    }
-
-    /// Hands the renderer `page`'s snapshot as its frame and tells the app
-    /// the page has loaded.
-    fn show_snapshot(&mut self, page: &EntityId, host: Host) {
-        let Some((size, rgba)) = self.snapshots.get(page).and_then(|png| decode(png)) else {
-            return;
-        };
-        self.uploads.push(Upload::PageFrame {
-            page: host.page,
-            viewport: host.viewport,
-            frame: CpuFrame {
-                size,
-                stride: size.width * 4,
-                bgra: premultiplied_bgra(&rgba),
-                dirty: Vec::new(),
-            },
-        });
-        self.send(Event::Page {
-            page: page.clone(),
-            notice: PageNotice::Loaded { http_status: 200 },
-        });
-    }
-
-    /// Which renderer page shows each page entity.
-    pub fn page_of(&self, entity: &EntityId) -> Option<PageId> {
-        self.hosts.get(entity).map(|host| host.page)
-    }
-}
-
-/// Straight RGBA as the premultiplied BGRA a page frame is.
-fn premultiplied_bgra(rgba: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(rgba.len());
-    for texel in rgba.as_chunks::<4>().0 {
-        let alpha = u16::from(texel[3]);
-        let times = |channel: u8| ((u16::from(channel) * alpha + 127) / 255) as u8;
-        out.extend_from_slice(&[times(texel[2]), times(texel[1]), times(texel[0]), texel[3]]);
-    }
-    out
 }
