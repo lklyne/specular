@@ -1539,3 +1539,72 @@ Gate at `a86bcc59`, run alone: fmt and clippy clean, 374 tests,
 65 scenarios, 20 CLI cases, tsc exit 0, `run.sh --kit sidebar
 quit-at-rest` and `kit/mod-press` pass, the real error log not newer
 than the run's marker.
+
+## Round two after the third review (2026-12-13)
+
+The four items still listed as issues to file, built instead.
+
+| Item | Commit | Check |
+|---|---|---|
+| A sidebar block whose mod never loaded shows the shipped sidebar, with a notice | `38fff2e0`, `a2f4c4a8` | `a_sidebar_mod_that_never_loaded_shows_the_shipped_sidebar` (six steps), `a_block_drawn_with_the_shipped_sidebar_names_the_broken_mod_until_it_loads`, Kit scenarios `kit/sidebar-missing` and `kit/sidebar-broken` |
+| The sidebar mod renames a canvas in its row | `22f98ced`, `ec68d897` | `tests/panels/sidebar_rename.rs`; Kit scenario `kit/sidebar-rename` under the mod and under `{"panel":"sidebar"}` |
+| A scripted `wait` keeps wall-clock time | `576824a3` | a table test of `next_span`; not run across a real sleep |
+| Headless uses the canvas block's real size; a model press keeps held modifiers | `dca0638b`, `367aa962` | `sidebar-rows` passes headless and in the Kit window with one expectation |
+
+The fallback. A block is the sidebar when its id is `sidebar`, the rule
+Command+B and the mods-off path already use. The stand-in is this build's
+own compiled-in sidebar, written to `<mods>/.pristine/sidebar`, so a
+shipped sidebar broken in place is covered too. Fixing the mod swaps it
+in with no restart. Other blocks, overlays, `{"panel":"sidebar"}` and
+mods-off are unchanged. No screenshot of the old behaviour was taken.
+
+Inline rename. No new mod API: the mod draws the app's own name field
+through `Field {control: row.rename}`, so Return, Escape, blur, the empty
+and duplicate refusals and focus are the native panel's. The host draws a
+canvas's name field as a bare input, where it drew the dock's address
+pill. After Return, Escape or a click on the canvas, a canvas key reaches
+the canvas, under both sidebars: this answers step 5 C's "focus after
+rename". A window-only script step, `double-control NAME`, was added.
+Left: the native panel does not draw its field when Rename is pressed
+from the models in a scripted run.
+
+The slow `wait`. Not occlusion, as guessed in "Task 1, replayed": the Mac
+slept. `pmset -g log` has seven sleeps inside the working window's
+65-minute dwell, 1188 s in all, against an overrun of 1122 s; a minimised
+window keeps time (61 to 65 s for 60 s of waits, visible or minimised).
+GPUI's timer uses a clock that stops in sleep. So the machine was not
+being kept awake during this run, whatever "Step 0: the runs" assumed.
+
+The 2 pt. The Kit window was right. Its canvas is the canvas block,
+1596 by 996 in a 1600 by 1000 window under the default theme's padding;
+headless kept the whole window. Headless now solves the layout after
+opening and after each input step. `lens`, `reduced-motion` and
+`item-view` carried the same mismatch and now expect the window's values.
+
+Verification at `367aa962`, each run alone:
+
+| Check | Result |
+|---|---|
+| fmt, clippy | clean |
+| `cargo test --workspace` | 379 passed, 0 failed |
+| `fixtures/scenarios/run.sh` | 65 passed |
+| tsc on the type fixtures | exit 0 |
+| `run.sh --cli` | 20 passed; the real error log not newer than the marker |
+| `run.sh --kit` (all 65, default layout) | 63 passed; `tabs` and `page-properties` failed |
+| `kit/mod-press`, `kit/sidebar-missing`, `kit/sidebar-broken`, `kit/sidebar-rename` | pass |
+| `kit/sidebar-rename`, `sidebar`, `sidebar-rows` under `{"panel":"sidebar"}` | pass |
+| optimized panels | 42 passed; sidebar median 0.27 ms, max 0.63 ms; dock median 0.52 ms, max 1.14 ms; budgets 2 ms and 8 ms |
+| optimized toolbar | 5 passed |
+
+`tabs` and `page-properties` are intermittent in the Kit window. Rerun
+three times together: pass and pass, pass and fail, fail and pass.
+`tabs` fails at `expect editing https://example.com/p1` (editing is
+none); `page-properties` at `expect controls has menu.frame.none on`.
+Both pass headless. A person was using the machine during these runs and
+the Kit window floats; whether that, this branch or the base is the cause
+is not established. Before this branch's headless fix the full Kit run
+passed 58 of 65.
+
+With these, the three builds the sidebar decisions asked for are done.
+The deletion gate still waits on the checks a person must make (hover,
+scrolling, VoiceOver, a 1x display) and on a release.
