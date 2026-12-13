@@ -444,3 +444,44 @@ script), then compare its `resize-report` row with one from before.
 Gate: fmt clean; `cargo clippy -p specular-core -p specular-shell
 --all-targets -- -D warnings` clean; `cargo test -p specular-core -p
 specular-shell`: 47 passed, 0 failed, 2 ignored.
+
+### 4b. Legacy API routes
+
+Classified, nothing removed. The router is one `match` in `Api::route`
+(`specular-api/src/lib.rs`) that falls through to `unported.rs` (the 501
+rows and the two stubbed heartbeats). There is no route table, so the test
+reads the arms from the source rather than restructuring the router.
+
+- Data: `specular-api/tests/api/routes.txt`, one block per arm: the
+  pattern as written, `origin` (electron, from `bc5253fa:src/main/routes/`,
+  or native), `consumers` (found by search in the CLI, `cases.py`,
+  `fixtures/scenarios/cef/`, the shell, the page bridge, the skills,
+  `native/helper`, the mods and the web viewer), `replacement`, `retire`.
+- Check: `specular-api/tests/api/routes.rs`,
+  `every_route_says_who_calls_it_and_when_it_can_go`. It fails when an arm
+  has no block, when a block names no arm, when an arm's pattern spans
+  lines (so a reformatted arm cannot slip past), or when a field is missing
+  or empty. Renaming the `(Get, ["mods"])` block made it fail with `routes
+  with no block in routes.txt: ["(Get, [\"mods\"])"]` (reverted).
+- Limit: completeness rests on reading the source. An arm added to another
+  `match` (for example inside a handler, as `act::select` does for its
+  verbs) is covered only by its family's row.
+
+Summary of 59 arms: 47 from the Electron app, 12 native. 36 are current and
+"not planned" for retirement (or "never", `/health`). 18 have no consumer in
+this repo: `edges/create`, `groups/create`, `groups/reorder-child`,
+`stack-order/*`, `pages/snapshot`, `pages/agent-snapshot`,
+`pages/<id>/back|forward|reload`, `annotations/fix`, `DELETE
+annotations/<id>`, `mcp/session/close`, `GET session/presence`,
+`mcp/session/ping`, and the six 501 families. Callers outside the repo
+(installed older CLIs, people's scripts, the Electron MCP tools) are unknown,
+so 20 rows say "unknown externally" rather than dead. Four more are
+called only by test fixtures and have a replacement: `selection/<verb>`
+and `history/<verb>` (`cases.py`; `POST /run` `edit.select`,
+`edit.undo`/`edit.redo`), `pages/screenshot` and
+`pages/screenshot-composite` (`cef/cli-pages.sh`; the browse `screenshot`
+and `shot`). `selection/arrange` has a real caller (CLI `arrange`) and
+`arrange.lay-out` as a possible replacement.
+
+Gate: fmt clean; `cargo clippy -p specular-api --all-targets -- -D
+warnings` clean; `cargo test -p specular-api`: 51 passed, 0 failed.
