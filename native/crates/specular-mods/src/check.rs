@@ -3,6 +3,7 @@
 //! element tree it describes, with ids, before it ever reaches a window.
 
 use std::cell::RefCell;
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::rc::Rc;
 
@@ -11,6 +12,8 @@ use serde_json::{Map, Value, json};
 use specular_interact::{Event, state, update};
 
 use crate::host::{Hosting, ModHost, RunError};
+use crate::lint::{take_unknown_icons, understated_api, unknown_icon};
+use crate::manifest::read_manifest;
 use crate::runner::Mod;
 
 /// What a check saw.
@@ -22,6 +25,10 @@ pub struct CheckReport {
     pub runs: Vec<String>,
     /// The lines it showed with `notify`, `level: text` each.
     pub notices: Vec<String>,
+    /// What is wrong though it rendered: an icon name with no glyph, in
+    /// `mod.json` or drawn, and an `api` lower than what it uses. Each
+    /// fails the check.
+    pub problems: Vec<String>,
 }
 
 /// A host that runs nothing and remembers what it was asked.
@@ -99,10 +106,20 @@ pub fn check(
             revisions.publish(&props_key, layout_props(fixture, &name));
         }
     }
+    take_unknown_icons();
     let tree = Mod::check(&name, dir, data_dir, &hosting, window, cx)?;
+    let manifest = read_manifest(dir)?;
+    let drawn = take_unknown_icons();
+    let icons = (manifest.icons().map(str::to_owned).collect::<BTreeSet<_>>())
+        .into_iter()
+        .chain(drawn);
+    let mut problems: Vec<String> = icons.filter_map(|icon| unknown_icon(&icon)).collect();
+    problems.dedup();
+    problems.extend(understated_api(dir, &manifest));
     Ok(CheckReport {
         tree,
         runs: recorder.runs.take(),
         notices: recorder.notices.take(),
+        problems,
     })
 }

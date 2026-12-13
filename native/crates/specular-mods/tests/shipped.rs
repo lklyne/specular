@@ -7,12 +7,13 @@
 //! fixture `tests/types/payloads.js` is checked against `specular.d.ts` by
 //! `tsc -p tests/types` and against the app here.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use gpui::{TestAppContext, VisualTestContext};
 use serde_json::{Map, Value, json};
 use specular_doc::{CustomShape, Entity, Kind, ModItem, Rect, Shape};
-use specular_interact::{STATE_KEYS, command, commands, run_named, state_key};
+use specular_interact::{Icon, STATE_KEYS, command, commands, run_named, state_key};
 use specular_mods::{HOST_COMPONENTS, check, fresh_state, shipped};
 use specular_testkit::{
     TestApp, connected, document, drawing, file, group, inside, labelled, page, sticky, text,
@@ -294,5 +295,114 @@ fn a_check_prints_the_tree_or_fails_with_the_reason(cx: &mut TestAppContext) {
         .update(|window, cx| check(&broken, &data, &fixture, window, cx))
         .expect_err("a mod whose render throws fails its check");
     assert!(format!("{error:#}").contains("nothing"), "{error:#}");
+
+    // One that renders but draws an icon with no glyph and declares a
+    // lower api than it uses has a problem for each.
+    let understated = mods.join("understated");
+    std::fs::create_dir_all(&understated).expect("understated mod");
+    std::fs::write(
+        understated.join("mod.json"),
+        r#"{ "api": "1.2", "title": "Understated" }"#,
+    )
+    .expect("manifest");
+    std::fs::write(
+        understated.join("main.js"),
+        "import { View, div } from \"gpui-kit\";\nimport { corner, state, Icon } from \"specular\";\n\
+         export default class U extends View { render() { state(\"projects\"); \
+         return div().rounded(corner(4)).child(Icon.new(\"u.glyph\", { name: \"x\" })); } }\n",
+    )
+    .expect("main.js");
+    let report = vcx
+        .update(|window, cx| check(&understated, &data, &fixture, window, cx))
+        .expect("it renders");
+    assert_eq!(
+        report.problems,
+        [
+            "no icon named `x`: did you mean `close`?",
+            "declares api 1.2, uses `corner` from 1.14",
+            "declares api 1.2, uses the `projects` key from 1.7",
+        ],
+        "{report:?}"
+    );
     let _ = std::fs::remove_dir_all(&mods);
+}
+
+/// Every shipped mod, the themes' own too, names only icons the app has
+/// and declares the api of the newest feature it uses, so an author copying
+/// one copies a true manifest.
+#[gpui::test]
+fn every_shipped_mod_names_real_icons_and_its_true_api(cx: &mut TestAppContext) {
+    let mods = scratch("honest");
+    shipped::install(&mods).expect("installed");
+    let mut dirs: Vec<PathBuf> = (shipped::MODS.iter())
+        .map(|shipped| mods.join(shipped.name))
+        .collect();
+    for theme in specular_interact::SHIPPED_THEMES {
+        let own: Vec<_> = (theme.mods.iter())
+            .map(|own| {
+                let files = (own.files.iter())
+                    .map(|&(name, text)| shipped::File { name, text })
+                    .collect();
+                (own.name, files)
+            })
+            .collect();
+        let folder = mods.join("themes").join(theme.name);
+        shipped::install_theme_mods(&folder, &own).expect("theme mods");
+        dirs.extend(theme.mods.iter().map(|own| folder.join(own.name)));
+    }
+    let fixture = fresh_state();
+    let window = cx.add_window(|_, _| gpui::Empty);
+    let mut vcx = VisualTestContext::from_window(*window, cx);
+    let data = mods.join(".data");
+    let mut problems = Vec::new();
+    for dir in dirs {
+        let name = dir.display();
+        match vcx.update(|window, cx| check(&dir, &data, &fixture, window, cx)) {
+            Ok(report) => problems
+                .extend((report.problems.into_iter()).map(|problem| format!("{name}: {problem}"))),
+            Err(error) => problems.push(format!("{name}: {error:#}")),
+        }
+    }
+    assert!(problems.is_empty(), "{problems:#?}");
+    let _ = std::fs::remove_dir_all(&mods);
+}
+
+/// The manual's list of icon names under `Icon` is the glyphs a mod can
+/// name, and those are every glyph but a shape's: a new icon fails here
+/// until it is listed and named.
+#[test]
+fn the_guide_lists_every_icon_by_name() {
+    let source = include_str!("../../specular-interact/src/panel/icon.rs");
+    let body = source
+        .split_once("pub enum Icon {")
+        .map_or("", |(_, body)| body);
+    let body = body.split_once("\n}").map_or("", |(body, _)| body);
+    let kebab = |name: &str| {
+        name.chars()
+            .enumerate()
+            .fold(String::new(), |mut out, (i, c)| {
+                if c.is_uppercase() && i > 0 {
+                    out.push('-');
+                }
+                out.push(c.to_ascii_lowercase());
+                out
+            })
+    };
+    let variants: BTreeSet<String> = (body.lines().map(str::trim))
+        .filter(|line| !line.is_empty() && !line.starts_with("//") && !line.contains('('))
+        .map(|line| kebab(line.trim_end_matches(',')))
+        .collect();
+    let named: BTreeSet<String> = (Icon::NAMED.iter())
+        .filter_map(|icon| serde_json::to_value(icon).ok()?.as_str().map(str::to_owned))
+        .collect();
+    assert_eq!(named, variants, "`Icon::NAMED` against the enum");
+    let list = (shipped::GUIDE.split_once("- `Icon`, "))
+        .and_then(|(_, rest)| rest.split_once("one of:"))
+        .and_then(|(_, rest)| rest.split_once("{ shape"))
+        .map_or("", |(list, _)| list);
+    let listed: BTreeSet<String> = (list.split('`').skip(1).step_by(2))
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(listed, named, "the guide's icon names against the app's");
 }

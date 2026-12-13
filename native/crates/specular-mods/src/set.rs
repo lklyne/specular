@@ -8,7 +8,7 @@
 //! broken save says why on disk as a broken first load does. It renders a
 //! mod again only when a key it read moved.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -117,6 +117,8 @@ pub struct ModSet {
     seen: Option<u64>,
     /// When the loaded mods' source was last looked at.
     looked: Option<Instant>,
+    /// The icon names with no glyph already said in the log.
+    warned: BTreeSet<String>,
 }
 
 impl std::fmt::Debug for ModSet {
@@ -228,6 +230,7 @@ impl ModSet {
             slots: BTreeMap::new(),
             seen: None,
             looked: None,
+            warned: BTreeSet::new(),
         }
     }
 
@@ -338,6 +341,15 @@ impl ModSet {
     /// Renders again each mod that read a key which moved since the last
     /// call. Cheap when nothing moved, so it may be called on every draw.
     pub fn refresh(&mut self, cx: &mut App) {
+        // A mod's icon with no glyph draws an empty box; the warning is
+        // said once, as `specular mod check` reports it.
+        for name in crate::lint::take_unknown_icons() {
+            if let Some(problem) = crate::lint::unknown_icon(&name)
+                && self.warned.insert(name)
+            {
+                self.hosting.host.notify("warning", &problem);
+            }
+        }
         let clock = self.hosting.revisions.borrow().clock();
         if self.seen == Some(clock) {
             return;

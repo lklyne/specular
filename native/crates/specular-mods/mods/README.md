@@ -78,7 +78,7 @@ Space makes `--whole` fail and say so.
 `mods/hello/mod.json`:
 
 ```json
-{ "api": 1, "title": "Hello", "place": "toolbar",
+{ "api": "1.14", "title": "Hello", "place": "toolbar",
   "palette": [{ "title": "Fit the canvas", "run": "view.zoom-to-fit" }] }
 ```
 
@@ -87,7 +87,7 @@ Space makes `--whole` fail and say so.
 ```js
 import { View, div } from "gpui-kit";
 import { h_flex, Button } from "gpui-base";
-import { state, run, colors } from "specular";
+import { state, run, colors, corner } from "specular";
 
 export default class Hello extends View {
   render() {
@@ -96,7 +96,7 @@ export default class Hello extends View {
     const k = colors();
     return h_flex().size_full().gap(8).p(8).items_center().bg(k.toolbar)
       .child(div().text_color(k.text).child(`Tool: ${tool ? tool.label : "none"}`))
-      .child(Button.new("hello.select").px(8).py(4).rounded(6).bg(k.hover)
+      .child(Button.new("hello.select").px(8).py(4).rounded(corner(6)).bg(k.hover)
         .on_click(() => run("control.press", { id: "tool.select" }))
         .child("Select"));
   }
@@ -114,7 +114,10 @@ block's content):
 
 `layout.switch {name: "custom"}` (or the palette's "Layout: …") shows it.
 
-Then check it with no window, from this folder: `specular mod check hello`.
+Its `api` is `"1.14"` because `corner` (the look's corner radius) came in
+1.14: a mod declares the newest version whose features it uses (see
+"Versions"). Then check it with no window, from this folder: `specular mod
+check hello`. It also says when the `api` is lower than what the mod uses.
 
 ## Where things are
 
@@ -732,7 +735,8 @@ Elements a mod places but cannot draw itself, imported from `specular`:
   `text-tool`, `sticky-tool`, `document-tool`, `shape-tool`,
   `draw-pen-tool`, `draw-highlight-tool`, `comment-tool`,
   `inspect-tool`, or `{ shape: "ellipse" }` for a shape. Any other name
-  draws an empty box, with no error. `control` names the control it sits
+  draws an empty box: `specular mod check` reports it with the closest
+  names, and the app's log warns once. `control` names the control it sits
   on, so a scripted window run (`control NAME`, the app's own test
   scripts) clicks the button where the mod drew it, whatever the name;
   `control.press` still reaches only the app's own controls. With
@@ -869,8 +873,11 @@ specular mod stats
 specular shot <name>.png   # --whole for a panel; or a path the person picks
 ```
 
-`check` loads and renders the mod. It exits nonzero with the exact error.
-Run it after every change. `stats` must show no renders while nothing
+`check` loads and renders the mod. It exits nonzero with the exact error,
+or with a `problem:` line for each icon name the app has no glyph for and
+for an `api` lower than a feature the mod uses (``declares api 1.2, uses
+`corner` from 1.14``). The app still loads such a mod; fix it anyway. Run
+it after every change. `stats` must show no renders while nothing
 changes. Then look at the picture.
 
 ## A canvas mod

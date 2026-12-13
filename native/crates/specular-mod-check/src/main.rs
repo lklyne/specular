@@ -6,7 +6,10 @@
 //! answers, or a fresh app's state when none is given), and prints the
 //! element tree it described with ids, the commands it ran and its
 //! `console` lines. A mod that fails exits 1 and gets `<name>.error` beside
-//! its folder; one that passes has it taken away.
+//! its folder; one that passes has it taken away. A mod that renders but
+//! names an icon with no glyph, or declares an `api` lower than what it
+//! uses, exits 1 with each problem and no error file: the app still loads
+//! it.
 //!
 //! GPUI's test platform is the window: it lays out and draws nothing, on
 //! any machine, with or without a display.
@@ -96,6 +99,15 @@ fn run(args: &Args) -> anyhow::Result<()> {
     }
     for notice in &report.notices {
         println!("notice: {notice}");
+    }
+    for problem in &report.problems {
+        eprintln!("problem: {problem}");
+    }
+    if !report.problems.is_empty() {
+        bail!(
+            "{} problem(s): the mod loads, but fix them before it ships",
+            report.problems.len()
+        );
     }
     Ok(())
 }

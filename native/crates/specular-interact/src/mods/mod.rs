@@ -43,8 +43,8 @@ pub(crate) use self::install::{decline, install_missing, install_notice, missing
 pub use self::live::NewModItem;
 pub(crate) use self::live::{ModState, add_item, on_catalog, on_draw, set_props, turn};
 pub use self::manifest::{
-    API, ApiVersion, FILE, ItemSpec, ManifestError, ModCommand, ModManifest, PaletteEntry,
-    SectionPlace, ShapeSpec, ToolSpec,
+    ADDED, API, ApiVersion, FILE, Feature, ItemSpec, ManifestError, ModCommand, ModManifest,
+    PaletteEntry, SectionPlace, ShapeSpec, ToolSpec, added_in,
 };
 pub use self::pane::ModRow;
 pub(crate) use self::pane::mods_pane;
