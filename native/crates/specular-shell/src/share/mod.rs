@@ -14,6 +14,7 @@ mod link;
 pub(crate) mod publish;
 pub(crate) mod revoke;
 mod site;
+mod site_refs;
 mod socket;
 #[cfg(test)]
 mod through_a_room;

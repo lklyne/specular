@@ -37,11 +37,16 @@ Connection tokens go in `Authorization: Bearer <token>`.
 
 ## Live HTML pages
 
-An HTML file on a canvas is published with the files in its folder
-(`sites` in the manifest), and the viewer frames it live where the page
-is. Those pages run scripts, so they are served from a host of their own,
-`SITES_ORIGIN` (`https://sites.specular.sh`), which answers one route and
-404s everything else, including `/api/auth`:
+An HTML file on a canvas is published with the files it loads by relative
+URLs (`sites` in the manifest): its `src`, `href` and `srcset` attributes,
+`url()` and `@import` in its stylesheets, and string `import`s, `fetch`es
+and `new URL`s in its scripts, followed through each file it brings. Nothing
+else in its folder goes, and hidden files, canvases and links out of the
+canvas's folder never do. A URL built at run time is not found. The
+viewer frames the page live where it is on the canvas. Those pages run
+scripts, so they are served from a host of their own, `SITES_ORIGIN`
+(`https://sites.specular.sh`), which answers one route and 404s
+everything else, including `/api/auth`:
 
 | Route | Who | What |
 | --- | --- | --- |
