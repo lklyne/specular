@@ -77,6 +77,7 @@ fn the_row_holds_the_name_field_until_it_closes(cx: &mut TestAppContext) {
 
     // Escape: the field closes and nothing is asked for.
     begin(&mut app);
+    assert_eq!(app.editing_text(), "Two", "the name is being typed");
     loaded.step(&app);
     let typing = loaded.tree();
     assert!(typing.contains(FIELD), "the row holds the field: {typing}");
@@ -89,7 +90,10 @@ fn the_row_holds_the_name_field_until_it_closes(cx: &mut TestAppContext) {
 
     // Return: the field closes and its text is sent as the rename.
     begin(&mut app);
+    assert_eq!(app.editing_text(), "Two", "the name is being typed");
     loaded.step(&app);
+    let typing = loaded.tree();
+    assert!(typing.contains(FIELD), "the row holds the field: {typing}");
     app.send(Event::FieldClosed(FIELD.to_owned().into()));
     app.act(Action::Canvas(CanvasAction::Rename {
         canvas: Some(CanvasId::new("c2")),

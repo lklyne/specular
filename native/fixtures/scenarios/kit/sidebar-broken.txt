@@ -4,7 +4,10 @@
 # they are drawn, and a notice names the broken mod and its error file.
 # Window only, with the layout placed by its seed:
 #   KIT_CONFIG=fixtures/scenarios/kit/sidebar-broken fixtures/scenarios/run.sh --kit kit/sidebar-broken
-# A row pressed from the models instead says `is not drawn` in stderr.log.
+# Each row is double clicked where it is drawn, which fails the run when
+# the row is not drawn (a single `control` would press it from the models):
+# the first click picks the canvas, the second opens its name, and Escape
+# puts the name back.
 camera 0,0,1
 sidebar on
 wait 500
@@ -12,8 +15,12 @@ expect notices has warning mods.stand-in.sidebar The mod `mine` did not load, so
 expect notices has mods/mine.error for why.
 control sidebar.add
 expect count canvases 2
-control sidebar.canvas.1
+double-control sidebar.canvas.1
+expect editing Canvas 1
+key escape
 expect canvas Canvas 1
-control sidebar.canvas.2
+double-control sidebar.canvas.2
+expect editing Canvas 2
+key escape
 expect canvas Canvas 2
 snapshot stand-in.png

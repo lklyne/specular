@@ -20,7 +20,9 @@ control sidebar.canvas.1
 # Return keeps what was typed over the selected name, and the keys go back
 # to the canvas
 double-control sidebar.canvas.2
+expect editing Canvas 2
 type Plans
+expect editing Plans
 key enter
 expect canvas Plans
 key r
@@ -29,7 +31,9 @@ tool select
 
 # Escape puts the old name back, and the keys go back to the canvas
 double-control sidebar.canvas.3
+expect editing Canvas 3
 type Scratch
+expect editing Scratch
 key escape
 expect canvas Canvas 3
 key r
@@ -38,18 +42,25 @@ tool select
 
 # a name another canvas of the project has is refused, and so is none
 double-control sidebar.canvas.3
+expect editing Canvas 3
 type Plans
+expect editing Plans
 key enter
 expect canvas Canvas 3
 expect count canvases 3
 double-control sidebar.canvas.3
+expect editing Canvas 3
+type Z
+expect editing Z
 key backspace
 key enter
 expect canvas Canvas 3
 
 # a press on the canvas keeps the name
 double-control sidebar.canvas.3
+expect editing Canvas 3
 type Sketches
+expect editing Sketches
 click 900 600
 expect canvas Sketches
 key r
