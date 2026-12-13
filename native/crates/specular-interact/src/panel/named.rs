@@ -24,7 +24,7 @@ use super::{
     toolbar, view_strip,
 };
 use crate::update::run_action;
-use crate::{Action, App, Effect, SidebarRow, edit, hit};
+use crate::{Action, App, CanvasAction, Effect, SidebarRow, edit, hit};
 
 /// A name that no control has now, with the names that controls do have.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -211,11 +211,10 @@ fn sidebar(app: &App, out: &mut Vec<Named>) {
     if !model.canvases_head.folded {
         for canvas in &model.canvases {
             out.push(run(&canvas.control, &canvas.action, true, true, &plain));
-            out.push(Named {
-                id: canvas.rename.id.clone(),
-                does: Does::Edits,
-                inside: Inside::Nothing,
-            });
+            // Its name field is pressed as Rename is chosen: the one
+            // rename that opens the row's field and gives it the keys.
+            let rename = Action::Canvas(CanvasAction::BeginRename(Some(canvas.id.clone())));
+            out.push(run(&canvas.rename.id, &rename, true, true, &plain));
             menu(app, &MenuTarget::Canvas(canvas.id.clone()), out);
         }
     }

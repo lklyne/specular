@@ -330,8 +330,11 @@ fn opened(mut row: SidebarRow, section: SidebarSection, view: &SidebarView) -> S
     row
 }
 
-/// Starts typing a new name in the sidebar's row for `canvas`. With the
-/// sidebar hidden there is no row to type in.
+/// Starts typing a new name in the sidebar's row for `canvas`, the one
+/// rename every route takes (the menu, a double click, a press on the row's
+/// name field): the section the row is folded away in opens, and a shell
+/// drawing the row is asked to give its field the keys. With the sidebar
+/// hidden there is no row to type in.
 pub(crate) fn begin_rename(
     app: &mut App,
     canvas: &crate::CanvasId,
@@ -340,17 +343,32 @@ pub(crate) fn begin_rename(
     if !app.session.sidebar.shown() {
         return;
     }
-    let field = crate::sidebar(app)
-        .canvases
-        .into_iter()
-        .find(|row| row.id == *canvas)
-        .map(|row| row.rename.id);
-    if let Some(field) = field {
-        crate::edit::begin_field(app, &field, effects);
-        // The edit marks the row as renamed; a shell drawing the row types
-        // in its own field until it sends `FieldClosed`.
-        if app.session.panel.shell_chrome {
-            effects.push(crate::Effect::EditField(field));
-        }
+    let model = crate::sidebar(app);
+    let Some(row) = model.canvases.iter().find(|row| row.id == *canvas) else {
+        return;
+    };
+    if let Some(unfold) = folding(&model, row) {
+        app.session.sidebar.apply(unfold);
     }
+    let field = row.rename.id.clone();
+    crate::edit::begin_field(app, &field, effects);
+    // The edit marks the row as renamed; a shell drawing the row types in
+    // its own field until it sends `FieldClosed`.
+    if app.session.panel.shell_chrome {
+        effects.push(crate::Effect::EditField(field));
+    }
+}
+
+/// What opens the section `row` is folded away in, if it is: its project's,
+/// or with no project the Canvases section.
+fn folding(model: &SidebarModel, row: &CanvasRow) -> Option<SidebarAction> {
+    if model.projects.is_empty() {
+        let section = &model.canvases_head;
+        return section
+            .folded
+            .then_some(SidebarAction::Section(section.section));
+    }
+    (model.projects.iter())
+        .find(|project| project.id == row.project && project.folded)
+        .map(|project| SidebarAction::Project(project.id.clone()))
 }

@@ -1,8 +1,9 @@
 # canvas: ../../kitchen-sink.canvas
-# A canvas renamed in its own sidebar row by a double click: the name is
-# selected as the field opens, Return keeps what was typed, Escape puts the
-# old name back, a press elsewhere keeps it, and a name another canvas of
-# the project has, or none, is refused. After Return and Escape a tool's
+# A canvas renamed in its own sidebar row by a double click, or by pressing
+# its name field by name: the name is selected as the field opens, Return
+# keeps what was typed, Escape puts the old name back, a press elsewhere
+# keeps it, and a name another canvas of the project has, or none, is
+# refused. After Return and Escape a tool's
 # key reaches the canvas. Window only, with either sidebar:
 #   fixtures/scenarios/run.sh --kit kit/sidebar-rename
 #   KIT_CONFIG=fixtures/scenarios/kit/sidebar-native fixtures/scenarios/run.sh --kit kit/sidebar-rename
@@ -55,9 +56,23 @@ key r
 expect tool shape
 tool select
 
+# the row's name field pressed by its name, as `specular` presses it,
+# opens the same field as a double click: it has the keys, its name
+# selected
+control sidebar.canvas.2
+control sidebar.canvas.2.name
+expect editing Plans
+type Drafts
+expect editing Drafts
+key enter
+expect canvas Drafts
+key r
+expect tool shape
+tool select
+
 # the rows keep their places and their new names
 control sidebar.canvas.2
-expect canvas Plans
+expect canvas Drafts
 control sidebar.canvas.1
 expect canvas Canvas 1
 expect count entities 165

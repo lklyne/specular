@@ -230,11 +230,6 @@ fn input_styled(
         if in_a_row(&model.id) {
             fields.inline = Some(model.id.clone());
         }
-        eprintln!(
-            "TRACE field focused {:?} t={:?}",
-            model.id,
-            std::time::Instant::now()
-        );
         input.update(cx, |state, cx| {
             state.focus(window, cx);
             state.select_all(window, cx);

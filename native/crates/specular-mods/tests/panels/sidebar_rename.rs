@@ -5,7 +5,10 @@
 
 use gpui::{Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, TestAppContext};
 use serde_json::json;
-use specular_interact::{Action, CanvasAction, CanvasId, Event};
+use specular_core::Modifiers as Keys;
+use specular_interact::{
+    Action, CanvasAction, CanvasId, Effect, Event, Project, SidebarAction, control_named,
+};
 use specular_testkit::TestApp;
 
 use crate::sidebar::app_with_projects;
@@ -96,4 +99,47 @@ fn the_row_holds_the_name_field_until_it_closes(cx: &mut TestAppContext) {
     let kept = loaded.tree();
     assert!(!kept.contains(FIELD), "{kept}");
     assert!(kept.contains("\"Plans\""), "the new name: {kept}");
+}
+
+/// A way to begin a rename.
+type Route = fn(&mut TestApp);
+
+/// Every route to a rename is the one rename: the row's name field pressed
+/// by its name (`control.press`), as Rename and a double click begin it,
+/// opens the section the row is folded away in, begins the edit, and asks
+/// the window to give the row's field the keys.
+#[gpui::test]
+fn the_name_field_pressed_by_name_is_the_same_rename(cx: &mut TestAppContext) {
+    let routes: [(&str, Route); 2] = [
+        ("canvas.begin-rename", begin),
+        ("control.press", |app| {
+            let field = control_named(app.app(), FIELD).expect("the name field is a control");
+            app.send(Event::Control(field, Keys::default()));
+        }),
+    ];
+    for (route, rename) in routes {
+        let mut app = app_with_projects();
+        let project = Project::folder("/work/site").id;
+        app.act(Action::Sidebar(SidebarAction::Project(project)));
+        app.take_effects();
+        rename(&mut app);
+        let asked = app.take_effects();
+        assert!(
+            asked
+                .iter()
+                .any(|effect| matches!(effect, Effect::EditField(id) if id.as_str() == FIELD)),
+            "{route}: the window is asked for the field: {asked:?}"
+        );
+        assert_eq!(
+            app.editing_text(),
+            "Two",
+            "{route}: the name is being typed"
+        );
+        let mut loaded = Loaded::new(&app, "sidebar", json!({}), SIZE, cx);
+        let drawn = loaded.tree();
+        assert!(
+            drawn.contains(FIELD),
+            "{route}: the row, unfolded, holds the field: {drawn}"
+        );
+    }
 }
