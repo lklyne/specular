@@ -31,6 +31,13 @@
 # Output goes to native/runs/scenarios/<mode>/<scenario>/: what the run
 # saved and drew, and stderr.log. SCENARIO_OUT moves it.
 set -u
+# None of the caller's SPECULAR_ variables reach a run: the diagnostic ones
+# (SPECULAR_RESIZE_TRACE, SPECULAR_FRAME_LOG, ...) name files outside it,
+# and the rest change what runs. A Kit run sets the ones it needs, into the
+# run's folder.
+for name in $(env | sed -n 's/^\(SPECULAR_[A-Za-z0-9_]*\)=.*/\1/p'); do
+    unset "$name"
+done
 here=$(cd "$(dirname "$0")" && pwd)
 native=$(cd "$here/../.." && pwd)
 target=${CARGO_TARGET_DIR:-$native/target}

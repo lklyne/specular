@@ -1,6 +1,7 @@
 //! Talking to the running app: the discovery file that says where it is,
 //! the headers every request carries, and the answer's error shape.
 
+use std::cell::OnceCell;
 use std::fmt::Write as _;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -26,7 +27,9 @@ const QUICK: Duration = Duration::from_secs(2);
 pub(crate) struct Client {
     agent: ureq::Agent,
     quick: ureq::Agent,
-    session: String,
+    /// Found on first use: with no agent above it, finding it writes a
+    /// file in the temp folder, which a command that sends nothing skips.
+    session: OnceCell<String>,
     name: String,
     /// The `--tab` ref, sent with every request.
     tab: Option<String>,
@@ -131,7 +134,7 @@ impl Client {
         Self {
             agent: agent(TIMEOUT),
             quick: agent(QUICK),
-            session: session::id(),
+            session: OnceCell::new(),
             name: std::env::var(CLIENT_ENV).unwrap_or_else(|_| "specular-cli".to_owned()),
             tab: tab
                 .map(str::trim)
@@ -152,7 +155,7 @@ impl Client {
 
     /// This conversation's session id.
     pub(crate) fn session(&self) -> &str {
-        &self.session
+        self.session.get_or_init(session::id)
     }
 
     /// The name the app shows for this caller.
@@ -179,7 +182,7 @@ impl Client {
     /// Opens this conversation's session. It is never closed: the app
     /// times it out, so a cursor stays up across a chain of commands.
     pub(crate) fn open_session(&self) {
-        let body = json!({ "sessionId": self.session, "clientName": self.name });
+        let body = json!({ "sessionId": self.session(), "clientName": self.name });
         self.notify("/mcp/session/open", &body);
     }
 
@@ -200,7 +203,7 @@ impl Client {
             .uri(&url)
             .header("content-type", "application/json")
             .header(SECRET_HEADER, &discovery.secret)
-            .header(SESSION_HEADER, &self.session)
+            .header(SESSION_HEADER, self.session())
             .header(CLIENT_HEADER, &self.name);
         if let Some(tab) = &self.tab {
             request = request.header(TAB_HEADER, encode_component(tab));

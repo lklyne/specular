@@ -52,7 +52,8 @@ fn home(name: &str) -> PathBuf {
 }
 
 /// Runs `mod clone` with nothing from this process's environment: `HOME`
-/// and `TMPDIR` in `scratch`, and `vars` on top.
+/// and `TMPDIR` in `scratch`, a session id of its own so no session file
+/// is written, and `vars` on top.
 fn clone_with(scratch: &Path, vars: &[(&str, PathBuf)], args: &[&str]) -> Output {
     let mut command = Command::new(env!("CARGO_BIN_EXE_specular-cli"));
     command
@@ -60,7 +61,8 @@ fn clone_with(scratch: &Path, vars: &[(&str, PathBuf)], args: &[&str]) -> Output
         .args(args)
         .env_clear()
         .env("HOME", scratch.join("home"))
-        .env("TMPDIR", scratch);
+        .env("TMPDIR", scratch)
+        .env("SPECULAR_SESSION_ID", "mod-clone-test");
     for (name, value) in vars {
         command.env(name, value);
     }
@@ -163,6 +165,22 @@ fn a_clone_is_marked_and_with_use_the_layout_names_it() {
             });
         assert_eq!(node["mod"], format!("my-{from}"), "{layout}");
     }
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
+fn with_no_app_running_a_clone_finds_no_session() {
+    let home = home("session");
+    // An empty id is no id: a command that sent a request would find one,
+    // and with no agent above it write it to TMPDIR.
+    let vars = [
+        ("SPECULAR_NATIVE_CONFIG_DIR", home.clone()),
+        ("SPECULAR_DISCOVERY_FILE", home.join("no-app.json")),
+        ("SPECULAR_SESSION_ID", PathBuf::new()),
+    ];
+    let out = clone_with(&home, &vars, &["tabs"]);
+    assert!(out.status.success(), "{out:?}");
+    assert!(!home.join("specular-session.id").exists());
     let _ = std::fs::remove_dir_all(&home);
 }
 

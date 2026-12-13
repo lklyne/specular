@@ -14,6 +14,11 @@
 #   CLI=path   the CLI binary (default: build target/debug/specular-cli)
 #   OUT=dir    where app.log and the transcript go (default runs/cli)
 set -uo pipefail
+# None of the caller's SPECULAR_ variables reach the app or the CLI: the
+# diagnostic ones (SPECULAR_RESIZE_TRACE, SPECULAR_FRAME_LOG, ...) name
+# files outside the run, and the rest change what runs. The ones the run
+# needs are set below, into its own folder.
+while IFS= read -r name; do unset "$name"; done < <(compgen -e | grep '^SPECULAR_')
 
 here="$(cd "$(dirname "$0")" && pwd)"
 native="$(cd "$here/../../.." && pwd)"
@@ -27,7 +32,8 @@ cli="${CLI:-$target/specular-cli}"
 [[ -x "$app" ]] || { echo "missing app $app" >&2; exit 2; }
 [[ -x "$cli" ]] || { echo "missing CLI $cli" >&2; exit 2; }
 
-work="$(mktemp -d)"
+# Under TMPDIR, which macOS's mktemp passes over without a template.
+work="$(mktemp -d "${TMPDIR:-/tmp}/specular-cli.XXXXXX")"
 mkdir -p "$out" "$work/space" "$work/config"
 out="$(cd "$out" && pwd)"
 pid=""
@@ -47,7 +53,7 @@ export SPECULAR_ERROR_LOG="$work/errors.log"
 export SPECULAR_REPOS_FILE="$work/config/repos.json"
 # The agent-browser the browse verbs would run is never reached here.
 export SPECULAR_SESSION_ID="cli-e2e"
-RUST_LOG=info "$app" "$work/space/Home.canvas" > "$out/app.log" 2>&1 &
+RUST_LOG=info "$app" --source synthetic "$work/space/Home.canvas" > "$out/app.log" 2>&1 &
 pid=$!
 for _ in $(seq 1 150); do [[ -s "$SPECULAR_DISCOVERY_FILE" ]] && break; sleep 0.2; done
 [[ -s "$SPECULAR_DISCOVERY_FILE" ]] || { echo "the app wrote no discovery file; see $out/app.log" >&2; exit 2; }
