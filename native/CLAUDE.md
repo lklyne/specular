@@ -409,7 +409,13 @@ A mod (ADR 0055) is a folder of `mod.json` and `main.js`, run by
   panels` (`-- --nocapture` for the numbers): median under 2 ms, none
   over 8 ms of thread CPU, no render while idle or on a camera move, every id the
   native model lists, a click reaching the host. A new panel's gate goes
-  in `tests/panels/`, on `tests/support/`.
+  in `tests/panels/`, on `tests/support/`. The typed payloads in
+  `specular.d.ts` are checked by `npx -p typescript@5.8.3 tsc -p
+  crates/specular-mods/tests/types/jsconfig.json` (CI's `mod-types` job):
+  `check.js` must pass with every `@ts-expect-error` an error, and
+  `payloads.js`, which `tests/shipped.rs` compares with what the app
+  publishes, must fit the declarations. A newly typed key or command
+  gets a row in both.
 
 ## Gate
 

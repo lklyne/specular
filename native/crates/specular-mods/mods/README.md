@@ -157,6 +157,15 @@ for canvas items, tools and commands `canvas/mod_items`, `tool` and `call`
 canvas").
 `specular state [key]` prints them from the running app.
 
+**Typed payloads.** `specular.d.ts` types `canvas/items` (`CanvasItem`, told
+apart by `kind`: check `item.kind === "page"` before reading `item.url`),
+`selection` (`Selection`) and the arguments of `edit.select`; the other keys
+read as `any` and the other commands take any object. Your editor checks
+`main.js` against them through the folder's `jsconfig.json` (`checkJs`), and
+so does `npx -p typescript tsc -p jsconfig.json` in the mod's folder; `mod
+check` only renders. A key reads `null` before the app first publishes it,
+so keep the `|| []` guards.
+
 `props()` is what the layout hands the mod. By convention `props().hidden`
 lists the ids of controls to leave out, and a shipped mod honours it:
 `{ "mod": "toolbar", "props": { "hidden": ["tool.inspect", "zoom"] } }`.
@@ -175,7 +184,11 @@ square under `radius: 0`, as every shipped panel mod does.
 
 ## What a mod does
 
-`run(name, args)` runs a command, as the palette, a key or the CLI would. A
+`run(name, args)` runs a command, as the palette, a key or the CLI would. It
+throws when the name is unknown, the arguments are wrong or the command
+can't run now (`enabled` in `commands()`), and returns `{ok: true}` once the
+command is accepted: it takes effect just after the call returns, so read
+the state on the next render to see it (after `edit.select`, `selection`). A
 command that changes the canvas is one undo step. A control in a panel model
 is pressed with `run("control.press", { id })`, by the `id` beside it in the
 state. `commands()` lists them all; `notify(text, level)` writes a line to the

@@ -54,6 +54,19 @@ jobs:
           path: native/target/tmp/scenarios
           if-no-files-found: ignore
 
+  # The mod declarations' typed payloads, checked as a mod's main.js is:
+  # tests/types/check.js must type-check, every `@ts-expect-error` in it
+  # must be an error, and the fixture the Rust test reads must fit.
+  mod-types:
+    name: mod declarations (tsc)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npx --yes -p typescript@5.8.3 tsc -p crates/specular-mods/tests/types/jsconfig.json
+
   macos-cef:
     name: check with CEF (macOS)
     runs-on: macos-latest

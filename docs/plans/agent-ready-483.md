@@ -152,3 +152,197 @@ Smallest designs that would work:
 suites (pixels, real window, IME, browser) are unchanged: `--kit`,
 `--cef` and the GPU-readback tests still need a Mac with a display, and
 the no-adapter `SKIPPED:` line records the headless suite as not run.
+
+## Step 3: typed contracts
+
+Scope: section 3's first two checkboxes, for `canvas/items`, `selection`
+and `edit.select`. Types only; no runtime change.
+
+### What checks a mod's types at authoring time
+
+The tool that checks a mod's payload types at authoring time is the
+TypeScript checker (the editor's language service, or `tsc`), invoked as
+`tsc -p jsconfig.json` in the mod's folder, or by any editor that opens it.
+
+- gpui-shell 0.11.0 (`src/typings.rs`) writes `jsconfig.json` once into a
+  mod folder that has no `jsconfig.json`/`tsconfig.json`: `checkJs: true`,
+  `strict: true`, `strictNullChecks: false`, `moduleResolution: bundler`,
+  `lib: ["ES2022"]`, `noEmit`. No `include`, so it covers the folder.
+- It rewrites `gpui-kit.d.ts` on every load. That file holds a
+  `declare module "specular" { .. }` block: `specular.d.ts`, re-indented,
+  registered through `HostModule::declarations` (`specular-mods/src/host.rs`).
+  `import { state } from "specular"` resolves to that ambient module.
+- gpui-shell's `HostModule::validate` only checks that the `export function`
+  and `export const` names match what is registered. It reads no types.
+- `specular mod check` (`specular-mods/src/check.rs`) loads and renders the
+  mod against a state fixture. It does no type checking.
+
+The repo check lives in `native/crates/specular-mods/tests/types/`. Its
+`jsconfig.json` uses the same compilerOptions and maps `specular` to the
+checked-in `specular.d.ts` through `paths`, not the ambient block.
+`check.js` and `payloads.js` also pass with the host's exact jsconfig
+against a real installed `gpui-kit.d.ts` that has the new block swapped in
+(checked once by hand, exit 0).
+
+### Approach
+
+- Derive from Rust: the projections build `serde_json::Value` by hand with
+  `json!` (`state/panels.rs`), and the args are parsed by hand
+  (`commands/args.rs`). There is no schema or derive to generate from, so
+  this means a new build step plus Rust-side type annotations for three types.
+- Hand-written declarations with executable fixtures: about 70 lines of d.ts,
+  one JS fixture checked by both tsc and a Rust test, and one JS file of
+  accept/refuse cases.
+- Chosen: hand-written. It is smaller and reuses the checker mod authors
+  already have. Drift is caught by the shared fixture, not by generation.
+
+### Declarations (`specular.d.ts`)
+
+- `state<K extends StateKey>(key: K): K extends keyof StateValues ?
+  StateValues[K] : any`, with `StateValues` = `"canvas/items": CanvasItem[]
+  | null` and `"selection": Selection | null`. Any other key, a
+  `chat/thread/${string}` key or a `StateKey` variable reads as `any`.
+- `run<N extends CommandName>(name: N, args?: N extends keyof CommandArgs ?
+  CommandArgs[N] : object)`, with `CommandArgs["edit.select"] = { ids?:
+  string[]; edges?: string[] }`. Overloads were rejected: a wrong
+  `edit.select` payload falls through to the `(CommandName, object)`
+  overload and passes.
+- `CanvasItem = PageItem | TextItem | ShapeItem | ModItem | PlainItem`, a
+  closed union on `kind`. I tested a fallback member (`kind: string & {}`):
+  it breaks narrowing (`Property 'url' does not exist on type 'A'`), so the
+  union stays closed. A new kind is a d.ts change, and the doc tells mods to
+  give a `switch` a default branch.
+- Header: `api` 1.4 corrected to 1.15, plus one line saying the typed
+  payloads describe what the app already sends and need no newer `api`.
+
+### Drift table (before this step)
+
+| Place | `canvas/items` | `selection` | `edit.select` |
+|---|---|---|---|
+| CommandSpec (`commands/edit.rs`) | n/a | n/a | args `{ids?: [entity id], edges?: [edge id]}`; "ids that name nothing are dropped"; `enabled: idle` |
+| Parser (`commands/args.rs` `items`/`texts`) | n/a | n/a | absent or null gives `[]`; a non-list, or a list with a non-string, is refused ("`ids` is a list of ids"); other keys are ignored |
+| Projection (`state/panels.rs`) | `{id, kind, label: string\|null, parent: string\|null}` plus a page's `url`, a text's `text`, a shape's `shape`/`text`/`custom`, a mod item's `mod`; file, group and drawing add nothing; a sticky is `"text"` | `{ids, edges}`, always both arrays | `drop_dangling` removes ids that name nothing |
+| Host (`host.rs`) | `null` until first published | same | `run` returns `{ok: true, name}` when accepted; throws on unknown, bad args or disabled |
+| CLI | `specular state canvas/items` is `state_key`, same shape | `specular state selection` same shape; `specular selection` is `GET /selection`, a different shape (`selectedEntityIds`/`selectedEdgeIds`/`selectedGroupId`) | `specular run edit.select '{..}'` goes through `run_named`; `cli/cases.py` covers it |
+| Installed examples | `star/main.js` reads `item.custom` without narrowing | `status/main.js` guards with `\|\| {ids: [], edges: []}`; `dock` stringifies it | no shipped mod calls it |
+| SKILL.md (cli, `resources/`, `.claude/`) | not stated | only the `specular selection` row | not stated |
+| `specular.d.ts` | `any`; doc did not list file/group/drawing or the null label/parent; header said `api` 1.4 | `any` | `object` |
+| `mods/README.md` | matches, loosely | `{ids, edges}` | matches the spec |
+| `tests/shipped.rs` | name only | name only | name only |
+
+Fixed in the docs: the d.ts header version, the d.ts `canvas/items` kinds
+and nulls, the d.ts and guide wording on accepted vs completed, and the
+note that `{id}` is ignored and so clears the selection.
+
+Runtime disagreements, left alone:
+- `specular selection` and the `selection` key answer different shapes.
+- `edit.select {id: "p1"}`, or no args, clears the selection instead of
+  being refused.
+- `canvas/items` does not tell a sticky from plain text.
+- Out of scope, seen in passing: the guide's `item.add` line says `x` and
+  `y` are required; the d.ts and the spec say they are optional.
+
+### Commands and outputs
+
+From `native/`:
+
+```
+$ npx -p typescript@5.8.3 tsc -p crates/specular-mods/tests/types/jsconfig.json
+(no output, exit 0)
+$ cargo test -p specular-mods --test shipped
+test the_typed_payloads_are_what_the_app_publishes ... ok
+test result: ok. 5 passed; 0 failed
+```
+
+Declarations deliberately broken, then restored:
+
+```
+# `edit.select` ids loosened to `any`
+check.js(30,1): error TS2578: Unused '@ts-expect-error' directive.
+check.js(32,1): error TS2578: Unused '@ts-expect-error' directive.
+# `url` removed from PageItem
+check.js(12,10): error TS2339: Property 'url' does not exist on type 'PageItem'.
+payloads.js(19,68): error TS2353: Object literal may only specify known properties, and '"url"' does not exist in type 'PageItem'.
+# `state` back to `(key: StateKey): any`
+check.js(17,3): error TS2578: Unused '@ts-expect-error' directive.   (item.url)
+check.js(36,1): error TS2578: Unused '@ts-expect-error' directive.   (selection.ids.push(1))
+```
+
+Fixture deliberately mismatched, then restored:
+
+```
+# runtime-only mismatch: page url p1 -> p2 (tsc still passes)
+panicked at crates/specular-mods/tests/shipped.rs:98:9:
+assertion `left == right` failed: `canvas/items` drifted from tests/types/payloads.js
+# page without url
+payloads.js(19,5): error TS2322: ... Property 'url' is missing ... but required in type 'PageItem'.
+# an extra field the d.ts does not have ("style" on a text)
+payloads.js(20,85): error TS2353: Object literal may only specify known properties, and '"style"' does not exist in type 'TextItem'.
+# an unknown kind
+payloads.js(26,19): error TS2322: Type '"sketch"' is not assignable to type '"page" | "text" | "shape" | "mod" | "file" | "group" | "drawing"'.
+```
+
+With `--strictNullChecks` on, `payloads.js` fails on `state("canvas/items")`
+and `state("selection")` (`Type 'CanvasItem[] | null' is not assignable`).
+The null is in the declarations, but the host's jsconfig does not enforce it.
+
+### What enforces what
+
+- tsc, on `check.js`: a page narrowed by `kind` has `url`, and an item that
+  is not narrowed has no `url`. A valid `edit.select` passes. `{ids: "p1"}`,
+  `{ids: [1]}`, `{id: "p1"}`, a misspelled key and a misspelled command
+  fail. Untyped keys, template thread keys, no-arg commands, `<mod>/<cmd>`
+  commands and a `CommandName` variable still pass.
+- tsc, on `payloads.js`: the fixture fits the declarations exactly. A
+  missing field, an extra field, an unknown kind or a wrong literal fails
+  (excess-property checks apply to the annotated literal).
+- Rust, `the_typed_payloads_are_what_the_app_publishes`: the app's
+  `canvas/items` and `selection` (through `state_key`, the function behind
+  the mod host's published keys) equal the fixture after `edit.select` runs
+  the fixture's args through `run_named`. It also pins what the runtime
+  does with the refused payloads: `{ids: "p1"}` and `{ids: [1]}` are refused
+  with "`ids` is a list of ids"; `{id: "p1"}` and `{ids: ["nothing"]}` are
+  accepted and leave the selection empty.
+- CI: a new `mod-types` job in `.github/workflows/native.yml` (ubuntu,
+  Node 22) runs the tsc command. Before this, no workflow ran a TypeScript
+  check under `native/`; the helper's `typecheck` is not in CI.
+
+### Third checkbox
+
+- Plain JavaScript: unchanged. The checks are `// @ts-check` JS files.
+- Runtime validation: unchanged. The Rust test pins the parser's refusals.
+- Nullability: `| null` in `StateValues`. It is not enforced under the
+  host's `strictNullChecks: false`, and the docs say so.
+- No-argument commands: `args` stays optional (`run("edit.undo")` in `check.js`).
+- Dynamic keys: `chat/thread/${string}` reads `any` (in `check.js`).
+- Extensions: a value with extra fields is still assignable to the
+  declared types, so a later field does not break a mod. Reading a field
+  the d.ts lacks is an authoring error, and the fixture's excess-property
+  check catches the projection gaining one.
+- Disabled actions: the `run` doc names `commands()[].enabled`; `run`
+  throws "cannot run now".
+- Older supported versions: types only. A mod with a lower `api` in
+  `mod.json` loads as before; only its editor sees new types.
+- Accepted vs completed: the `run` doc and the guide say `{ok: true}` means
+  accepted, that the effect lands after the call returns, and to read
+  `selection` afterwards.
+- Breaking changes: I ran tsc with the host's options over the shipped
+  `star`, `status` and `dock` mods, old d.ts against new. They already had
+  57 lines of errors (mostly implicit `any`). The new d.ts adds one kind of
+  error: `star/main.js(32,72)` and `(33,35)`, "Property 'custom' does not
+  exist on type 'CanvasItem'", from reading `item.custom` without narrowing.
+  A third-party mod that reads a kind-specific field without checking
+  `kind` gets the same authoring error (fix: `item.kind === "shape" &&
+  item.custom`). Runtime is unaffected. `star/main.js` is not changed in
+  this step. It stops applying if the union is widened, which would give up
+  narrowing.
+- Trust defaults: untouched. No grant, host function or command changed.
+
+### Not enforced
+
+- Null under the host's jsconfig (`strictNullChecks: false`).
+- Payloads other than these three contracts are still `any`/`object`.
+- tsc does not check that the CommandSpec `args` string matches
+  `CommandArgs`. The Rust test covers `edit.select` only through behaviour.
+- The repo check resolves `specular` through `paths`, not the ambient block
+  in `gpui-kit.d.ts`. The two were compared once by hand, not in CI.

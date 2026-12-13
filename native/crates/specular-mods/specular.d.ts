@@ -1,12 +1,15 @@
 // The `specular` module (ADR 0055): what a mod imports to reach the app.
 // This file is checked in and written into the mods folder on every start.
-// `api` 1.4. Within a generation the surface only grows: 1.1 added canvas
+// `api` 1.15. Within a generation the surface only grows: 1.1 added canvas
 // items, tools and commands (ADR 0057); 1.2 added the window's own panels,
 // overlays, the look and text fields (ADR 0059); 1.3 added a key for each
 // chat thread and the `thread` arguments of the `chat.*` commands; 1.4
 // added mod shapes (ADR 0060): `shapes` in `mod.json` and `shape.set`; 1.5 added
 // the `agents` key and `view.follow`; 1.6 a tool's `stroke`, drawn by the
-// app, `tool.stroke`, and `taper` and `speed` on paths.
+// app, `tool.stroke`, and `taper` and `speed` on paths; the later ones are
+// listed beside the keys and commands they added. `StateValues` and
+// `CommandArgs` type the payloads of a few keys and commands; they describe
+// what the app already sends and need no newer `api`.
 
 /**
  * Every state key. `panels/*` are the app's own panel models as plain data;
@@ -39,8 +42,8 @@
  * - `layouts`: `[{name, title, active}]`, every layout; `layout.switch {name}` shows one (1.2)
  * - `look`: `{appearance: "light"|"dark", theme, colors: {name: css color}, font, fontSize, radius, spacing, borderWidth, background}`, the layout's resolved look (1.2; `spacing` and `borderWidth` 1.4)
  * - `overlays`: the open overlays, bottom to top `[{id, mod, kind, props, width, height, at, edge, frame, dismiss}]` (1.2)
- * - `selection`: `{ids: [entity id], edges: [edge id]}` (1.2)
- * - `canvas/items`: every item of the active canvas, back to front `[{id, kind, label, parent, ..detail}]`, without places or sizes: a page adds `url`, text `text`, a shape `shape`, `text` and `custom` (`{shape: <mod>/<shape>, params}` for a mod's shape, else null, 1.4), a mod item `mod` (1.2)
+ * - `selection`: `{ids: [entity id], edges: [edge id]}`, typed as `Selection` (1.2)
+ * - `canvas/items`: every item of the active canvas, back to front `[{id, kind, label, parent, ..detail}]`, without places or sizes, typed as `CanvasItem`: `kind` is `page`, `text` (a sticky too), `shape`, `mod`, `file`, `group` or `drawing`; a page adds `url`, text `text`, a shape `shape`, `text` and `custom` (`{shape: <mod>/<shape>, params}` for a mod's shape, else null, 1.4), a mod item `mod`; a file, a group and a drawing add nothing (1.2)
  * - `canvas/info`: `{id, name, project, items, edges, canvases: [{id, name, project, active}]}` (1.2; `project` 1.7)
  * - `projects`: every project open, in the sidebar's order, `[{id, label, folder, canvasFolder, repo, branch, git: "commit"|"ignore"|null, active, canvases: [{id, name, active}]}]`. A repo keeps its canvases in `canvasFolder`, `.specular/canvases/` inside it (1.7)
  * - `agents`: the agents with a cursor on the canvas showing, in the order they first acted, `{agents: [{id, name, color: "#rrggbb", label}], following: agent id | null}`. `label` is what the cursor's chip says ("moving", "reading", "thinking" ..). No positions, so a cursor's travel wakes no mod; `view.follow {agent: id}` keeps the camera on one (1.5)
@@ -347,16 +350,75 @@ export type CommandName =
   | "chat.stop"
   | "chat.model";
 
-/** The value of a state key, or null. Reading a key subscribes the mod to it: the mod renders again when it changes, and only then. */
-export function state(key: StateKey): any;
+/** What every item of `canvas/items` has. */
+export interface CanvasItemBase {
+  /** The entity id, as `edit.select` and `view.reveal` take it. */
+  id: string;
+  /** The name a person gave it, or null. */
+  label: string | null;
+  /** The group it is in, or null. */
+  parent: string | null;
+}
+/** A page: `url` is its address. */
+export interface PageItem extends CanvasItemBase { kind: "page"; url: string }
+/** A text or a sticky note (both are `"text"`): `text` is its words. */
+export interface TextItem extends CanvasItemBase { kind: "text"; text: string }
+/** A shape: its silhouette, its label, and for a mod's shape (`shape: "custom"`) which one it is and its values (1.4), else null. */
+export interface ShapeItem extends CanvasItemBase {
+  kind: "shape";
+  shape: "rectangle" | "rounded" | "ellipse" | "diamond" | "triangle" | "hexagon" | "pill" | "parallelogram" | "chevron" | "cylinder" | "custom";
+  text: string;
+  custom: { shape: `${string}/${string}`; params: Record<string, any> } | null;
+}
+/** A mod item: `mod` is the mod that draws it; its props are in `canvas/mod_items`. */
+export interface ModItem extends CanvasItemBase { kind: "mod"; mod: string }
+/** A file, a group or a drawing: nothing beyond the common fields. */
+export interface PlainItem extends CanvasItemBase { kind: "file" | "group" | "drawing" }
+/**
+ * One item of `canvas/items`, told apart by `kind`: `item.kind === "page"`
+ * narrows it to a `PageItem` with a `url`. The kinds are every kind this
+ * `api` has; a later one that adds a kind adds it here, so give a `switch`
+ * over `kind` a default branch.
+ */
+export type CanvasItem = PageItem | TextItem | ShapeItem | ModItem | PlainItem;
+/** The `selection` key: the entity ids and the edge ids selected. */
+export interface Selection { ids: string[]; edges: string[] }
+/**
+ * The keys whose values are typed. Every other key reads as `any`. A key
+ * reads null until the app first publishes it (with the `jsconfig.json` the
+ * app writes, `strictNullChecks` is off, so the null is not enforced: guard
+ * with `|| []` as the shipped mods do).
+ */
+export interface StateValues {
+  "canvas/items": CanvasItem[] | null;
+  "selection": Selection | null;
+}
+/** The value of a state key, or null. Reading a key subscribes the mod to it: the mod renders again when it changes, and only then. The keys in `StateValues` are typed; the rest are `any`. */
+export function state<K extends StateKey>(key: K): K extends keyof StateValues ? StateValues[K] : any;
 /** What the layout hands this mod (`props` on its region's node), or null. `props().hidden` lists the ids of controls to leave out. In a block with a `material`, `props().material` names it (1.12), and in a block with a `background`, `props().background` is that paint (1.13): the block paints under the mod, rounded where the layout rounds it, so leave your own fill off. */
 export function props(): any;
 /** A value shared between mods, or null. */
 export function shared(key: string): any;
 /** Sets a shared value. Every mod that read it renders again. Returns whether it changed. */
 export function setShared(key: string, value: any): boolean;
-/** Runs a command by name, as the palette, a key or the CLI would. Throws when the command is unknown, its arguments are wrong, or it cannot run now. The command itself runs just after the call returns. */
-export function run(name: CommandName, args?: object): { ok: true; name: string };
+/**
+ * The commands whose arguments are typed. Every other command takes any
+ * object, or nothing.
+ */
+export interface CommandArgs {
+  /** Ids that name nothing are dropped; a key other than these two is ignored, so `{id}` selects nothing. */
+  "edit.select": { ids?: string[]; edges?: string[] };
+}
+/**
+ * Runs a command by name, as the palette, a key or the CLI would. Throws
+ * when the command is unknown, its arguments are wrong, or it cannot run now
+ * (`commands()` says which can: `enabled`). `{ok: true}` means the command
+ * was accepted, not that it took effect: it runs just after the call
+ * returns, and a mod sees what it did in state on its next render (after
+ * `edit.select`, read `selection`). The commands in `CommandArgs` have typed
+ * arguments; the rest take any object.
+ */
+export function run<N extends CommandName>(name: N, args?: N extends keyof CommandArgs ? CommandArgs[N] : object): { ok: true; name: string };
 /** How an overlay sits: a dialog is centred over a scrim, a popup sits at `at` and closes on a press outside, a drawer runs along `edge`, a window stays until closed, and a hover card (1.10, opened by `overlay.hover`) sits at `at` while the pointer is on it or its anchor. Escape closes the top dialog, popup, drawer or hover card. */
 export type OverlayKind = "dialog" | "popup" | "drawer" | "window" | "hover";
 /** Opens a copy of the mod `name` over the window and answers its id (the `id` given, else the mod's name). The copy reads its id as `props().overlay`. Opening an id already open moves it to the top with the new spec. `dismiss: "outside"` (1.15) closes a dialog or a drawer on a press outside it, as a popup closes. */

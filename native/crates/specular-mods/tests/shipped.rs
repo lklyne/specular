@@ -2,13 +2,21 @@
 //! mods, replacing an older copy but never a person's clone, and a guide
 //! and declarations that name the whole surface. And `specular mod check`'s
 //! library half, over the shipped toolbar and over a mod that fails. A mod
-//! the app stops shipping goes too, unless someone changed its folder.
+//! the app stops shipping goes too, unless someone changed its folder. The
+//! payloads the declarations type are the ones the app publishes: the
+//! fixture `tests/types/payloads.js` is checked against `specular.d.ts` by
+//! `tsc -p tests/types` and against the app here.
 
 use std::path::PathBuf;
 
 use gpui::{TestAppContext, VisualTestContext};
-use specular_interact::{STATE_KEYS, commands};
+use serde_json::{Map, Value, json};
+use specular_doc::{CustomShape, Entity, Kind, ModItem, Rect, Shape};
+use specular_interact::{STATE_KEYS, commands, run_named, state_key};
 use specular_mods::{HOST_COMPONENTS, check, fresh_state, shipped};
+use specular_testkit::{
+    TestApp, connected, document, drawing, file, group, inside, labelled, page, sticky, text,
+};
 
 fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("specular-mods-{name}-{}", std::process::id()));
@@ -31,6 +39,82 @@ fn the_guide_and_the_declarations_name_every_command_key_and_component() {
             })
             .collect();
         assert!(missing.is_empty(), "{file} does not name {missing:?}");
+    }
+}
+
+/// The payloads `tests/types/payloads.js` holds: the JSON after
+/// the line `const payloads = `, up to the `};` that starts a line.
+fn typed_payloads() -> Option<Value> {
+    let source = include_str!("types/payloads.js");
+    let (_, json) = source.split_once("\nconst payloads = ")?;
+    let (json, _) = json.split_once("\n};")?;
+    serde_json::from_str(&format!("{json}\n}}")).ok()
+}
+
+/// The document the fixture describes: an item of every kind, a group
+/// member, the mod shape `star` and an edge.
+fn typed_document(star: CustomShape) -> TestApp {
+    let at = |x: f64| Rect::new(x, 0.0, 100.0, 100.0);
+    let props = Map::from_iter([("title".to_owned(), json!("Refs"))]);
+    let entities = [
+        Entity {
+            label: Some("Home".to_owned()),
+            ..page("p1", at(0.0))
+        },
+        sticky("s1", at(200.0), "Ship it"),
+        labelled("r1", at(400.0), "Box"),
+        Entity::new("c1", at(600.0), Kind::Shape(Shape::custom(star))),
+        Entity::new("m1", at(800.0), Kind::Mod(ModItem::new("feed", props))),
+        file("f1", at(1000.0)),
+        drawing("d1", at(1200.0)),
+        group("g1", at(1400.0)),
+        inside("g1", text("t1", at(1400.0))),
+    ];
+    TestApp::from_document(connected(document(entities), "e1", "p1", "s1"))
+}
+
+/// Runs `edit.select` with `args` as a mod's `run` does: refused, or sent.
+fn run_select(app: &mut TestApp, args: &Value) -> Result<(), String> {
+    let run = run_named(app.app(), "edit.select", args).map_err(|error| error.to_string())?;
+    app.send(
+        run.into_event()
+            .map_err(|_| "a window command".to_owned())?,
+    );
+    Ok(())
+}
+
+#[test]
+fn the_typed_payloads_are_what_the_app_publishes() {
+    let fixture = typed_payloads().expect("tests/types/payloads.js holds JSON");
+    let params = Map::from_iter([("points".to_owned(), json!(5))]);
+    let star = CustomShape::new("star/star", params, "M50 0 L100 100 L0 100 Z").expect("outline");
+    let mut app = typed_document(star);
+    let read = |app: &TestApp, key| state_key(app.app(), key).expect("a state key");
+    run_select(&mut app, &fixture["edit.select"]).expect("the typed arguments run");
+    for key in ["canvas/items", "selection"] {
+        assert_eq!(
+            read(&app, key),
+            fixture[key],
+            "`{key}` drifted from tests/types/payloads.js"
+        );
+    }
+    // What the runtime does with the arguments the declarations refuse.
+    for (args, refused) in [
+        (json!({ "ids": "p1" }), Some("`ids` is a list of ids")),
+        (json!({ "ids": [1] }), Some("`ids` is a list of ids")),
+        (json!({ "id": "p1" }), None),
+        (json!({ "ids": ["nothing"] }), None),
+    ] {
+        run_select(&mut app, &fixture["edit.select"]).expect("selected again");
+        match (run_select(&mut app, &args), refused) {
+            (Err(error), Some(reason)) => assert!(error.contains(reason), "{args}: {error}"),
+            (Ok(()), None) => assert_eq!(
+                read(&app, "selection"),
+                json!({ "ids": [], "edges": [] }),
+                "{args} empties the selection"
+            ),
+            (outcome, _) => panic!("{args}: {outcome:?}"),
+        }
     }
 }
 

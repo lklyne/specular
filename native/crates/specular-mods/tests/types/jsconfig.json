@@ -1,0 +1,22 @@
+{
+  "// why": [
+    "The compilerOptions gpui-shell writes into each mod folder as",
+    "jsconfig.json, so these files are checked as a mod's main.js is.",
+    "A mod folder finds `specular` in the gpui-kit.d.ts written beside it,",
+    "inside `declare module \"specular\" { .. }`; here `paths` maps it to",
+    "the checked-in specular.d.ts instead. Run: npx -p typescript@5.8.3",
+    "tsc -p crates/specular-mods/tests/types (from native/)."
+  ],
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ES2022",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022"],
+    "checkJs": true,
+    "strict": true,
+    "strictNullChecks": false,
+    "noEmit": true,
+    "paths": { "specular": ["../../specular.d.ts"] }
+  },
+  "include": ["*.js"]
+}
