@@ -241,6 +241,7 @@ uses `\n`, `\t` and `\s` (a space at either end).
 | `menus-and-settings` | The menu bar, the palette, the right-click menu, the settings and the first-run view. |
 | `sidebar-rows` | The sidebar's rows: order, nesting, dimming, chevrons, rows that select, extend and focus. |
 | `chrome-controls` | The toolbar's second click, lists and Escape, address and size fields, the menu's paste, canvases. |
+| `quit-at-rest` | A `run` step, then a second at rest, then `quit`: under `--kit` the window exits with status 0 while its display link is paused. |
 
 `cef/` holds the real-page suite (`run.sh --cef`): `pages.txt` (comments
 on page elements, a scrolled page, a reload) and `sync.txt` (a sync set

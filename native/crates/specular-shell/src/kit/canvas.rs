@@ -271,6 +271,11 @@ impl Canvas {
         let now = Instant::now();
         self.last_frame = now;
         if self.runtime.is_closing() {
+            // A closing canvas takes no more turns, so the rest it set
+            // before is never moved on. Left in place, a paused link's
+            // timer would wait for a time already past, again and again,
+            // without giving the main thread back to finish the exit.
+            self.rest_until = None;
             if !self.finished && self.runtime.poll_shutdown() {
                 self.finished = true;
                 self.wake_now();
