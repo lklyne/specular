@@ -42,7 +42,8 @@ DOM: the script describes, Rust draws. Canvas items are display lists the
 app draws, or an HTML file (`items.web`). **The type files here are the
 truth**: `gpui-kit.d.ts` (written into a mod's folder when it loads) for
 elements and `specular.d.ts` for the app's state and commands. They're
-rewritten on every start to match this version.
+rewritten on every start to match this version. The usual script globals
+are there too, such as `URL` (`new URL(text).hostname`).
 
 ## Changing things safely
 
@@ -113,9 +114,15 @@ block's content):
 
 `layout.switch {name: "custom"}` (or the palette's "Layout: …") shows it.
 
-Then check it with no window: `specular mod check ~/path/to/mods/hello`.
+Then check it with no window, from this folder: `specular mod check hello`.
 
 ## Where things are
+
+This guide is in the app's mods folder, `<app home>/mods`: work from the
+folder this file is in. The app home is
+`~/Library/Application Support/Specular` on macOS unless the app was
+started with `SPECULAR_NATIVE_CONFIG_DIR` naming another folder;
+`specular mod stats` gives the running app's mods folder as `folder`.
 
 - `mods/<name>/`: a mod. `mods/<name>.error` says why it did not load, and
   goes away on the next good load.
@@ -194,8 +201,13 @@ command is accepted: it takes effect just after the call returns, so read
 the state on the next render to see it (after `edit.select`, `selection`). A
 command that changes the canvas is one undo step. A control in a panel model
 is pressed with `run("control.press", { id })`, by the `id` beside it in the
-state. `commands()` lists them all; `notify(text, level)` writes a line to the
-app's log. The commands:
+state. It reaches only those, the app's own controls: a button a mod draws
+has no id it knows, even with a `control` mark (see `Icon`), and any other
+id fails with `no control … is shown` and the ids there are. To check a
+click handler, run what it runs (`specular run <command> '<args>'`) and
+read the key it changes with `specular state <key>`. `commands()` lists
+them all; `notify(text, level)` writes a line to the app's log. The
+commands:
 
 - **app**: `app.quit`, `app.open-space`, `app.open`, `app.save`, `app.settings`, `app.hide`, `app.hide-others`, `app.minimize`, `app.command-palette`
 - **window**: `window.close`, `window.zoom`
@@ -496,7 +508,8 @@ palette with its key, run by its key on the canvas, by
 items are selected (run with `{ids}`, the selected items). Running one
 publishes the `call` key, `{command, number, args}`: act once per `number`.
 `key` is modifiers and one character joined by `+` (`cmd`, `shift`, `alt`).
-`icon` is one of the app's glyphs by its kebab-case name.
+`icon` is one of the app's glyphs by its kebab-case name (the list is
+under `Icon` in "Host components").
 
 **Versions.** `api` is `1` (1.0), `"1.1"`, `"1.2"` (the whole window,
 above), `"1.3"` (chat threads anywhere, below), `"1.4"` (shapes, below),
@@ -704,12 +717,29 @@ Elements a mod places but cannot draw itself, imported from `specular`:
 
 - `Icon`, `Icon.new(id, { name, size, color, hoverColor, group, tint,
   active, control })`: a panel glyph by its name in the state
-  (`tools[].icon`). `control` names the control it sits on, so the window's
-  scripted runs find the button. With `hoverColor` (1.11) the glyph is
-  drawn in that colour while the pointer is on the element given
-  `.group(group)`, its button (on the glyph itself with no `group`). A
-  host glyph does not take a `.hover()` colour from its button; this swap
-  is done by the window and renders no script.
+  (`tools[].icon`) or one of: `close`, `plus`, `check`, `chevron-down`,
+  `chevron-right`, `chevron-left`, `trash`, `canvas`, `file`, `file-text`,
+  `folder`, `folder-open`, `image`, `video`, `code`, `eye`, `eye-off`,
+  `expand`, `minimize`, `reload`, `stop`, `command`, `circle-plus`,
+  `panel-left`, `panel-right`, `message-square`, `sticky-note`,
+  `pen-line`, `star`, `sync`, `device`, `tablet`, `laptop`, `rotate`,
+  `proportions`, `annotate`, `ban`, `bold`, `strikethrough`,
+  `bullet-list`, `align-left`, `align-center`, `align-right`,
+  `arrange-row`, `arrange-column`, `arrange-grid`, `arrow-start`,
+  `arrow-end`, `border`, `line-solid`, `line-dashed`, `stroke-thin`,
+  `stroke-thick`, `brush-pen`, `brush-highlighter`, `scheme-system`,
+  `scheme-light`, `scheme-dark`, the tools' `select-tool`, `page-tool`,
+  `text-tool`, `sticky-tool`, `document-tool`, `shape-tool`,
+  `draw-pen-tool`, `draw-highlight-tool`, `comment-tool`,
+  `inspect-tool`, or `{ shape: "ellipse" }` for a shape. Any other name
+  draws an empty box, with no error. `control` names the control it sits
+  on, so a scripted window run (`control NAME`, the app's own test
+  scripts) clicks the button where the mod drew it, whatever the name;
+  `control.press` still reaches only the app's own controls. With
+  `hoverColor` (1.11) the glyph is drawn in that colour while the pointer
+  is on the element given `.group(group)`, its button (on the glyph itself
+  with no `group`). A host glyph does not take a `.hover()` colour from its
+  button; this swap is done by the window and renders no script.
 - `Zoom`, `Zoom.new(id, { compact })`: the zoom readout and its levels.
 - `ToolOptions`, `ToolOptions.new(id, { place })`: the options of the tool
   in hand, inside its button's `relative()` box.
@@ -823,15 +853,20 @@ shapes or a section starts turned off, so it does not run beside the
 shipped one: turn it on in Settings > Mods.
 When a release stops shipping a mod, its folder goes on the next start,
 unless you changed or added a file there; then it stays, as yours.
+A mod you write from scratch is never touched, as long as its folder's
+name is not one a shipped mod has: the app writes its own mod into that
+folder on every start.
 Mods are trusted code: a mod has your files, network and processes, like a
 shell script you run.
 
 ## Check before you finish
 
+From this folder (see "Where things are"):
+
 ```sh
-specular mod check ~/Library/Application\ Support/Specular/mods/<name>
+specular mod check <name>
 specular mod stats
-specular shot /tmp/mod.png
+specular shot <name>.png   # --whole for a panel; or a path the person picks
 ```
 
 `check` loads and renders the mod. It exits nonzero with the exact error.

@@ -37,11 +37,15 @@ First read `<app home>/mods/README.md`. It is the installed guide to mods:
 the files, every state key and command, the patterns, and what a mod can't
 do. Read `mods/specular.d.ts` beside it for the full API. Don't edit either:
 the app rewrites them on start. `<app home>` is
-`~/Library/Application Support/Specular` on macOS.
+`~/Library/Application Support/Specular` on macOS unless the app was
+started with `SPECULAR_NATIVE_CONFIG_DIR` naming another folder:
+`specular mod stats` gives the running app's mods folder as `folder`.
 
 - Shipped mods belong to Specular: copy one with
   `specular mod clone <name> <new-name>` before editing. A clone is never
-  overwritten; a shipped mod's folder is rewritten on every start.
+  overwritten; a shipped mod's folder is rewritten on every start. A mod
+  you write from scratch is never touched unless its folder has a shipped
+  mod's name.
 - `mod.json` says what the mod adds: `shapes`, `items`, `tools`,
   `commands`, `palette`. Its `"api"` is the version that introduced the
   newest feature the mod uses, such as `"1.4"` for shapes or `"1.6"` for a
@@ -135,10 +139,12 @@ the app rewrites them on start. `<app home>` is
 
 ## After every mod change
 
+From `<app home>/mods`:
+
 ```sh
-specular mod check ~/Library/Application\ Support/Specular/mods/<name>
+specular mod check <name>
 specular mod stats
-specular shot /tmp/mod.png   # then look at the picture
+specular shot <name>.png   # then look at the picture; or a path the person picks
 ```
 
 `check` loads the mod with no window, renders it once against the running
@@ -153,7 +159,11 @@ idle is a bug.
 
 Then run what you built (`specular run tool.set '{"tool":"<mod>/<tool>"}'`,
 `specular run <mod>/<command>`) and confirm it in the running app with
-`shot`; don't claim a visual check you haven't made.
+`shot`; don't claim a visual check you haven't made. `control.press`
+reaches only the app's own controls, the ids in the panel keys, never a
+button a mod draws: to check a mod's button, run the command its click
+handler runs and read the key it changes. An `Icon` name the app lacks
+draws nothing; the guide's `Icon` entry lists the names.
 
 `specular shot [file.png]` saves the canvas as the window shows it and
 prints its absolute path (default: `specular-shot.png` in your current
