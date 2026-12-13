@@ -42,8 +42,9 @@ makes that a failure.
 
 Headless runs use the synthetic pages and draw no panels: a
 `control NAME` step presses the control from the models. Steps only a
-window can do (`resize`, `keycode`, `swipe`, `menu-choose` ...) are skipped
-headless and listed when the run ends. In the Kit window a `control` step
+window can do (`resize`, `keycode`, `swipe`, `menu-choose`,
+`double-control NAME` ...) are skipped headless and listed when the run
+ends. In the Kit window a `control` step
 clicks the control where it is drawn; one that is not drawn (a sidebar row
 out of view, a choice in a closed list, a settings switch) is pressed from
 the models, and the run says so.

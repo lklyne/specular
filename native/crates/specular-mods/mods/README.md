@@ -705,7 +705,12 @@ their comments to the agent working in its folder.
   project's head opens the `project` mod as a popup beside it, a card of
   the project's details.
 - A canvas row's `renaming` (1.9) is true while its name is being typed:
-  draw `Field.new(id, { control: row.rename })` in place of its label.
+  draw `Field.new(id, { control: row.rename })` in place of its label. It
+  is the app's own name field, as wide as the row leaves it, its name
+  selected and the keys in it. Return and a press elsewhere keep what was
+  typed, Escape puts the old name back, and an empty name or one another
+  canvas of the project has is refused. `canvas.begin-rename {canvas}`
+  starts it, as the app's sidebar does on a double click.
 - `project.*` acts on them by id, and `canvas.new {project}` makes a canvas
   in one.
 

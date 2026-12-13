@@ -1,0 +1,64 @@
+# canvas: ../../kitchen-sink.canvas
+# A canvas renamed in its own sidebar row by a double click: the name is
+# selected as the field opens, Return keeps what was typed, Escape puts the
+# old name back, a press elsewhere keeps it, and a name another canvas of
+# the project has, or none, is refused. After Return and Escape a tool's
+# key reaches the canvas. Window only, with either sidebar:
+#   fixtures/scenarios/run.sh --kit kit/sidebar-rename
+#   KIT_CONFIG=fixtures/scenarios/kit/sidebar-native fixtures/scenarios/run.sh --kit kit/sidebar-rename
+# The first is the default layout's sidebar mod, the second the app's own
+# panel. The menu's Rename is in ../sidebar.txt.
+camera -2150,-1650,1
+key cmd+b
+expect sidebar on
+control sidebar.add
+control sidebar.add
+expect count canvases 3
+control sidebar.canvas.1
+
+# Return keeps what was typed over the selected name, and the keys go back
+# to the canvas
+double-control sidebar.canvas.2
+type Plans
+key enter
+expect canvas Plans
+key r
+expect tool shape
+tool select
+
+# Escape puts the old name back, and the keys go back to the canvas
+double-control sidebar.canvas.3
+type Scratch
+key escape
+expect canvas Canvas 3
+key r
+expect tool shape
+tool select
+
+# a name another canvas of the project has is refused, and so is none
+double-control sidebar.canvas.3
+type Plans
+key enter
+expect canvas Canvas 3
+expect count canvases 3
+double-control sidebar.canvas.3
+key backspace
+key enter
+expect canvas Canvas 3
+
+# a press on the canvas keeps the name
+double-control sidebar.canvas.3
+type Sketches
+click 900 600
+expect canvas Sketches
+key r
+expect tool shape
+tool select
+
+# the rows keep their places and their new names
+control sidebar.canvas.2
+expect canvas Plans
+control sidebar.canvas.1
+expect canvas Canvas 1
+expect count entities 165
+expect undo none

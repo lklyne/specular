@@ -19,6 +19,7 @@ mod palette;
 mod project;
 mod share;
 mod sidebar;
+mod sidebar_rename;
 mod tabs;
 mod toast;
 mod welcome;

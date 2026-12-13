@@ -6,10 +6,10 @@
 // right, its fold chevron. The title row ends in the command palette and a
 // circled + that opens a folder or a repo as a project. A click presses a
 // row by its id, as the app's own sidebar does; a double click on a canvas
-// asks for its new name in the `prompt` dialog. Each row and button marks
-// its glyph with that id (`control`), so a scripted window clicks it by name.
-// A right press on a canvas opens its menu at the pointer (`menu.open`),
-// whose Rename types the name in place. Resting the pointer on a project's
+// types its new name in place, as the menu's Rename does. Each row and
+// button marks its glyph with that id (`control`), so a scripted window
+// clicks it by name. A right press on a canvas opens its menu at the
+// pointer (`menu.open`). Resting the pointer on a project's
 // head shows the project's card (the `project` mod) beside the sidebar as a
 // hover card; a right press there opens the same card at once, to stay until
 // a press outside.
@@ -30,6 +30,9 @@ const PILL_INSET = 4;
 const CLEAR = "#00000000";
 // The active row's rim, at half the divider's strength.
 const RIM = 1;
+// How far a field's text sits in from its edge: the app's small input's
+// padding and its border.
+const FIELD_INSET = 9;
 // A look's colour may be `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`: its
 // digits as `rrggbb` or `rrggbbaa`.
 const digitsOf = (hex) => (hex.length <= 5 ? [...hex.slice(1)].map((d) => d + d).join("") : hex.slice(1));
@@ -138,25 +141,20 @@ function titleButton(id, icon, text, keys, k, onPress, hoverColor = undefined) {
     .child(tip(id, text, keys));
 }
 
-function rename(row) {
-  openOverlay("prompt", {
-    id: "sidebar.rename",
-    props: {
-      title: "Rename canvas",
-      value: row.label,
-      confirm: "Rename",
-      command: "canvas.rename",
-      args: { canvas: row.canvas },
-      key: "name",
-    },
-  });
-}
+// Types a new name for a canvas in its own row: the app opens the row's
+// name field (`row.rename`), which this sidebar draws while `row.renaming`.
+const rename = (row) => run("canvas.begin-rename", { canvas: row.canvas });
 
 // A canvas: its glyph and its name, muted until the pointer is on it or it
 // is the one shown, which sits in a filled pill. The rim is there on every
 // row, clear until active, so the pill does not shift the row by its width.
+//
+// While it is renamed the row is the name field's box: the pill, rimmed in
+// the focus colour, round a field with no box of its own, set back by its
+// inset so the name stays where the label was.
 function canvasRow(row, k) {
   const active = row.active && !row.renaming;
+  const pill = active || row.renaming;
   return Button.new(row.id)
     .group(row.id)
     .h(ROW)
@@ -170,9 +168,9 @@ function canvasRow(row, k) {
     .rounded(corner(ROW / 2))
     .font_weight(500)
     .border(RIM)
-    .border_color(active ? faint(k.divider) : CLEAR)
-    .text_color(active ? k.text : rowText(k))
-    .when(active, (el) => el.bg(k.on))
+    .border_color(row.renaming ? k.focusRing : active ? faint(k.divider) : CLEAR)
+    .text_color(pill ? k.text : rowText(k))
+    .when(pill, (el) => el.bg(k.on))
     .when(!active, (el) => el.hover((el) => el.text_color(k.text)))
     .on_click((event) => {
       if (row.renaming) return;
@@ -181,11 +179,15 @@ function canvasRow(row, k) {
     })
     .on_mouse_down("right", canvasMenu(row))
     .child(
-      Icon.new(`${row.id}.glyph`, { control: row.id, name: "canvas", size: CANVAS_ICON, color: active ? k.text : rowText(k), hoverColor: k.text, group: row.id }),
+      Icon.new(`${row.id}.glyph`, { control: row.id, name: "canvas", size: CANVAS_ICON, color: pill ? k.text : rowText(k), hoverColor: k.text, group: row.id }),
     )
     .child(
       row.renaming
-        ? div().flex_1().min_w(0).child(Field.new(row.rename, { control: row.rename }))
+        ? div()
+            .flex_1()
+            .min_w(0)
+            .ml(-FIELD_INSET)
+            .child(Field.new(row.rename, { control: row.rename, background: CLEAR, border: CLEAR, focusRing: CLEAR }))
         : label(row.label).flex_1(),
     );
 }

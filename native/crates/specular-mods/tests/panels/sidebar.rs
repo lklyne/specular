@@ -253,7 +253,7 @@ fn a_click_on_a_row_or_a_button_presses_it_through_the_host(cx: &mut TestAppCont
 
 #[gpui::test]
 fn a_right_press_opens_a_canvas_menu_or_a_project_card_through_the_host(cx: &mut TestAppContext) {
-    let mut app = app_with_projects();
+    let app = app_with_projects();
     let sidebar = state(app.app())["panels/sidebar"].clone();
     let project = sidebar["sections"][0]["project"]
         .as_str()
@@ -289,13 +289,6 @@ fn a_right_press_opens_a_canvas_menu_or_a_project_card_through_the_host(cx: &mut
         let runs = loaded.right_press_until_run(grid((256, 600), 4), wanted);
         assert!(runs.iter().any(|run| wanted(run)), "{name}: {runs:?}");
     }
-
-    // While a canvas's name is typed, its row holds the app's name field.
-    app.act(Action::Canvas(
-        specular_interact::CanvasAction::BeginRename(Some(CanvasId::new("c2"))),
-    ));
-    let tree = Loaded::new(&app, "sidebar", json!({}), SIZE, cx).tree();
-    assert!(tree.contains("sidebar.canvas.2.name"), "{tree}");
 }
 
 /// Resting the pointer on a project's head asks for its card as a hover
