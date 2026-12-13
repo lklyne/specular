@@ -160,11 +160,14 @@ canvas").
 **Typed payloads.** `specular.d.ts` types `canvas/items` (`CanvasItem`, told
 apart by `kind`: check `item.kind === "page"` before reading `item.url`),
 `selection` (`Selection`) and the arguments of `edit.select`; the other keys
-read as `any` and the other commands take any object. Your editor checks
-`main.js` against them through the folder's `jsconfig.json` (`checkJs`), and
-so does `npx -p typescript tsc -p jsconfig.json` in the mod's folder; `mod
-check` only renders. A key reads `null` before the app first publishes it,
-so keep the `|| []` guards.
+read as `any` and the other commands take any object. Your editor reads
+the `jsconfig.json` (`checkJs`) and `gpui-kit.d.ts` written into the mod's
+folder, and so does `npx -p typescript@5.8.3 tsc -p jsconfig.json` run
+there; `mod check` only renders. The types mark a wrong read of these keys
+or a wrong argument to this command. The shipped mods are not clean under
+that config's `strict` (untyped callback parameters are implicit `any`), so
+read the errors on your own lines, not the exit code. A key reads `null`
+before the app first publishes it, so keep the `|| []` guards.
 
 `props()` is what the layout hands the mod. By convention `props().hidden`
 lists the ids of controls to leave out, and a shipped mod honours it:
@@ -782,7 +785,7 @@ Elements a mod places but cannot draw itself, imported from `specular`:
 | `notes`, `pages` | the canvas's Notes and Pages, as sidebar sections | `panels/sidebar` | off until turned on (`starts_off`) |
 | `dock` | the selection's or the tool's controls, and the lens | `panels/dock`, `panels/tool_options`, `panels/toolbar` | yes |
 | `palette` | the command palette, in an overlay | `panels/palette` | yes |
-| `chat` | the agent threads, transcript and composer | `panels/chat` | yes |
+| `chat` | the agent threads, transcript and composer | `panels/chat` | no: the shipped layouts place the app's own panel, `{ "panel": "chat" }` |
 | `status` | a status line: canvas, counts, selection, layout | `canvas/info`, `selection`, `layouts` | `retro` |
 | `confirm`, `prompt` | dialogs a mod or agent opens with `openOverlay` | `props()` | opened when asked |
 | `project` | a project's details as a card: folder, git choice, bound sites | `panels/sidebar`, `props()` | opened by the sidebar's right press |

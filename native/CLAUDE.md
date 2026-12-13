@@ -420,8 +420,9 @@ A mod (ADR 0055) is a folder of `mod.json` and `main.js`, run by
   crates/specular-mods/tests/types/jsconfig.json` (CI's `mod-types` job):
   `check.js` must pass with every `@ts-expect-error` an error, and
   `payloads.js`, which `tests/shipped.rs` compares with what the app
-  publishes, must fit the declarations. A newly typed key or command
-  gets a row in both.
+  publishes, must fit the declarations, and `exact.js` pins each typed
+  declaration's exact shape. A newly typed key or command gets a row in
+  all three.
 
 ## Gate
 
