@@ -170,9 +170,14 @@ idle is a bug.
 Then run what you built (`specular run tool.set '{"tool":"<mod>/<tool>"}'`,
 `specular run <mod>/<command>`) and confirm it in the running app with
 `shot`; don't claim a visual check you haven't made. `control.press`
-reaches only the app's own controls, the ids in the panel keys, never a
-button a mod draws: to check a mod's button, run the command its click
-handler runs and read the key it changes. An `Icon` name the app lacks
+presses the app's own controls (the ids in the panel keys) and a button a
+mod draws once it carries a `control` mark (`Icon.new(id, { control:
+"<mod>.<name>", ... })`): the window clicks it where it is drawn and its own
+handler runs. To check a mod's button, `specular run control.press
+'{"id":"<mod>.<name>"}'`, then read the key its handler changes with
+`specular state <key>`. Only a button drawn now and not covered (a dialog,
+an open list) is reached; an unknown id fails and lists the panels' ids
+and, after `mods draw:`, the marked buttons. An `Icon` name the app lacks
 draws nothing, and `specular mod check` fails on it with the closest
 names; the guide's `Icon` entry lists them.
 

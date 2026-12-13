@@ -204,11 +204,17 @@ command is accepted: it takes effect just after the call returns, so read
 the state on the next render to see it (after `edit.select`, `selection`). A
 command that changes the canvas is one undo step. A control in a panel model
 is pressed with `run("control.press", { id })`, by the `id` beside it in the
-state. It reaches only those, the app's own controls: a button a mod draws
-has no id it knows, even with a `control` mark (see `Icon`), and any other
-id fails with `no control … is shown` and the ids there are. To check a
-click handler, run what it runs (`specular run <command> '<args>'`) and
-read the key it changes with `specular state <key>`. `commands()` lists
+state. A button a mod draws is pressed the same way once it carries a
+`control` mark (see `Icon`): for an id no model has, the window clicks the
+mark where it is drawn and the button's own `on_click` runs. Only a mark
+drawn now, in view and under nothing that takes the click (a dialog's
+scrim, an open list), is reached, and with no window there are none. Any
+other id fails with `no control … is shown`, the ids there are and, after
+`mods draw:`, the marked buttons. The handler that click runs may not run
+the window's own commands (`app.quit`, `window.close`, …), as `specular
+run` may not. To check a button, give it `control: "<mod>.<name>"`, run
+`specular run control.press '{"id":"<mod>.<name>"}'` and read the key its
+handler changes with `specular state <key>`. `commands()` lists
 them all; `notify(text, level)` writes a line to the app's log. The
 commands:
 
@@ -744,8 +750,8 @@ Elements a mod places but cannot draw itself, imported from `specular`:
   draws an empty box: `specular mod check` reports it with the closest
   names, and the app's log warns once. `control` names the control it sits
   on, so a scripted window run (`control NAME`, the app's own test
-  scripts) clicks the button where the mod drew it, whatever the name;
-  `control.press` still reaches only the app's own controls. With
+  scripts) clicks the button where the mod drew it, whatever the name,
+  and `control.press` clicks it there when no panel model has the name. With
   `hoverColor` (1.11) the glyph is drawn in that colour while the pointer
   is on the element given `.group(group)`, its button (on the glyph itself
   with no `group`). A host glyph does not take a `.hover()` colour from its
