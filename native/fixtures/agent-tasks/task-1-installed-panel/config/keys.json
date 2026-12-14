@@ -1,0 +1,6 @@
+{
+  "canvas": {
+    "j": {"command": "tool.set", "args": {"tool": "sticky"}},
+    "k": {"command": "tool.set", "args": {"tool": "draw"}}
+  }
+}

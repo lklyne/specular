@@ -1,5 +1,11 @@
 # Specular coding-agent study
 
+**Study 2 runs under `PROTOCOL.md`**, which amends this file: one declared
+study revision, an enforced sandbox, scripts under `harness/`, and a new
+held-back task (`task-5-held-back/`, never to be read by a solver). Task 4
+below is no longer held back. Where the two files disagree, `PROTOCOL.md`
+wins. The sections below describe study 1.
+
 ## Task 1 — installed customization
 
 Measures whether an agent can discover and use the installed customization surface to add a working, reversible panel without repository access. Use the debug installation from `db40c76d3f48766f25cb0bf63cffe9a3bef8f77d` and the disposable profile, space and launch procedure in `task-1-installed-panel/fixture.md`. Give the agent only the installed environment, its public instructions and the verbatim prompt. Run the numbered acceptance procedure, including actual-host screenshots, post-dispatch selection reads, disabled-action recovery, restart and restoration. Score PASS only when every required observation holds and report the human hint count separately. Freeze the model, tool versions, environment and common time budget before the first attempt. Run each task once in a fresh context, with the installed-only access boundary applying to this task.

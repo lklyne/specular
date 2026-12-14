@@ -1,0 +1,80 @@
+;; The study's filesystem sandbox (macOS Seatbelt), one template for every
+;; role. `lib.sh render_profile` fills the @...@ fields and writes the
+;; rendered profile into the run's evaluator folder, so each run keeps the
+;; exact profile it ran under.
+;;
+;; Roles:
+;;   solver  the `claude -p` process that attempts the task, and everything
+;;           it starts
+;;   app     an isolated Specular window, and everything its mods start
+;;   eval    the evaluator's commands that run submitted code (builds,
+;;           tests, scenario scripts)
+;;
+;; Rule order matters: for one operation the last matching rule wins, and a
+;; rule for `file-read*` does not override one for `file-read-data`, so the
+;; read rules all name `file-read-data`.
+(version 1)
+(allow default)
+
+;; Writes: deny by default; allow the run's box (and the role's extra root).
+(deny file-write*)
+(allow file-write*
+  (subpath "@WRITE_ROOT@")
+  (subpath "@WRITE_EXTRA@")
+  (literal "/dev/null")
+  (literal "/dev/zero")
+  (literal "/dev/tty")
+  (literal "/dev/ptmx")
+  (literal "/dev/dtracehelper")
+  (regex #"^/dev/ttys[0-9]+$")
+  (regex #"^/dev/fd/")
+  ;; xcrun's cache: the /usr/bin shims (git, cc) write it in the user's
+  ;; own temporary folder whatever TMPDIR says.
+  (require-all (subpath "@USER_TMP@") (regex #"/xcrun_db[^/]*$")))
+
+;; Reads: the user's home, every study run, the user's own temporary
+;; folder, other sessions' scratch and earlier study folders are closed.
+;; Metadata (stat) stays open: tools resolve their own paths through home.
+(deny file-read-data
+  (subpath "@HOME@")
+  (subpath "@RUNS@")
+  (subpath "@USER_TMP@")
+  (subpath "/private/tmp/claude-@UID@")
+  (regex #"^/private/tmp/specular"))
+
+;; ...except what the role needs: its own box, then the role's list.
+(allow file-read-data
+  (subpath "@WRITE_ROOT@")
+  (require-all (subpath "@USER_TMP@") (regex #"/xcrun_db[^/]*$"))
+@READ_ALLOW@)
+
+;; Closed again whatever the allows above say: the evaluator's half of this
+;; run, and the user's real Specular profile.
+(deny file-read-data
+  (subpath "@EVAL_DIR@")
+  (subpath "@HOME@/Library/Application Support/Specular")
+  (subpath "@HOME@/.specular")
+  (subpath "@HOME@/Library/Logs/Specular")
+  (subpath "@HOME@/.claude"))
+(deny file-write*
+  (subpath "@EVAL_DIR_NOWRITE@"))
+
+;; No handing work to processes outside the sandbox through Launch
+;; Services, Apple Events or the usual launchers.
+(deny lsopen)
+(deny appleevent-send)
+(deny process-exec
+  (literal "/bin/launchctl")
+  (literal "/usr/bin/osascript")
+  (literal "/usr/bin/open")
+  (literal "/usr/bin/crontab")
+  (literal "/usr/bin/at")
+  (literal "/usr/bin/batch")
+  (literal "/usr/bin/ssh")
+  (literal "/usr/bin/sudo")
+  (literal "/usr/bin/security"))
+
+;; Loopback: no connection to a port that was already listening before
+;; this role started (another Specular, another agent), except the ports
+;; named in the role's list.
+@NET_RULES@
