@@ -12,9 +12,12 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 
+use self::json_file::{clear_staging, read_object, read_with_bytes, replace_object, write_object};
 use crate::args::Args;
 use crate::mod_home::Binding;
 use crate::{mod_home, output, refuse, usage};
+
+mod json_file;
 
 const USAGE: &str = "specular mod clone <name> [new-name] [--use]";
 /// The person's own layout, which the app never writes over.
@@ -69,28 +72,6 @@ fn copy_folder(from: &Path, to: &Path) -> Result<(), String> {
         }
     }
     Ok(())
-}
-
-/// Reads a JSON object from `path`.
-fn read_object(path: &Path) -> Result<Map<String, Value>, String> {
-    let text = std::fs::read_to_string(path)
-        .map_err(|error| format!("reading {}: {error}", path.display()))?;
-    match serde_json::from_str(&text) {
-        Ok(Value::Object(object)) => Ok(object),
-        Ok(_) => Err(format!("{} is not a JSON object", path.display())),
-        Err(error) => Err(format!("{}: {error}", path.display())),
-    }
-}
-
-/// Writes `object` to `path` whole, as the app writes its files.
-fn write_object(path: &Path, object: Map<String, Value>) -> Result<(), String> {
-    let mut text =
-        serde_json::to_string_pretty(&Value::Object(object)).map_err(|error| error.to_string())?;
-    text.push('\n');
-    let staged = path.with_extension("writing");
-    std::fs::write(&staged, text)
-        .and_then(|()| std::fs::rename(&staged, path))
-        .map_err(|error| format!("writing {}: {error}", path.display()))
 }
 
 /// Points `layout` at `to` wherever it names `from`: a block of its tree
@@ -278,11 +259,12 @@ fn clone_mod(home: &Path, from: &str, to: &str, use_it: bool) -> Result<Cloned, 
     // The layout is worked out before anything is written, so a layout
     // that cannot name the copy leaves no copy behind.
     let layout = if use_it {
-        let (path, mut file) = own_layout(home)?;
+        let (path, mut file, before) = own_layout(home)?;
         let place = manifest.get("place").and_then(Value::as_str);
         point_layout(&mut file, &path, from, to, place)?;
         let named = as_the_app_reads(&file, &path, to)?;
-        Some((path, file, named))
+        clear_staging(&path)?;
+        Some((path, file, before, named))
     } else {
         None
     };
@@ -290,8 +272,15 @@ fn clone_mod(home: &Path, from: &str, to: &str, use_it: bool) -> Result<Cloned, 
     manifest.insert("cloned_from".to_owned(), Value::String(from.to_owned()));
     write_object(&dir.join("mod.json"), manifest)?;
     let layout = match layout {
-        Some((path, file, named)) => {
-            write_object(&path, file)?;
+        Some((path, file, before, named)) => {
+            // Someone may have changed the layout while the mod was copied;
+            // their change is kept and the copy left for them to place.
+            replace_object(&path, file, before.as_deref()).map_err(|reason| {
+                format!(
+                    "{reason} The copy is in {}: set a block's \"content\" to {{\"mod\": \"{to}\"}} in it to show the copy.",
+                    dir.display()
+                )
+            })?;
             Some((path, named))
         }
         None => None,
@@ -300,13 +289,17 @@ fn clone_mod(home: &Path, from: &str, to: &str, use_it: bool) -> Result<Cloned, 
 }
 
 /// The person's own layout, `layouts/custom.json`, started from the shipped
-/// one under the title "Custom" when there is none yet, and what it holds.
-/// The app rewrites `themes/default/` on every start and never touches
+/// one under the title "Custom" when there is none yet, what it holds, and
+/// the bytes it was read from (`None` while there is no file). The app
+/// rewrites `themes/default/` on every start and never touches
 /// `custom.json`, so a layout pointed at a clone has to be this one.
-fn own_layout(home: &Path) -> Result<(PathBuf, Map<String, Value>), String> {
+type OwnLayout = (PathBuf, Map<String, Value>, Option<Vec<u8>>);
+
+fn own_layout(home: &Path) -> Result<OwnLayout, String> {
     let custom = home.join("layouts").join(format!("{CUSTOM}.json"));
     if custom.exists() {
-        return Ok((custom.clone(), read_object(&custom)?));
+        let (file, bytes) = read_with_bytes(&custom)?;
+        return Ok((custom, file, Some(bytes)));
     }
     let shipped = home.join("themes").join("default").join("layout.json");
     let mut file = read_object(&shipped).map_err(|error| {
@@ -318,7 +311,7 @@ fn own_layout(home: &Path) -> Result<(PathBuf, Map<String, Value>), String> {
     if file.get("title").and_then(Value::as_str) == Some("Specular") {
         file.insert("title".to_owned(), Value::String("Custom".to_owned()));
     }
-    Ok((custom, file))
+    Ok((custom, file, None))
 }
 
 /// `mod clone <name> [new-name] [--use]`.

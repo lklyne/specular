@@ -330,9 +330,21 @@ pub fn error_file(dir: &Path) -> PathBuf {
     dir.with_file_name(format!("{name}.error"))
 }
 
-/// Writes why the mod in `dir` did not load.
+/// Writes why the mod in `dir` did not load, into a file made new for it:
+/// what was there first (an older reason, a link, a second name of another
+/// file) is taken away, never written through.
 pub fn write_error(dir: &Path, message: &str) -> io::Result<()> {
-    std::fs::write(error_file(dir), format!("{message}\n"))
+    let path = error_file(dir);
+    match std::fs::symlink_metadata(&path) {
+        Ok(meta) if meta.is_dir() => {
+            return Err(io::Error::other(format!("{} is a folder", path.display())));
+        }
+        Ok(_) => std::fs::remove_file(&path)?,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error),
+    }
+    let mut out = (std::fs::OpenOptions::new().write(true).create_new(true)).open(&path)?;
+    io::Write::write_all(&mut out, format!("{message}\n").as_bytes())
 }
 
 /// Takes away a reason written earlier, after a good load.

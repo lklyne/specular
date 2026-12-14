@@ -5,7 +5,7 @@
 use serde_json::{Value, json};
 
 use crate::fake_app::FakeApp;
-use crate::{clone, clone_with, home, mods_in, read, routes, said};
+use crate::{clone, clone_with, home, mods_in, read, routes, said, untouched};
 
 #[test]
 fn a_clone_is_marked_and_with_use_the_layout_names_it() {
@@ -242,7 +242,7 @@ fn use_on_a_region_shaped_layout_checks_the_tree_the_app_reads() {
 }
 
 #[test]
-fn a_linked_mods_or_layouts_folder_is_refused() {
+fn a_linked_mods_or_layouts_folder_or_staging_file_is_refused() {
     for linked in ["mods", "layouts"] {
         let home = home(&format!("linked-{linked}"));
         let elsewhere = home.join("elsewhere");
@@ -256,4 +256,19 @@ fn a_linked_mods_or_layouts_folder_is_refused() {
         assert_eq!(after, before, "{linked}: nothing written through the link");
         let _ = std::fs::remove_dir_all(&home);
     }
+
+    // A link left where the layout is staged: refused before the copy.
+    let home = home("linked-staging");
+    let outside = home.join("outside.txt");
+    std::fs::write(&outside, "someone else's").expect("outside");
+    std::os::unix::fs::symlink(&outside, home.join("layouts/custom.writing")).expect("a link");
+    let out = clone(&home, &["tabs", "--use"]);
+    assert!(!out.status.success(), "{out:?}");
+    assert!(said(&out).contains("no plain file"), "{}", said(&out));
+    assert_eq!(
+        std::fs::read_to_string(&outside).expect("outside"),
+        "someone else's"
+    );
+    assert!(untouched(&home), "no clone and no layout");
+    let _ = std::fs::remove_dir_all(&home);
 }

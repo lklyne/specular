@@ -262,3 +262,29 @@ fn the_source_stamp_sees_folders_and_opens_only_regular_files() {
     );
     let _ = std::fs::remove_dir_all(&home);
 }
+
+/// Why a mod failed is written into a `.error` made new for it: a link
+/// left at that name is replaced, and what it led to is left alone.
+#[test]
+fn an_error_file_is_written_without_following_a_link() {
+    let home = std::env::temp_dir().join(format!("specular-error-link-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    let mine = home.join("mods/mine");
+    std::fs::create_dir_all(&mine).expect("mine");
+    let outside = home.join("outside.txt");
+    std::fs::write(&outside, "someone else's").expect("outside");
+    let error_file = shipped::error_file(&mine);
+    std::os::unix::fs::symlink(&outside, &error_file).expect("a link");
+    shipped::write_error(&mine, "it threw").expect("written");
+    assert_eq!(
+        std::fs::read_to_string(&outside).expect("outside"),
+        "someone else's"
+    );
+    let meta = std::fs::symlink_metadata(&error_file).expect("mine.error");
+    assert!(meta.is_file(), "a file of its own, not the link");
+    assert_eq!(
+        std::fs::read_to_string(&error_file).expect("mine.error"),
+        "it threw\n"
+    );
+    let _ = std::fs::remove_dir_all(&home);
+}
