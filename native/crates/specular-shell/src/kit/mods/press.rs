@@ -69,10 +69,15 @@ pub(crate) fn pressing() -> bool {
 
 /// Clicks the mark `click` names at its middle, then puts GPUI's pointer
 /// back where it was, and tells the app the click is done. One whose
-/// marks changed since its press was taken is not clicked, and the log
-/// says why.
-pub(crate) fn click(click: &MarkClick, window: &mut Window, cx: &mut App) {
-    match target(click, window) {
+/// marks changed since its press was taken is not clicked, nor one while
+/// a person holds the pointer (`held` says why), and the log says why.
+pub(crate) fn click(
+    click: &MarkClick,
+    held: Option<&'static str>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    match target(click, window).and_then(|at| held.map_or(Ok(at), |why| Err(why.to_owned()))) {
         Ok(at) => deliver(at, window, cx),
         Err(why) => tracing::warn!("control.press `{}`: {why}; not clicked", click.id),
     }

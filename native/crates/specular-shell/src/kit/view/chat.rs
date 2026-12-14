@@ -72,6 +72,13 @@ pub(super) struct ChatUi {
 }
 
 impl ChatUi {
+    /// Whether a drag on the panel's edge is held, as it changes.
+    pub(super) fn edge_held(&self) -> Rc<Cell<bool>> {
+        Rc::clone(&self.resizing)
+    }
+}
+
+impl ChatUi {
     pub(super) fn new(window: &mut Window, cx: &mut Context<'_, ShellView>) -> Self {
         // Enter sends and Shift+Enter opens a line: the field reports a
         // plain Enter and inserts nothing for it.

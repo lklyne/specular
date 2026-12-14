@@ -21,6 +21,11 @@ thread_local! {
     static HELD: Cell<bool> = const { Cell::new(false) };
 }
 
+/// Whether a drag that began on the strip is still held.
+pub(super) fn held() -> bool {
+    HELD.with(Cell::get)
+}
+
 /// The strip for `model`'s sidebar, while it is drawn.
 pub(super) fn handle(model: &SidebarModel) -> Option<impl IntoElement + use<>> {
     let [x, top, width] = model.edge.filter(|_| model.visible)?;

@@ -6,15 +6,16 @@ use std::rc::Rc;
 
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
-    AnyElement, AppContext as _, Context, InteractiveElement as _, IntoElement, ParentElement as _,
-    Render, StatefulInteractiveElement as _, Styled as _, TestAppContext, Window, WindowHandle,
-    base::Root, div, px,
+    AnyElement, AppContext as _, Context, InteractiveElement as _, IntoElement, Modifiers,
+    MouseButton, MouseDownEvent, MouseMoveEvent, ParentElement as _, PlatformInput, Render,
+    StatefulInteractiveElement as _, Styled as _, TestAppContext, Window, WindowHandle, base::Root,
+    div, point, px,
 };
 use specular_interact::{ControlId, MarkClick};
 
 use super::{TOLD, click, pressing, publish};
 use crate::mods::owner::owned;
-use crate::view::{begin_marks, mod_mark};
+use crate::view::{begin_marks, mod_mark, pointer_held};
 
 thread_local! {
     /// The buttons clicked, by label, in order.
@@ -116,7 +117,8 @@ impl Opened {
             ticket: 1,
         };
         cx.update_window(self.window.into(), |_, window, cx| {
-            click(&asked, window, cx);
+            let held = pointer_held(false, false, cx);
+            click(&asked, held, window, cx);
         })
         .expect("the window");
         cx.run_until_parked();
@@ -249,4 +251,60 @@ fn a_mark_is_drawn_only_painted_in_view_and_uncovered(cx: &mut TestAppContext) {
     let (generation, names) = opened.publish(cx);
     assert_eq!(names, ["a.shown"]);
     assert_eq!(opened.click(cx, "a.hidden", generation), NOTHING);
+}
+
+/// What a drag shows under the pointer.
+struct Ghost;
+
+impl Render for Ghost {
+    fn render(&mut self, _: &mut Window, _: &mut Context<'_, Self>) -> impl IntoElement {
+        div()
+    }
+}
+
+/// A drag held in the window, begun after the press was taken, keeps the
+/// click from being delivered: its move would carry the drag along and its
+/// release would end it.
+#[gpui_kit::test]
+fn no_click_is_delivered_while_a_drag_is_held(cx: &mut TestAppContext) {
+    let opened = open(cx, || {
+        div()
+            .size_full()
+            .child(button("go", "a.go", 0.0))
+            .child(
+                div()
+                    .id("handle")
+                    .absolute()
+                    .left(px(100.0))
+                    .top(px(100.0))
+                    .size(px(40.0))
+                    .on_drag(1_u32, |_, _, _, cx| cx.new(|_| Ghost)),
+            )
+            .into_any_element()
+    });
+    let (generation, _) = opened.publish(cx);
+    let (from, to) = (point(px(110.0), px(110.0)), point(px(130.0), px(130.0)));
+    cx.update_window(opened.window.into(), |_, window, cx| {
+        window.dispatch_event(
+            PlatformInput::MouseDown(MouseDownEvent {
+                button: MouseButton::Left,
+                position: from,
+                modifiers: Modifiers::default(),
+                click_count: 1,
+                first_mouse: false,
+            }),
+            cx,
+        );
+        window.dispatch_event(
+            PlatformInput::MouseMove(MouseMoveEvent {
+                position: to,
+                pressed_button: Some(MouseButton::Left),
+                modifiers: Modifiers::default(),
+            }),
+            cx,
+        );
+    })
+    .expect("the window");
+    assert!(cx.update(|cx| cx.has_active_drag()), "the drag began");
+    assert_eq!(opened.click(cx, "a.go", generation), NOTHING);
 }
