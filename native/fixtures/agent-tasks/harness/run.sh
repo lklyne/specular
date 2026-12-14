@@ -183,9 +183,9 @@ test -e "$OUT/timed-out" && TIMED_OUT=yes
   echo "TIMED_OUT=$TIMED_OUT"
   echo "LIMIT_MIN=$LIMIT"
   echo "CLAUDE_VERSION=$CLAUDE_VERSION"
-  printf 'ALLOWED_TOOLS=%q\n' "$TOOLS"
+  echo "ALLOWED_TOOLS=$TOOLS"
   echo "PROFILE_SHA=$PROFILE_SHA"
-  printf 'CWD=%q\n' "$CWD"
+  echo "CWD=$CWD"
 } > "$OUT/run.meta"
 if ! grep -q '"type":"assistant"' "$OUT/transcript.jsonl" 2>/dev/null; then
   say "no assistant message: an infrastructure failure, not a run (see $OUT/claude.stderr). Move transcript.jsonl and run.meta aside before retrying."

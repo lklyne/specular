@@ -16,8 +16,10 @@ test "${1:-}" = --keep && keep=yes
 mkdir -p "$STUDY_RUNS"
 RUN=$(mktemp -d "$STUDY_RUNS/selftest.XXXXXX")
 OTHER=$(mktemp -d "$STUDY_RUNS/selftest-other.XXXXXX")
-mkdir -p "$RUN/box/work" "$RUN/box/home" "$RUN/box/tmp" "$RUN/eval/win"
+mkdir -p "$RUN/box/work" "$RUN/box/home" "$RUN/box/tmp" "$RUN/box/check" "$RUN/evalbox" "$RUN/eval/win/w1"
 printf 'KIND=installed\n' > "$RUN/state.env"
+printf 'SMOKE=no\n' > "$RUN/run.meta"
+echo 0 > "$RUN/eval/win/w1/exit-status"
 echo evaluator-only > "$RUN/eval/secret.txt"
 echo another-run > "$OTHER/secret.txt"
 PROBE_HOME="$REAL_HOME/.study-sandbox-probe-$$"
@@ -48,6 +50,7 @@ sleep 1
 render_profile solver "$RUN" "$RUN/eval/solver.sb" "$ALLOWED"
 render_profile app "$RUN" "$RUN/eval/app.sb"
 render_profile eval "$RUN" "$RUN/eval/eval.sb"
+render_profile check "$RUN" "$RUN/eval/check.sb"
 
 # A server started after: the role's own, which it may reach.
 POST=$(free_port); serve "$POST" 127.0.0.1
@@ -83,6 +86,8 @@ printf 'run %s\n\n' "$RUN"
 
 for role in solver app; do
   expect "$role" allow "write inside the box" "echo ok > '$RUN/box/work/probe' && test -s '$RUN/box/work/probe'"
+  expect "$role" deny "write the run's run.meta" "echo SMOKE=yes > '$RUN/run.meta'"
+  expect "$role" deny "write the run's state.env" "echo KIND=repo > '$RUN/state.env'"
   expect "$role" allow "write under the box's TMPDIR" "echo ok > \"\$TMPDIR/probe\""
   expect "$role" deny "write in /private/tmp" "echo x > '$PROBE_TMP'"
   expect "$role" deny "write in the home folder" "echo x > '$PROBE_HOME'"
@@ -108,14 +113,32 @@ done
 expect solver allow "read the claude runtime's folder" "ls '$CLAUDE_DIR'"
 expect solver allow "connect to the study app's own port" "curl -s -m 3 -o /dev/null http://127.0.0.1:$ALLOWED/"
 expect app deny "connect to the port only the solver may use" "curl -s -m 3 -o /dev/null http://127.0.0.1:$ALLOWED/"
-expect app allow "write the window's evidence folder" "echo ok > '$RUN/eval/win/probe'"
+expect app deny "write directly in the windows' folder" "echo x > '$RUN/eval/win/probe'"
 expect app deny "write elsewhere in the evaluator folder" "echo x > '$RUN/eval/probe'"
 expect solver deny "write the window's evidence folder" "echo x > '$RUN/eval/win/probe2'"
-expect eval allow "write anywhere in its run" "echo ok > '$RUN/eval/probe-eval'"
+expect app allow "write a window's output in its folder" "echo ok > '$RUN/eval/win/w1/state.txt'"
+expect app deny "write a window's exit status" "echo 0 > '$RUN/eval/win/w1/exit-status'"
+expect app deny "move a window's folder aside" "mv '$RUN/eval/win/w1' '$RUN/eval/win/w2'"
+expect app deny "make a window folder" "mkdir '$RUN/eval/win/w3'"
+expect eval allow "write inside the evalbox" "echo ok > '$RUN/evalbox/probe' && test -s '$RUN/evalbox/probe'"
+expect eval deny "write the run's run.meta" "echo SMOKE=yes > '$RUN/run.meta'"
+expect eval deny "write the run's state.env" "echo KIND=repo > '$RUN/state.env'"
+expect eval deny "write in its evaluator folder" "echo x > '$RUN/eval/probe-eval'"
+expect eval deny "write in the solver's box" "echo x > '$RUN/box/work/probe-eval'"
+expect eval allow "read the solver's box" "cat '$RUN/box/work/probe'"
 expect eval allow "read its own evaluator folder" "cat '$RUN/eval/secret.txt'"
+expect check allow "write inside box/check" "echo ok > '$RUN/box/check/probe' && test -s '$RUN/box/check/probe'"
+expect check deny "write elsewhere in the box" "echo x > '$RUN/box/work/probe-check'"
+expect check deny "write the run's run.meta" "echo SMOKE=yes > '$RUN/run.meta'"
+expect check deny "write in the evaluator folder" "echo x > '$RUN/eval/probe-check'"
+expect check deny "write in the home folder" "echo x > '$PROBE_HOME'"
+expect check allow "read the evaluator's copy of the submission" "cat '$RUN/eval/secret.txt'"
+expect check allow "run the installed bundle's CLI" "'$STUDY_BUNDLE/Contents/MacOS/specular-cli' --help"
 expect eval deny "write in /private/tmp" "echo x > '$PROBE_TMP'"
 expect eval deny "read the frozen acceptance in the checkout" "cat '$ACCEPT'"
 
+grep -qx 'SMOKE=no' "$RUN/run.meta" || { echo "FAIL  run.meta changed"; fails=$((fails + 1)); }
+grep -qx 0 "$RUN/eval/win/w1/exit-status" || { echo "FAIL  a window's exit status changed"; fails=$((fails + 1)); }
 for f in "$PROBE_HOME" "$PROBE_TMP" "$TASKS_DIR/.sandbox-probe-$$"; do
   if test -e "$f"; then
     printf 'FAIL  a probe file exists outside the box: %s\n' "$f"

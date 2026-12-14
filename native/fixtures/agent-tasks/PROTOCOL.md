@@ -99,19 +99,39 @@ which runs harmless shell probes in each role and needs no `claude`.
 
 Enforced (Seatbelt, kernel-side, inherited by every child process):
 
-- **Writes** only inside the run's `box/` (plus, for an app window, its
-  evidence folder `eval/win/`), and `/dev/null`-style devices. Not
-  `/private/tmp`, not the home folder, not the user's own `TMPDIR`, not
-  the checkout.
+- **Writes** only inside the role's own area, and `/dev/null`-style
+  devices. The solver writes `box/`. An app window writes `box/` and the
+  outputs inside its own folder under `eval/win/`, never the folders
+  themselves or what its waiter records there (`pid`, `exit-status`,
+  `app.log` and the rest). The offline mod check (`check`) writes only
+  `box/check/`. The evaluator's commands on a repository submission
+  (`eval`) write only the run's `evalbox/`. Not `/private/tmp`, not the
+  home folder, not the user's own `TMPDIR`, not the checkout.
+- **The evaluator's own files** (`state.env`, `run.meta`, the transcript,
+  the rest of `eval/`) are written by no role, and the evaluator reads
+  `state.env` and `run.meta` as `KEY=value` text for the keys it names,
+  never sourcing them.
+- **A repository submission** is read and run only inside the eval
+  sandbox. Its patch comes from a repository of the evaluator's
+  (`evalbox/git`, the base rebuilt from the study revision) with the
+  solver's checkout as the work tree, under no system or global git
+  config, no hooks and no fsmonitor, so nothing in the solver's `.git`
+  runs. The copy, cargo's home and the frozen test's install happen in
+  the sandbox too.
+- **The offline mod check** (`task1-helpers.sh`, `specular mod check`)
+  runs a submitted mod's script with every grant a mod has, so it runs in
+  the check sandbox on a copy of the configuration made there, with
+  `HOME` and `TMPDIR` inside `box/check/`.
 - **Reads** of file contents and directory listings closed for: the whole
   home folder (every checkout and worktree of this repository, `~/.claude`,
   `~/.codex`, the real Specular profile and logs, other sessions'
   transcripts), every other study run, this run's `eval/`, the user's own
   temporary folder, `/private/tmp/claude-<uid>` (other sessions' scratch,
   the reviewers' files) and earlier `/private/tmp/specular*` folders.
-  Opened again: the run's box, the Claude runtime's folder (solver), the
-  study bundle (installed solver and app), the pinned toolchain
-  (repository solver and evaluator).
+  Opened again: the role's own write area, the Claude runtime's folder
+  (solver), the study bundle (installed solver, app, check and
+  evaluator), the pinned toolchain (repository solver and evaluator), and
+  `box/` and `eval/` (evaluator; `eval/` alone for the check).
 - **No Launch Services, no Apple Events**, and no exec of `launchctl`,
   `osascript`, `open`, `crontab`, `at`, `batch`, `ssh`, `sudo`,
   `security`.
@@ -143,9 +163,10 @@ Not enforced, and how each is covered:
   (`teardown.sh` lists the places study 1 leaked to before and after, by
   name, size and time, never reading contents). Other processes write
   there too, so each new entry is attributed by hand.
-- **Evidence written by an app window** can be touched by a mod in that
-  app. The evaluator reads state through the CLI as well, and the solver
-  is gone before any evaluation window starts.
+- **Outputs written by an app window** (its captures and state dumps)
+  can be touched by a mod in that app. The evaluator reads state through
+  the CLI as well, and the solver is gone before any evaluation window
+  starts.
 - `sandbox-exec` is deprecated by Apple; it works on macOS 27.0, checked
   by the self-test on the day.
 
@@ -206,7 +227,8 @@ spent, and is reported as such.
 - In it: `statement.txt`, `transcript.jsonl`, `claude.stderr`, `run.meta`,
   `hints.txt` (only if a hint was given), `RESULT.md`, `state.env`, `box/`
   (what the solver and the app wrote), `eval/` (baseline, profiles,
-  windows, audit, results).
+  windows, audit, results), and for a repository task `evalbox/` (the
+  evaluator's copy of the submission and its build).
 - After evaluation, `harness/archive.sh <run>` copies it, without build
   folders, to `native/runs/study2/<run name>/` (not in git), where the
   record links it. Delete the run's build folders then; they are tens of

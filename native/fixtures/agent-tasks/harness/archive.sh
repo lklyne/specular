@@ -11,6 +11,6 @@ test -f "$RUN/RESULT.md" || die "$RUN has no RESULT.md: evaluate it first"
 DEST=$NATIVE/runs/study2/$(basename "$RUN")
 test ! -e "$DEST" || die "$DEST exists"
 mkdir -p "$DEST"
-rsync -a --exclude 'box/work/repo/native/target/' --exclude 'eval/sub/' --exclude 'box/cargo/' \
+rsync -a --exclude 'box/work/repo/native/target/' --exclude 'evalbox/' --exclude 'box/cargo/' \
   --exclude '*.sock' "$RUN/" "$DEST/"
-say "archived to $DEST ($(du -sh "$DEST" | cut -f1)); the run's build folders can go: rm -rf $RUN/box/work/repo/native/target $RUN/eval/sub $RUN/box/cargo"
+say "archived to $DEST ($(du -sh "$DEST" | cut -f1)); the run's build folders can go: rm -rf $RUN/box/work/repo/native/target $RUN/evalbox $RUN/box/cargo"

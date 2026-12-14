@@ -116,10 +116,7 @@ setup_repo() {
   # The study revision's tracked files, without the study's own files or
   # its run record, and with no history: a solver cannot `git show` its
   # way to the checks.
-  git -C "$REPO" archive --format=tar "$STUDY_REV" \
-    | tar -x -m -C "$R" \
-        --exclude 'native/fixtures/agent-tasks' \
-        --exclude 'docs/plans/agent-ready-483.md'
+  study_tree "$STUDY_REV" "$R"
   test ! -e "$R/native/fixtures/agent-tasks" || die "the study's files leaked into the checkout"
   test ! -e "$R/docs/plans/agent-ready-483.md" || die "the run record leaked into the checkout"
   (

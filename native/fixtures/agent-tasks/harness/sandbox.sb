@@ -7,8 +7,11 @@
 ;;   solver  the `claude -p` process that attempts the task, and everything
 ;;           it starts
 ;;   app     an isolated Specular window, and everything its mods start
-;;   eval    the evaluator's commands that run submitted code (builds,
-;;           tests, scenario scripts)
+;;   check   the offline mod check, which runs a submitted mod's script;
+;;           it writes only in box/check
+;;   eval    the evaluator's commands that touch a repository submission
+;;           (its git index, the copy, builds, tests, scenario scripts); it
+;;           writes only in the run's evalbox/
 ;;
 ;; Rule order matters: for one operation the last matching rule wins, and a
 ;; rule for `file-read*` does not override one for `file-read-data`, so the
@@ -58,6 +61,13 @@
   (subpath "@HOME@/.claude"))
 (deny file-write*
   (subpath "@EVAL_DIR_NOWRITE@"))
+
+;; An app window writes its outputs inside its own folder under eval/win,
+;; never the folders themselves nor what the waiter outside the sandbox
+;; records in them.
+(deny file-write*
+  (regex #"^@WIN_RE@(/[^/]+)?$")
+  (regex #"^@WIN_RE@/[^/]+/(pid|exit-status|exited-at|started-at|app\.log|steps\.txt|env\.txt)$"))
 
 ;; No handing work to processes outside the sandbox through Launch
 ;; Services, Apple Events or the usual launchers.

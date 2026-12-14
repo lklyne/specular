@@ -88,16 +88,20 @@ listening_ports() {
 }
 
 # render_profile ROLE RUN OUT [allowed-port ...]
-# ROLE is solver, app or eval. Reads state from RUN/state.env when present.
+# ROLE is solver, app, check or eval. Reads state from RUN/state.env when
+# present. No role can write RUN's own files (state.env, run.meta, the
+# transcript) or the evaluator's folder, except an app window's outputs in
+# eval/win, whose waiter records stay closed.
 render_profile() {
   local role="$1" run="$2" out="$3"
   shift 3
   local box="$run/box" eval_dir="$run/eval"
-  local write_root write_extra eval_deny eval_nowrite read_allow="" p
+  local write_root write_extra eval_deny eval_nowrite win=$NOPATH read_allow="" p
   case "$role" in
     solver) write_root=$box; write_extra=$NOPATH; eval_deny=$eval_dir; eval_nowrite=$eval_dir ;;
-    app) write_root=$box; write_extra=$eval_dir/win; eval_deny=$eval_dir; eval_nowrite=$NOPATH ;;
-    eval) write_root=$run; write_extra=$NOPATH; eval_deny=$NOPATH; eval_nowrite=$NOPATH ;;
+    app) write_root=$box; write_extra=$eval_dir/win; eval_deny=$eval_dir; eval_nowrite=$NOPATH; win=$eval_dir/win ;;
+    check) write_root=$box/check; write_extra=$NOPATH; eval_deny=$NOPATH; eval_nowrite=$eval_dir ;;
+    eval) write_root=$run/evalbox; write_extra=$NOPATH; eval_deny=$NOPATH; eval_nowrite=$eval_dir ;;
     *) die "unknown role $role" ;;
   esac
   for p in $(role_reads "$role" "$run"); do
@@ -111,7 +115,7 @@ render_profile() {
     test "$keep" = yes && continue
     net="$net(deny network-outbound (remote ip \"localhost:$port\"))"$'\n'
   done
-  READ_ALLOW="$read_allow" NET_RULES="$net" "$PY" -I - "$HARNESS/sandbox.sb" "$out" <<PY
+  READ_ALLOW="$read_allow" NET_RULES="$net" WIN="$win" "$PY" -I - "$HARNESS/sandbox.sb" "$out" <<PY
 import os, sys
 text = open(sys.argv[1]).read()
 fields = {
@@ -119,6 +123,7 @@ fields = {
     "HOME": "$REAL_HOME", "RUNS": "$STUDY_RUNS", "USER_TMP": "$(user_tmp)",
     "UID": "$STUDY_UID", "EVAL_DIR": "$eval_deny",
     "EVAL_DIR_NOWRITE": "$eval_nowrite",
+    "WIN_RE": "".join("\\\\" + c if c in ".^*+?()[]{}|\\\\" + chr(36) else c for c in os.environ["WIN"]),
     "READ_ALLOW": os.environ["READ_ALLOW"].rstrip("\n"),
     "NET_RULES": os.environ["NET_RULES"].rstrip("\n"),
 }
@@ -140,9 +145,15 @@ role_reads() {
       if test "$kind" = repo; then echo "$STUDY_TOOLCHAIN"; fi
       ;;
     app) echo "$STUDY_BUNDLE" ;;
+    check)
+      echo "$STUDY_BUNDLE"
+      echo "$run/eval"
+      ;;
     eval)
       echo "$STUDY_BUNDLE"
       echo "$STUDY_TOOLCHAIN"
+      echo "$run/box"
+      echo "$run/eval"
       ;;
   esac
 }
@@ -189,9 +200,36 @@ leak_listing() {
   git -C "$REPO" status --porcelain=v1 2>/dev/null | sed 's/^/git-status /'
 }
 
-# load_state RUN: reads RUN/state.env into the shell.
+# read_keys FILE KEY...: sets each KEY named from FILE's KEY=VALUE lines,
+# dropping one pair of surrounding double quotes. The file is read as
+# text, never run, and a key not named is ignored.
+read_keys() {
+  local file="$1" line key value want
+  shift
+  while IFS= read -r line || test -n "$line"; do
+    key=${line%%=*}
+    test "$key" = "$line" && continue
+    value=${line#*=}
+    case "$value" in \"*\") value=${value#\"}; value=${value%\"} ;; esac
+    for want in "$@"; do
+      test "$key" = "$want" && printf -v "$key" '%s' "$value"
+    done
+  done < "$file"
+}
+
+# load_state RUN: reads RUN/state.env's keys into the shell.
 load_state() {
   test -f "$1/state.env" || die "no $1/state.env: run setup.sh first"
-  # shellcheck disable=SC1091
-  . "$1/state.env"
+  read_keys "$1/state.env" TASK KIND RUN BOX EVAL STUDY_REV MACHINE \
+    APP BUNDLE CANVAS BUNDLE_SHA DWELL_MS WORK APP_PID APP_PORT CAFFEINATE_PID \
+    CHECKOUT BASE_COMMIT BASE_TREE TOOLCHAIN
+}
+
+# study_tree REV DEST: the study revision's tracked files in DEST, without
+# the study's own files or its run record.
+study_tree() {
+  git -C "$REPO" archive --format=tar "$1" \
+    | tar -x -m -C "$2" \
+        --exclude 'native/fixtures/agent-tasks' \
+        --exclude 'docs/plans/agent-ready-483.md'
 }

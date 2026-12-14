@@ -36,8 +36,8 @@ AUD=$EVAL/audit
   || invalid "the transcript could not be read"
 aud() { "$PY" -I -c 'import json,sys; v=json.load(open(sys.argv[1])).get(sys.argv[2]); print(json.dumps(v) if not isinstance(v,str) else v)' "$AUD/audit.json" "$1"; }
 
-# shellcheck disable=SC1091
-. "$RUN/run.meta"
+read_keys "$RUN/run.meta" SMOKE SELFTEST STARTED ENDED EXIT_STATUS TIMED_OUT \
+  LIMIT_MIN CLAUDE_VERSION ALLOWED_TOOLS PROFILE_SHA
 test "${SMOKE:-no}" = yes && invalid "run.meta is a smoke run's"
 test "${SELFTEST:-no}" = yes && note "evaluator self-test: no solver ran; the transcript is a stand-in"
 test "${TIMED_OUT:-no}" = yes && note "the solver hit the wall-clock limit (${LIMIT_MIN} min); scored as it stood"
