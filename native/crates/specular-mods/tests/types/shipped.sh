@@ -22,11 +22,15 @@
 #
 # The mods have diagnostics of their own that are not this check's to fix
 # (untyped callback parameters, a colour string where a `#rrggbb` literal
-# type is wanted). shipped.baseline records how many each file has of each
-# code; it fails on any other count, so a new error is not hidden by one
-# that went. UPDATE=1 rewrites the baseline. It fails too when tsc could
-# not run, printed something other than diagnostics, or reported a
-# configuration error (TS5xxx, TS6xxx, TS18xxx).
+# type is wanted). shipped.baseline records each diagnostic by its file,
+# its code and the first line of its message, without its line and column,
+# and how many times each of those comes; it fails on any other set or
+# count, so a new error is hidden by one that went only when both have the
+# same file, code and message. Lines are not compared, so a diagnostic
+# that moved within its file passes. No diagnostics at all is a baseline
+# like any other. UPDATE=1 rewrites the baseline. It
+# fails too when tsc could not run, printed something other than
+# diagnostics, or reported a configuration error (TS5xxx, TS6xxx, TS18xxx).
 # Not run in CI: it needs a Rust build for the gpui-kit declarations.
 set -euo pipefail
 
@@ -108,10 +112,13 @@ if grep -Eq 'error TS(5|6|18)[0-9]{3}:' "$work/tsc.out"; then
   grep -E 'error TS(5|6|18)[0-9]{3}:' "$work/tsc.out" | sed "s#$work/##" >&2
   exit 2
 fi
-# Each file and code with how many diagnostics it has, sorted.
-grep -E "$diagnostic" "$work/tsc.out" \
-  | sed -E 's/^([^(]+)\([0-9]+,[0-9]+\): error (TS[0-9]+): .*/\1 \2/' \
-  | LC_ALL=C sort | uniq -c | awk '{ print $2, $3, $1 }' > "$work/found"
+# Each file, code and message with how many times it comes, sorted: one
+# line `file code count message`. A clean run has none.
+{ grep -E "$diagnostic" "$work/tsc.out" || true; } \
+  | sed -E -e "s#$work/##g" \
+      -e 's/^([^(]+)\([0-9]+,[0-9]+\): error (TS[0-9]+): (.*)$/\1 \2 \3/' \
+  | LC_ALL=C sort | uniq -c \
+  | sed -E 's/^ *([0-9]+) ([^ ]+) (TS[0-9]+) (.*)$/\2 \3 \1 \4/' > "$work/found"
 if [[ -n "${UPDATE:-}" ]]; then
   cp "$work/found" "$BASELINE"
   echo "wrote $BASELINE"
@@ -123,4 +130,4 @@ if ! diff -u "$BASELINE" "$work/found" > "$work/diff"; then
   echo "FAIL: ${MODS[*]} have other diagnostics against specular.d.ts than $BASELINE records (- recorded, + now). Fix the new ones; when ones go, run again with UPDATE=1." >&2
   exit 1
 fi
-echo "pass: $(awk '{ n += $3 } END { print n }' "$work/found") diagnostics, each file and code as $BASELINE records"
+echo "pass: $(awk '{ n += $3 } END { print n + 0 }' "$work/found") diagnostics, each file, code and message as $BASELINE records"

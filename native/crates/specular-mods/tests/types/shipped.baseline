@@ -1,12 +1,50 @@
-dock/list.js TS2339 4
-dock/list.js TS7006 39
-dock/list.js TS7031 1
-dock/main.js TS2339 8
-dock/main.js TS2345 3
-dock/main.js TS7006 31
-star/main.js TS2345 1
-star/main.js TS7005 2
-star/main.js TS7006 1
-star/main.js TS7034 1
-status/main.js TS2345 5
-status/main.js TS7006 3
+dock/list.js TS2339 1 Property 'new' does not exist on type 'HostComponent<{ color: string; palette?: "soft" | "vivid"; role?: "fill" | "ink"; size?: number; }>'.
+dock/list.js TS2339 1 Property 'new' does not exist on type 'HostComponent<{ control?: string; id?: string; value?: string; placeholder?: string; autofocus?: boolean; radius?: number; background?: string; border?: string; focusRing?: string; }>'.
+dock/list.js TS2339 2 Property 'new' does not exist on type 'HostComponent<{ name: any; size?: number; color?: string; hoverColor?: string; group?: string; tint?: string; active?: boolean; control?: string; }>'.
+dock/list.js TS7006 1 Parameter 'c' implicitly has an 'any' type.
+dock/list.js TS7006 2 Parameter 'content' implicitly has an 'any' type.
+dock/list.js TS7006 4 Parameter 'dock' implicitly has an 'any' type.
+dock/list.js TS7006 1 Parameter 'each' implicitly has an 'any' type.
+dock/list.js TS7006 1 Parameter 'el' implicitly has an 'any' type.
+dock/list.js TS7006 1 Parameter 'face' implicitly has an 'any' type.
+dock/list.js TS7006 1 Parameter 'field' implicitly has an 'any' type.
+dock/list.js TS7006 1 Parameter 'icon' implicitly has an 'any' type.
+dock/list.js TS7006 2 Parameter 'id' implicitly has an 'any' type.
+dock/list.js TS7006 1 Parameter 'index' implicitly has an 'any' type.
+dock/list.js TS7006 8 Parameter 'k' implicitly has an 'any' type.
+dock/list.js TS7006 1 Parameter 'one' implicitly has an 'any' type.
+dock/list.js TS7006 7 Parameter 'option' implicitly has an 'any' type.
+dock/list.js TS7006 1 Parameter 'options' implicitly has an 'any' type.
+dock/list.js TS7006 2 Parameter 'rows' implicitly has an 'any' type.
+dock/list.js TS7006 4 Parameter 'section' implicitly has an 'any' type.
+dock/list.js TS7006 1 Parameter 'title' implicitly has an 'any' type.
+dock/list.js TS7031 1 Binding element 'group' implicitly has an 'any' type.
+dock/main.js TS2339 1 Property 'new' does not exist on type 'HostComponent<{ color: string; palette?: "soft" | "vivid"; role?: "fill" | "ink"; size?: number; }>'.
+dock/main.js TS2339 2 Property 'new' does not exist on type 'HostComponent<{ control?: string; id?: string; value?: string; placeholder?: string; autofocus?: boolean; radius?: number; background?: string; border?: string; focusRing?: string; }>'.
+dock/main.js TS2339 2 Property 'new' does not exist on type 'HostComponent<{ name: any; size?: number; color?: string; hoverColor?: string; group?: string; tint?: string; active?: boolean; control?: string; }>'.
+dock/main.js TS2339 3 Property 'new' does not exist on type 'HostComponent<{ text: string; keys?: string; }>'.
+dock/main.js TS2345 1 Argument of type 'string' is not assignable to parameter of type '`#${string}` | Background'.
+dock/main.js TS2345 2 Argument of type 'string' is not assignable to parameter of type '`#${string}`'.
+dock/main.js TS7006 1 Parameter 'chord' implicitly has an 'any' type.
+dock/main.js TS7006 8 Parameter 'control' implicitly has an 'any' type.
+dock/main.js TS7006 1 Parameter 'controls' implicitly has an 'any' type.
+dock/main.js TS7006 1 Parameter 'each' implicitly has an 'any' type.
+dock/main.js TS7006 1 Parameter 'el' implicitly has an 'any' type.
+dock/main.js TS7006 1 Parameter 'enabled' implicitly has an 'any' type.
+dock/main.js TS7006 1 Parameter 'f' implicitly has an 'any' type.
+dock/main.js TS7006 2 Parameter 'id' implicitly has an 'any' type.
+dock/main.js TS7006 9 Parameter 'k' implicitly has an 'any' type.
+dock/main.js TS7006 1 Parameter 'label' implicitly has an 'any' type.
+dock/main.js TS7006 1 Parameter 'opened' implicitly has an 'any' type.
+dock/main.js TS7006 2 Parameter 'option' implicitly has an 'any' type.
+dock/main.js TS7006 1 Parameter 'sign' implicitly has an 'any' type.
+dock/main.js TS7006 1 Parameter 'tabs' implicitly has an 'any' type.
+star/main.js TS2345 1 Argument of type '"shape.set"' is not assignable to parameter of type 'CommandName'.
+star/main.js TS7005 2 Variable 'lastCall' implicitly has an 'any' type.
+star/main.js TS7006 1 Parameter 'points' implicitly has an 'any' type.
+star/main.js TS7034 1 Variable 'lastCall' implicitly has type 'any' in some locations where its type cannot be determined.
+status/main.js TS2345 2 Argument of type 'string' is not assignable to parameter of type '`#${string}` | Background'.
+status/main.js TS2345 3 Argument of type 'string' is not assignable to parameter of type '`#${string}`'.
+status/main.js TS7006 1 Parameter 'each' implicitly has an 'any' type.
+status/main.js TS7006 1 Parameter 'n' implicitly has an 'any' type.
+status/main.js TS7006 1 Parameter 'word' implicitly has an 'any' type.
