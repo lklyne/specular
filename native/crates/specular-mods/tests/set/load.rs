@@ -219,3 +219,46 @@ fn a_copy_loads_again_when_its_source_or_fallback_moves(cx: &mut TestAppContext)
     );
     let _ = std::fs::remove_dir_all(&home);
 }
+
+/// The fingerprint of the mods' source: a file moved into its parent
+/// folder moves it though the names and bytes it reads are the same, and
+/// a pipe with a script's name, or a link to one, is never opened, so a
+/// look does not wait on it.
+#[test]
+fn the_source_stamp_sees_folders_and_opens_only_regular_files() {
+    let home = std::env::temp_dir().join(format!("specular-stamp-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    let mods = home.join("mods");
+    let mine = mods.join("mine");
+    std::fs::create_dir_all(mine.join("a")).expect("mine/a");
+    std::fs::write(mine.join("a/x.js"), FIXED).expect("a/x.js");
+    let nested = specular_mods::source_stamp(&mods);
+    std::fs::rename(mine.join("a/x.js"), mine.join("x.js")).expect("moved");
+    assert_ne!(
+        specular_mods::source_stamp(&mods),
+        nested,
+        "a/x.js moved to x.js, a/ left empty"
+    );
+
+    let pipe = home.join("pipe");
+    let path = std::ffi::CString::new(pipe.to_string_lossy().as_bytes()).expect("a path");
+    // SAFETY: `path` is a NUL-terminated string that outlives the call.
+    assert_eq!(unsafe { libc::mkfifo(path.as_ptr(), 0o600) }, 0, "a pipe");
+    std::os::unix::fs::symlink(&pipe, mine.join("linked.js")).expect("a link");
+    let here = mine.join("pipe.js");
+    let path = std::ffi::CString::new(here.to_string_lossy().as_bytes()).expect("a path");
+    // SAFETY: as above.
+    assert_eq!(unsafe { libc::mkfifo(path.as_ptr(), 0o600) }, 0, "a pipe");
+    let (sent, looked) = std::sync::mpsc::channel();
+    let folder = mods.clone();
+    std::thread::spawn(move || {
+        let _ = sent.send(specular_mods::source_stamp(&folder));
+    });
+    assert!(
+        looked
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .is_ok(),
+        "the look did not wait on a pipe"
+    );
+    let _ = std::fs::remove_dir_all(&home);
+}

@@ -87,41 +87,80 @@ pub(super) fn stamp(dir: &Path) -> SourceStamp {
 }
 
 /// Adds each source file under `dir`, `depth` folders deep, to `hasher`,
-/// in name order, reading whole those that fit in what is left of
-/// `budget`.
+/// in name order, each by its path from `dir`, so a file moved between
+/// folders moves the fingerprint. A regular file is read whole when it
+/// fits in what is left of `budget`; a link is taken by the size and time
+/// of what it names and never opened, and anything else (a pipe, a socket)
+/// by its name alone, so a look never waits on one.
 fn fingerprint(dir: &Path, depth: usize, budget: &mut u64, hasher: &mut DefaultHasher) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
+    walk(dir, Path::new(""), depth, budget, hasher);
+}
+
+fn walk(dir: &Path, at: &Path, depth: usize, budget: &mut u64, hasher: &mut DefaultHasher) {
+    let Ok(entries) = std::fs::read_dir(dir.join(at)) else {
         return;
     };
     let mut entries: Vec<_> = entries.flatten().collect();
     entries.sort_by_key(std::fs::DirEntry::file_name);
     for entry in entries {
         let name = entry.file_name();
-        let name = name.to_string_lossy();
-        if name.starts_with('.') || name == "node_modules" {
+        let shown = name.to_string_lossy();
+        if shown.starts_with('.') || shown == "node_modules" {
             continue;
         }
-        let Ok(kind) = entry.file_type() else {
+        let path = at.join(&name);
+        let Ok(meta) = std::fs::symlink_metadata(entry.path()) else {
             continue;
         };
-        if kind.is_dir() {
+        if meta.is_dir() {
             if depth > 0 {
-                name.hash(hasher);
-                fingerprint(&entry.path(), depth - 1, budget, hasher);
+                (0_u8, &path).hash(hasher);
+                walk(dir, &path, depth - 1, budget, hasher);
             }
-        } else if is_source(&name)
-            && let Ok(meta) = entry.metadata()
-        {
-            name.hash(hasher);
-            meta.len().hash(hasher);
-            meta.modified().ok().hash(hasher);
-            if meta.len() <= *budget
-                && let Ok(bytes) = std::fs::read(entry.path())
-            {
-                *budget -= meta.len();
-                bytes.hash(hasher);
-            }
+            continue;
         }
+        if !is_source(&shown) {
+            continue;
+        }
+        (1_u8, &path).hash(hasher);
+        let file = meta.file_type();
+        let meta = if file.is_symlink() {
+            std::fs::metadata(entry.path()).ok()
+        } else {
+            Some(meta)
+        };
+        let Some(meta) = meta else {
+            continue;
+        };
+        meta.len().hash(hasher);
+        meta.modified().ok().hash(hasher);
+        if file.is_file() && meta.len() <= *budget {
+            read_into(&entry.path(), budget, hasher);
+        }
+    }
+}
+
+/// Hashes the bytes of the regular file at `path`, at most `budget` of
+/// them, and takes what was read from `budget`. A file that turned into a
+/// link or a pipe since it was looked at is not read.
+fn read_into(path: &Path, budget: &mut u64, hasher: &mut DefaultHasher) {
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::custom_flags(
+        &mut options,
+        libc::O_NOFOLLOW | libc::O_NONBLOCK,
+    );
+    let Ok(file) = options.open(path) else {
+        return;
+    };
+    if !file.metadata().is_ok_and(|meta| meta.is_file()) {
+        return;
+    }
+    let mut bytes = Vec::new();
+    if std::io::Read::read_to_end(&mut std::io::Read::take(file, *budget), &mut bytes).is_ok() {
+        *budget -= bytes.len() as u64;
+        bytes.hash(hasher);
     }
 }
 
