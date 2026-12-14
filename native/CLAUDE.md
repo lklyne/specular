@@ -113,6 +113,8 @@ survives a refactor, and reads on its own.
 
 Before adding a test, look for the one that already covers the behavior
 and extend its table.
+- Recurring mistakes and the check that holds each are in docs/agents/recurring-mistakes.md; prefer a check there over a new instruction here.
+- `scripts/mod-audit.sh` writes the mod inventory (held to `crates/specular-mods/tests/inventory.txt`; `UPDATE_INVENTORY=1` rewrites it), the crates' dependency edges and the tests naming each mod.
 
 ### Rust tests and the testkit
 
