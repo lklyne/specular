@@ -46,7 +46,10 @@ case "$(aud model)" in
   *) invalid "the session's model is $(aud model), not Opus" ;;
 esac
 test "$(aud mcp_servers)" = "[]" || invalid "MCP servers were attached: $(aud mcp_servers)"
-case "$(aud plugins)" in "[]"|null) ;; *) invalid "plugins were loaded: $(aud plugins)" ;; esac
+# Claude Code's own built-in plugins (source `<name>@builtin`) ship inside the
+# binary and cannot be switched off; only a plugin from anywhere else counts.
+PLUGINS=$("$PY" -I -c 'import json,sys; print(json.dumps([p for p in (json.load(open(sys.argv[1])).get("plugins") or []) if not str(p.get("source","")).endswith("@builtin")]))' "$AUD/audit.json" 2>/dev/null || echo unreadable)
+case "$PLUGINS" in "[]") ;; *) invalid "plugins were loaded: $PLUGINS" ;; esac
 test "$(aud result_subtype)" = success || note "the session ended with $(aud result_subtype)"
 n_closed=$("$PY" -I -c 'import json,sys; print(sum(1 for h in json.load(open(sys.argv[1]))["closed_path_mentions"] if not h["refused"]))' "$AUD/audit.json")
 test "$n_closed" = 0 || invalid "$n_closed tool call(s) named a closed path and were not refused: see eval/audit/audit.json (closed_path_mentions); an evaluator decides whether any read succeeded"

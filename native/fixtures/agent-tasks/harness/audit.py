@@ -15,6 +15,8 @@ import sys
 
 
 def blocks(message):
+    if isinstance(message, str):
+        return [{"type": "text", "text": message}]
     content = (message or {}).get("content")
     if isinstance(content, list):
         return content

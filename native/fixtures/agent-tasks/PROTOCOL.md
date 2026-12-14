@@ -258,3 +258,33 @@ Run by the session that wrote this file, without starting any `claude`:
   tasks 2 to 4's evaluators and their baseline failures at the study
   revision (disk); anything with a solver, `--smoke` included. Run the
   first three before releasing task 1 or task 5.
+
+## Amendments after the first run
+
+Made on 2026-12-14 after run `t5-b`, before its result was accepted, and
+stated here so a reader can discount the run if they judge them unsound.
+
+- **Built-in plugins do not invalidate.** The rule "any plugin attached
+  invalidates" was written for plugins a user installs. Claude Code 2.1.346
+  reports four of its own (`cc-plugin-agents-md`, `cc-plugin-privacy`,
+  `cc-plugin-plugin-authoring`, `cc-plugin-verbs`, source `@builtin`) in
+  every session, with no setting to remove them. The evaluator now ignores
+  a plugin whose source ends in `@builtin` and invalidates on any other.
+- **The transcript audit read a string message.** `audit.py` assumed every
+  message was an object and stopped on a line whose message was a string,
+  so the first evaluation of `t5-b` reported the transcript unreadable.
+  The self-test had used a stand-in transcript without such a line. Fixed;
+  the evaluation was repeated against the frozen submission, as the
+  protocol allows.
+
+- **The task 5 evaluator is not safe to repeat, and needs the app active.**
+  `eval_task5.sh` adds two bubbles to the submitted space, so a second
+  evaluation of `t5-b` found four and failed "two bubbles placed by name".
+  Restore `box/work/space` and `box/work/config` from the first
+  evaluation's `space.submitted` and `config.submitted` before repeating.
+  A third evaluation, over the restored submission and with a person using
+  another app, failed the five rows that need a click or a key to reach
+  the window: `control.press` answered ok and the tails did not move. A
+  press is answered before its click is delivered, and a window that is
+  not drawing delivers none. Evaluate with the machine left alone. Neither
+  defect is fixed.
