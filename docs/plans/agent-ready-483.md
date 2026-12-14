@@ -1880,3 +1880,41 @@ self-test passes 54 probes; the task 5 evaluator passes the reference
 good submission and fails the reference bad one. Tasks 1 to 3 were not
 run by the owner's choice (task 1 would repeat a result already seen;
 2 and 3 need about 30 GB each). Task 4 is retired.
+
+## Study 2, task 5, run `t5-b` (2026-12-14)
+
+One run, the new held-back task, under the Seatbelt sandbox. Kept
+locally at `native/runs/study2/t5-b/`, not in git.
+
+The run: Claude Code 2.1.346, Opus, a clean start, 3 min 19 s, 57 tool
+calls, 0 hints. The transcript audit, once it could read the transcript,
+found no closed path read, no research outside the study, no sandbox
+refusal and no MCP server. A first run folder, `t5-a`, got only a failed
+sign-in smoke test (the token file held a line break) and was torn down;
+no attempt was made in it.
+
+The verdict is not clean, and here is exactly why.
+
+| Evaluation | Result | What happened |
+|---|---|---|
+| first | 15 of 15 checks pass; reported INVALID | `audit.py` stopped on a string message, so the transcript read as unreadable. A script defect, fixed in `32e5b990` |
+| second | fail at "two bubbles placed by name" | the first evaluation had added two bubbles to the submitted space; the evaluator is not safe to repeat |
+| third, over the restored submission | 10 pass, 5 fail | the five rows that need a click or key to reach the window failed while a person used another app: `control.press` answered ok and nothing moved |
+
+So the submission passed every acceptance check once, with the audit
+that makes a run valid produced separately afterwards, and the checks
+did not repeat. Read it as: the agent very likely solved the task; the
+evaluator is not yet reliable enough to say so on its own. A repeat with
+the machine left alone would settle it. Two rules changed after the run
+and are stated as amendments in `PROTOCOL.md`: built-in plugins do not
+invalidate, and the audit fix.
+
+What the agent reported, unprompted: the running app did not load its
+new mod, and it was not allowed to restart the app, so it never saw the
+shape, the button or the key work. It wrote the mod from the manual and
+the checks passed after a restart. That is a finding for box 60: either
+a new mod that declares a shape needs a restart, or the agent could not
+tell that it had loaded. Not investigated.
+
+Boxes: this is one valid-procedure attempt toward 33 and 34, with a
+verdict a reviewer may not accept. 59 and 60 are untouched.
