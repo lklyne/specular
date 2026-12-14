@@ -1816,6 +1816,14 @@ uses become warnings, and a computed argument is not judged. What can
 still be wrong: a regex or a division the lexer misreads without doubt
 (no example known), and a use in dead code, which counts by design.
 
+The final review found the claim above too strong. The lexer ends a `//`
+comment only at a line feed. JavaScript also ends one at a carriage
+return, U+2028 and U+2029, so a `const state = ...` after one of those
+can be read as comment text and a later local `state("projects")` taken
+for the import. Low, older than this branch, not fixed. The manual's
+section on line breaks and escapes says more than the code does for
+namespace member calls and optional calls.
+
 Verification at `5913eb6f`: fmt and clippy clean; `cargo test
 --workspace` passes; `run.sh` 65; the review's example run by hand exits
 0 with no problem line. `957ad0d3` after it changes a comment.
@@ -1843,7 +1851,11 @@ second cause, a posted click doing nothing when the app is not active,
 and does not prove the first is gone: a repeat with the machine left
 alone has not been run.
 
-The settle wait times out often: 179 times across the ten repeats, all
+The settle wait times out often: 240 times across the ten repeats (233
+in nineteen run summaries and 7 in the eighth `page-properties` log,
+which has no final summary, so that run's pass rests on the exit status
+seen at the time and not on a kept file; an earlier count of 179 here
+was wrong), all
 "no frame begun after the input was painted", 93 in one run. A timeout
 does not fail a step, so results stand, but the wait asks for a frame
 the window often does not draw. Not fixed.
