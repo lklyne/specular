@@ -19,18 +19,19 @@ use std::collections::{HashMap, HashSet};
 
 use glam::Vec2;
 use gpui_kit::{
-    Bounds, Hitbox, HitboxBehavior, IntoElement, Pixels, SharedString, Styled as _, Window, canvas,
-    point, px,
+    Bounds, Hitbox, HitboxBehavior, IntoElement, Pixels, Styled as _, Window, canvas, point, px,
 };
 use specular_interact::ControlId;
+
+use crate::mods::Owner;
 
 /// A marked control in the frame being laid out.
 struct Marked {
     name: String,
     centre: Vec2,
     /// A mod's mark keeps the hitbox of its bounds, which takes no input,
-    /// and the mod copy that drew it.
-    by_mod: Option<(Hitbox, Option<SharedString>)>,
+    /// and the loaded mod that drew it.
+    by_mod: Option<(Hitbox, Option<Owner>)>,
     /// Whether it was painted: what an invisible box holds is laid out
     /// and given hitboxes, but never painted.
     painted: bool,
@@ -43,11 +44,14 @@ struct Marked {
 pub(crate) struct DrawnMark {
     /// The control name.
     pub(crate) id: ControlId,
-    /// The mod copy whose view drew it, if it was drawn inside one.
-    copy: Option<SharedString>,
+    /// The loaded mod whose view drew it, if one did: the copy and the
+    /// instance loaded for it, so a reload or a switch to a clone in the
+    /// same place is another mark.
+    owner: Option<Owner>,
     /// Which of the marks of this name it is, in paint order from 0.
     occurrence: usize,
-    /// Its middle, in whole points from the window's content corner.
+    /// Its middle, in whole points from the window's content corner: where
+    /// a press is tested for reaching it and where the click lands.
     at: (i32, i32),
 }
 
@@ -76,6 +80,9 @@ fn centre(bounds: Bounds<Pixels>) -> Vec2 {
 /// The marking element, noting the bounds of what it is a child of.
 fn marking(id: &ControlId, by_mod: bool) -> impl IntoElement + use<> {
     let name = id.as_str().to_owned();
+    // A mod builds its elements inside its view's layout; what it defers
+    // is laid out after, outside, and keeps the owner it was built under.
+    let built = by_mod.then(crate::mods::owner).flatten();
     canvas(
         move |bounds, window, _| {
             // What an enclosing scroll list cuts off cannot be clicked.
@@ -84,7 +91,7 @@ fn marking(id: &ControlId, by_mod: bool) -> impl IntoElement + use<> {
             }
             let by_mod = by_mod.then(|| {
                 let hitbox = window.insert_hitbox(bounds, HitboxBehavior::Normal);
-                (hitbox, crate::mods::owner())
+                (hitbox, built.or_else(crate::mods::owner))
             });
             let centre = centre(bounds);
             SHOWN.with(|shown| {
@@ -135,10 +142,15 @@ pub(crate) fn shown() -> Vec<(String, Vec2)> {
     })
 }
 
-/// Whether a press at `at` reaches `hitbox`: nothing in front of it takes
-/// the press.
-fn reached(hitbox: &Hitbox, at: Vec2, window: &Window) -> bool {
-    hitbox.is_hovered_at(point(px(at.x), px(at.y)), window)
+/// Whether a press at `at`, in whole points, reaches `hitbox`: nothing in
+/// front of it takes the press.
+fn reached(hitbox: &Hitbox, at: (i32, i32), window: &Window) -> bool {
+    hitbox.is_hovered_at(point(px(at.0 as f32), px(at.1 as f32)), window)
+}
+
+/// `centre` in whole points, where a click is delivered.
+fn whole(centre: Vec2) -> (i32, i32) {
+    (centre.x.round() as i32, centre.y.round() as i32)
 }
 
 /// The controls mods marked in the frame GPUI last drew that a press at
@@ -169,21 +181,19 @@ pub(crate) fn mod_controls(window: &Window) -> Vec<DrawnMark> {
         let mut found: HashSet<&str> = HashSet::new();
         let mut drawn: Vec<DrawnMark> = Vec::new();
         for (marked, occurrence) in marks.into_iter().rev() {
-            let Some((hitbox, copy)) = &marked.by_mod else {
+            let Some((hitbox, owner)) = &marked.by_mod else {
                 continue;
             };
-            if found.contains(marked.name.as_str()) || !reached(hitbox, marked.centre, window) {
+            let at = whole(marked.centre);
+            if found.contains(marked.name.as_str()) || !reached(hitbox, at, window) {
                 continue;
             }
             found.insert(marked.name.as_str());
             drawn.push(DrawnMark {
                 id: ControlId::from(marked.name.clone()),
-                copy: copy.clone(),
+                owner: owner.clone(),
                 occurrence,
-                at: (
-                    marked.centre.x.round() as i32,
-                    marked.centre.y.round() as i32,
-                ),
+                at,
             });
         }
         drawn.reverse();

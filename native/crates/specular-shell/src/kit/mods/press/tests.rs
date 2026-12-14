@@ -131,6 +131,7 @@ fn a_click_lands_on_the_mark_its_press_was_taken_against_or_on_nothing(cx: &mut 
     let opened = open(cx, || {
         owned(
             "one",
+            1,
             div()
                 .size_full()
                 .child(button("go", "a.go", 0.0))
@@ -147,6 +148,7 @@ fn a_click_lands_on_the_mark_its_press_was_taken_against_or_on_nothing(cx: &mut 
     opened.redraw(cx, || {
         owned(
             "two",
+            1,
             div()
                 .size_full()
                 .child(button("other go", "a.go", 0.0))
@@ -162,6 +164,91 @@ fn a_click_lands_on_the_mark_its_press_was_taken_against_or_on_nothing(cx: &mut 
     opened.redraw(cx, || button("other go", "a.go", 0.0).into_any_element());
     let (third, _) = opened.publish(cx);
     assert_eq!(opened.click(cx, "a.stop", third), NOTHING);
+}
+
+/// The same copy loaded again (its script saved, or its block switched to
+/// a clone) draws the same names in the same places from a new view: a
+/// press taken against the view before is not delivered to the new one.
+#[gpui_kit::test]
+fn a_click_taken_before_a_reload_does_not_reach_the_reloaded_view(cx: &mut TestAppContext) {
+    let opened = open(cx, || {
+        owned("one", 1, button("go", "a.go", 0.0).into_any_element())
+    });
+    let (before, _) = opened.publish(cx);
+    opened.redraw(cx, || {
+        owned(
+            "one",
+            2,
+            button("reloaded go", "a.go", 0.0).into_any_element(),
+        )
+    });
+    assert_eq!(opened.click(cx, "a.go", before), NOTHING);
+    let (after, _) = opened.publish(cx);
+    assert_ne!(after, before);
+    assert_eq!(opened.click(cx, "a.go", after), ["reloaded go"]);
+}
+
+/// A mod's view that draws its button through `deferred`.
+struct Deferring;
+
+impl Render for Deferring {
+    fn render(&mut self, _: &mut Window, _: &mut Context<'_, Self>) -> impl IntoElement {
+        div()
+            .size_full()
+            .child(gpui_kit::deferred(button("go", "a.go", 0.0)))
+    }
+}
+
+/// A mark a mod draws through `deferred` is laid out outside its view's
+/// wrapper, and still belongs to the instance whose view built it.
+#[gpui_kit::test]
+fn a_deferred_mark_belongs_to_the_view_that_built_it(cx: &mut TestAppContext) {
+    let view: gpui_kit::AnyView = cx.update(|cx| cx.new(|_| Deferring)).into();
+    let first = view.clone();
+    let opened = open(cx, move || {
+        owned("one", 1, first.clone().into_any_element())
+    });
+    let (before, names) = opened.publish(cx);
+    assert_eq!(names, ["a.go"]);
+    opened.redraw(cx, move || owned("one", 2, view.clone().into_any_element()));
+    assert_eq!(opened.click(cx, "a.go", before), NOTHING);
+}
+
+/// A press at a mark's middle is tested for reaching it at the point the
+/// click lands, in whole points: a blocker over the fraction the rounding
+/// moves it onto keeps the mark from being listed.
+#[gpui_kit::test]
+fn a_mark_is_reached_where_its_click_lands(cx: &mut TestAppContext) {
+    // A 3-point button at 10: its middle is 11.5, its click lands at 12,
+    // which the blocker from 11.75 covers and the middle is not under.
+    let opened = open(cx, || {
+        div()
+            .size_full()
+            .child(
+                div()
+                    .id("narrow")
+                    .absolute()
+                    .left(px(10.0))
+                    .top(px(10.0))
+                    .w(px(3.0))
+                    .h(px(3.0))
+                    .on_click(|_, _, _| CLICKED.with_borrow_mut(|clicked| clicked.push("narrow")))
+                    .child(mod_mark(&ControlId::from("a.narrow".to_owned()))),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .left(px(11.75))
+                    .top_0()
+                    .w(px(20.0))
+                    .h(px(40.0))
+                    .occlude(),
+            )
+            .into_any_element()
+    });
+    let (generation, names) = opened.publish(cx);
+    assert_eq!(names, Vec::<String>::new());
+    assert_eq!(opened.click(cx, "a.narrow", generation), NOTHING);
 }
 
 /// A name marked twice is its frontmost mark a press reaches, in what the

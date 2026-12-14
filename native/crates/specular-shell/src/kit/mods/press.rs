@@ -13,7 +13,8 @@
 //! A click is bound to the marks drawn when its press was taken
 //! ([`MarkClick::generation`]): it is delivered only while the window
 //! still draws exactly those marks, so a mark that moved, went, or is now
-//! drawn by another copy is not clicked in its place.
+//! drawn by another copy, or by the same copy loaded again (its script
+//! saved, its block switched to a clone), is not clicked in its place.
 
 use std::cell::{Cell, RefCell};
 
