@@ -21,6 +21,8 @@ import urllib.request
 CLI, SPACE = sys.argv[1], sys.argv[2]
 ONLY = set(sys.argv[3:])
 DISCOVERY = os.environ["SPECULAR_DISCOVERY_FILE"]
+# The running app's log, which run.sh writes.
+APP_LOG = os.environ.get("CLI_APP_LOG")
 # run.sh's scratch folder, which holds the space and is removed after the
 # run: every folder a case makes goes in it.
 RUN_DIR = os.path.realpath(os.path.dirname(SPACE))
@@ -678,6 +680,15 @@ def commands_lists_the_registry_and_run_runs_one_by_name():
     refused("not JSON", "run", "edit.nudge", "{dx")
     refused("usage: specular run", "run")
     refused("the window's own", "run", "app.quit")
+
+    # A name no control has and no mod marks is refused with the controls
+    # there are, and no click on a mod's mark is attempted for it.
+    missing = refused("no control `nosuch.mark` is shown; these are: ", "run", "control.press", '{"id":"nosuch.mark"}')
+    check("tool.select" in missing.err, f"the refusal lists the controls: {missing.err}")
+    if APP_LOG:
+        with open(APP_LOG, errors="replace") as f:
+            clicks = [line for line in f if "control.press" in line]
+        equal(clicks, [], "the app's log about clicking a mod's mark")
 
 
 
