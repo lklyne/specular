@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use gpui_kit::{AnyElement, App, IntoElement as _, ParentElement as _, Styled as _, div};
 use serde_json::{Value, json};
-use specular_interact::{ControlId, Run};
+use specular_interact::{Caller, ControlId, Run};
 use specular_mods::{Components, HostValue, ModHost, Revisions, RunError, with_current_app};
 
 use crate::canvas;
@@ -28,7 +28,11 @@ fn perform(run: Run, cx: &mut App) {
 impl ModHost for KitHost {
     fn run(&self, name: &str, args: &Value) -> Result<Value, RunError> {
         let run =
-            canvas::with(|canvas| specular_interact::run_named(canvas.runtime.app(), name, args))
+            // A mod's own press never has the window click a mark: the
+            // handler that click runs could press it again (`Caller::Mod`).
+            canvas::with(|canvas| {
+                specular_interact::run_named_by(canvas.runtime.app(), name, args, Caller::Mod)
+            })
                 .ok_or_else(|| RunError("the app is busy; try again".to_owned()))?
                 .map_err(|error| RunError(error.to_string()))?;
         if matches!(run, Run::Shell(_)) && super::press::pressing() {

@@ -27,7 +27,7 @@ use std::sync::LazyLock;
 
 use serde_json::Value;
 
-use crate::{Action, ApiCall, ApiRun, App, Event, ShellCommand, UnknownControl};
+use crate::{Action, ApiCall, ApiRun, App, Caller, Event, ShellCommand, UnknownControl};
 
 /// One command of the registry.
 #[derive(Debug, Clone, Copy)]
@@ -162,6 +162,12 @@ pub(crate) fn naming(run: &Run) -> Option<&'static CommandSpec> {
 /// for a command with nothing to act on, and for a control that is not
 /// there.
 pub fn run_named(app: &App, name: &str, args: &Value) -> Result<Run, RunError> {
+    run_named_by(app, name, args, Caller::Outside)
+}
+
+/// [`run_named`] for `caller`: a mod's `control.press` reaches the
+/// models' controls only, never a button a mod marked ([`Caller`]).
+pub fn run_named_by(app: &App, name: &str, args: &Value, caller: Caller) -> Result<Run, RunError> {
     if let Some(action) = crate::mods::call_action(app, name, args) {
         return Ok(Run::Action(action));
     }
@@ -177,7 +183,11 @@ pub fn run_named(app: &App, name: &str, args: &Value) -> Result<Run, RunError> {
         return Err(RunError::Disabled(spec.name));
     }
     if let Run::Action(Action::PressControl(id)) = &run {
-        crate::panel::pressable(app, id.as_str())?;
+        return Ok(Run::Action(crate::panel::pressable(
+            app,
+            id.as_str(),
+            caller,
+        )?));
     }
     Ok(run)
 }

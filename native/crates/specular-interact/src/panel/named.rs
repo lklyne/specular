@@ -28,7 +28,11 @@ use crate::{Action, App, CanvasAction, Effect, SidebarRow, edit, hit};
 
 /// A name that no control has now, with the names that controls do have.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("no control `{name}` is shown; these are: {}{}", shown.join(" "), super::drawn::listed(drawn))]
+#[error(
+    "no control `{name}` is shown; these are: {}{}",
+    shown.join(" "),
+    super::drawn::listed(drawn, *mark_from_mod)
+)]
 pub struct UnknownControl {
     /// The name asked for.
     pub(crate) name: String,
@@ -37,6 +41,9 @@ pub struct UnknownControl {
     /// The names of the controls mods draw that no model has
     /// ([`PanelUi::drawn`](super::PanelUi)), in the order they are drawn.
     pub(crate) drawn: Vec<String>,
+    /// Set when a mod pressed a name only a mod's mark has, which a mod's
+    /// press does not reach.
+    pub(crate) mark_from_mod: bool,
 }
 
 /// What activating a control does.
@@ -208,15 +215,17 @@ fn sidebar(app: &App, out: &mut Vec<Named>) {
     let open = ControlId::new("sidebar.open");
     let open_project = crate::Action::Project(crate::ProjectAction::Open);
     out.push(run(&open, &open_project, true, true, &plain));
-    if !model.canvases_head.folded {
-        for canvas in &model.canvases {
-            out.push(run(&canvas.control, &canvas.action, true, true, &plain));
-            // Its name field is pressed as Rename is chosen: the one
-            // rename that opens the row's field and gives it the keys.
-            let rename = Action::Canvas(CanvasAction::BeginRename(Some(canvas.id.clone())));
-            out.push(run(&canvas.rename.id, &rename, true, true, &plain));
-            menu(app, &MenuTarget::Canvas(canvas.id.clone()), out);
-        }
+    // With projects, the Canvases head is not drawn and folds nothing: a
+    // row is under its project's head, and named folded or not, as
+    // pressing its name field opens the fold.
+    let rows_named = !model.projects.is_empty() || !model.canvases_head.folded;
+    for canvas in model.canvases.iter().filter(|_| rows_named) {
+        out.push(run(&canvas.control, &canvas.action, true, true, &plain));
+        // Its name field is pressed as Rename is chosen: the one
+        // rename that opens the row's field and gives it the keys.
+        let rename = Action::Canvas(CanvasAction::BeginRename(Some(canvas.id.clone())));
+        out.push(run(&canvas.rename.id, &rename, true, true, &plain));
+        menu(app, &MenuTarget::Canvas(canvas.id.clone()), out);
     }
     for project in &model.projects {
         for (id, action) in crate::sidebar::project_controls(project) {
@@ -348,6 +357,7 @@ pub fn control_named(app: &App, name: &str) -> Result<ControlId, UnknownControl>
             name: name.to_owned(),
             shown: (shown.iter().map(|id| id.as_str().to_owned())).collect(),
             drawn: Vec::new(),
+            mark_from_mod: false,
         }),
     }
 }

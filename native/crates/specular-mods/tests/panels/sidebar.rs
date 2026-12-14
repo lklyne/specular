@@ -7,8 +7,8 @@ use serde_json::{Value, json};
 use specular_core::Camera;
 use specular_doc::{Document, Rect};
 use specular_interact::{
-    Action, CanvasId, Event, OpenedCanvas, OpenedSpace, Project, ProjectAction, SidebarAction,
-    state,
+    Action, Caller, CanvasId, Event, OpenedCanvas, OpenedSpace, Project, ProjectAction, Run,
+    SidebarAction, SidebarSection, run_named_by, state,
 };
 use specular_testkit::{TestApp, document, page, sticky};
 
@@ -249,6 +249,33 @@ fn a_click_on_a_row_or_a_button_presses_it_through_the_host(cx: &mut TestAppCont
     let palette = |run: &str| run.starts_with("app.command-palette");
     let runs = loaded.click_until_run(grid((256, 600), 4), palette);
     assert!(runs.iter().any(|run| palette(run)), "the palette: {runs:?}");
+}
+
+/// In a project layout the Canvases head folds nothing: folded through the
+/// model (`sidebar.head.canvases`), each project's rows are still drawn,
+/// and the press a row's click sends, which comes from the mod, reaches
+/// the models and switches the canvas.
+#[gpui::test]
+fn a_row_still_switches_after_the_canvases_head_folds(cx: &mut TestAppContext) {
+    let mut app = app_with_projects();
+    app.act(Action::Sidebar(SidebarAction::Section(
+        SidebarSection::Canvases,
+    )));
+    let mut loaded = Loaded::new(&app, "sidebar", json!({}), SIZE, cx);
+    let wanted = r#"control.press {"id":"sidebar.canvas.2"}"#;
+    let runs = loaded.click_until(grid((256, 600), 4), wanted);
+    assert!(runs.iter().any(|run| run == wanted), "{runs:?}");
+    let press = json!({ "id": "sidebar.canvas.2" });
+    let run = run_named_by(app.app(), "control.press", &press, Caller::Mod);
+    let Ok(Run::Action(action)) = run else {
+        panic!("the row's press from the mod: {run:?}");
+    };
+    app.act(action);
+    let row = &state(app.app())["panels/sidebar"]["sections"][0]["rows"][1];
+    assert_eq!(
+        (&row["id"], &row["active"]),
+        (&json!("sidebar.canvas.2"), &json!(true))
+    );
 }
 
 #[gpui::test]

@@ -8,9 +8,10 @@ pub(crate) use self::document::{document_step, drop_dangling, open_document};
 use self::page_event::on_page_event;
 
 use glam::DVec2;
-use specular_core::{InputEvent, PageNav, PointerEventKind};
+use specular_core::{InputEvent, Modifiers, PageNav, PointerEventKind};
 
 use crate::focus::{leave_unless_selected, set_focus};
+use crate::panel::activate_control;
 use crate::stack_order::Move;
 use crate::{
     Action, App, Effect, Event, Focus, ToolDefaultPatch, api, attach, bindings, camera, chat,
@@ -306,7 +307,8 @@ pub(crate) fn run_action(app: &mut App, action: Action, effects: &mut Vec<Effect
         Action::Space(action) => crate::first_run::run(action, effects),
         Action::Setting(action) => crate::settings::run(app, action, effects),
         Action::Share(action) => crate::share_button::run(app, action, effects),
-        Action::PressControl(id) => crate::panel::press_control(app, &id, effects),
+        Action::PressControl(id) => activate_control(app, &id, Modifiers::default(), effects),
+        Action::ClickMark(id) => crate::panel::click_mark(app, &id, effects),
         Action::Layout(action) => crate::chrome::run_layout_action(app, action, effects),
         Action::Overlay(action) => crate::overlays::run(app, action),
         Action::OpenMenu(menu) => crate::panel::open_menu_for(app, menu),

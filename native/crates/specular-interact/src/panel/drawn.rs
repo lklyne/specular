@@ -7,41 +7,70 @@
 //! has is clicked where the window drew it ([`Effect::ClickControl`]), so
 //! the mod's own click handler runs. A run that draws nothing has no marks,
 //! and such a name is refused.
+//!
+//! Only a caller outside the mods may have a mark clicked. A mod's click
+//! handler that forwards its own id to `control.press` (the shipped
+//! sidebar's rows do) would otherwise have the window click the same
+//! button again, for ever; so a mod's press reaches the models' controls
+//! only ([`Caller::Mod`]).
 
-use super::{ControlId, UnknownControl, activate_control, control_named, named_controls};
-use crate::{App, Effect};
+use super::{ControlId, UnknownControl, control_named};
+use crate::{Action, App, Effect};
 
-/// `name` as a control `control.press` reaches now: a model's, or one a mod
-/// drew. The error lists both.
-pub(crate) fn pressable(app: &App, name: &str) -> Result<ControlId, UnknownControl> {
+/// Who asks `control.press`, which decides what it may reach.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Caller {
+    /// The API, a script, the palette or a key: a model's control, or a
+    /// mark a mod draws.
+    Outside,
+    /// A mod's own script: a model's control only, never a mark, so no
+    /// click a mod's handler asks for can lead to another click.
+    Mod,
+}
+
+/// What `control.press` on `name` does now for `caller`: a model's
+/// control is pressed ([`Action::PressControl`]); a mark only a mod drew is
+/// clicked ([`Action::ClickMark`]) for a caller outside the mods. The
+/// error lists what there is.
+pub(crate) fn pressable(app: &App, name: &str, caller: Caller) -> Result<Action, UnknownControl> {
     let unknown = match control_named(app, name) {
-        Ok(id) => return Ok(id),
+        Ok(id) => return Ok(Action::PressControl(id)),
         Err(unknown) => unknown,
     };
     let drawn = &app.session.panel.drawn;
-    if let Some(id) = drawn.iter().find(|id| id.as_str() == name) {
-        return Ok(id.clone());
+    let marked = drawn.iter().find(|id| id.as_str() == name);
+    match (marked, caller) {
+        (Some(id), Caller::Outside) => Ok(Action::ClickMark(id.clone())),
+        (Some(_), Caller::Mod) => Err(UnknownControl {
+            mark_from_mod: true,
+            ..unknown
+        }),
+        (None, Caller::Outside) => {
+            let drawn = (drawn.iter())
+                .map(|id| id.as_str().to_owned())
+                .filter(|id| !unknown.shown.contains(id))
+                .collect();
+            Err(UnknownControl { drawn, ..unknown })
+        }
+        (None, Caller::Mod) => Err(unknown),
     }
-    let drawn = (drawn.iter())
-        .map(|id| id.as_str().to_owned())
-        .filter(|id| !unknown.shown.contains(id))
-        .collect();
-    Err(UnknownControl { drawn, ..unknown })
 }
 
-/// Presses the control `id`: a model's does what its click does, and a
-/// mark only a mod drew is clicked in the window.
-pub(crate) fn press(app: &mut App, id: &ControlId, effects: &mut Vec<Effect>) {
-    let modelled = named_controls(app).contains(id);
-    if !modelled && app.session.panel.drawn.contains(id) {
+/// Clicks the mark `id` a mod drew, in the window, if it is still drawn.
+pub(crate) fn click(app: &App, id: &ControlId, effects: &mut Vec<Effect>) {
+    if app.session.panel.drawn.contains(id) {
         effects.push(Effect::ClickControl(id.clone()));
-        return;
     }
-    activate_control(app, id, specular_core::Modifiers::default(), effects);
 }
 
-/// The second list of an [`UnknownControl`]'s message: the names mods draw.
-pub(super) fn listed(drawn: &[String]) -> String {
+/// The end of an [`UnknownControl`]'s message: the names mods draw, or
+/// why a mod's press did not reach one.
+pub(super) fn listed(drawn: &[String], mark_from_mod: bool) -> String {
+    if mark_from_mod {
+        return "; a mod's `control.press` reaches the panels' controls only, not a button \
+                a mod marked"
+            .to_owned();
+    }
     if drawn.is_empty() {
         String::new()
     } else {

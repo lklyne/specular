@@ -6,7 +6,8 @@ use std::collections::HashSet;
 
 use serde_json::{Value, json};
 use specular_interact::{
-    Action, ControlId, Effect, Event, Run, RunError, Tool, commands, run_named,
+    Action, Caller, ControlId, Effect, Event, Run, RunError, Tool, commands, run_named,
+    run_named_by,
 };
 use specular_testkit::TestApp;
 
@@ -102,24 +103,67 @@ fn control_press_clicks_a_mod_mark_only_while_drawn_and_a_model_control_comes_fi
     let go = ControlId::from("probe.go".to_owned());
     assert_eq!(
         run_named(app.app(), "control.press", &press("probe.go")),
-        Ok(Run::Action(Action::PressControl(go.clone())))
+        Ok(Run::Action(Action::ClickMark(go.clone())))
     );
     let missing = refusal(&app, "probe.nothing");
     assert!(missing.ends_with("; mods draw: probe.go"), "{missing}");
 
     app.take_effects();
-    app.act(Action::PressControl(go.clone()));
+    app.act(Action::ClickMark(go.clone()));
     assert_eq!(app.take_effects(), vec![Effect::ClickControl(go)]);
 
     // A model's control a mod also marks is pressed from the models.
     app.act(Action::SetTool(Tool::Draw));
     app.take_effects();
-    app.act(Action::PressControl(ControlId::from(
-        "tool.select".to_owned(),
-    )));
+    let select = run_named(app.app(), "control.press", &press("tool.select"));
+    let Ok(Run::Action(action)) = select else {
+        panic!("tool.select: {select:?}");
+    };
+    app.act(action);
     assert_eq!(app.session().tool, Tool::Select);
     assert!(!(app.take_effects().iter()).any(|effect| matches!(effect, Effect::ClickControl(_))));
 
     app.send(Event::ControlsDrawn(Vec::new()));
     assert!(refusal(&app, "probe.go").starts_with("no control `probe.go`"));
+}
+
+/// A mod's click handler that forwards its own id to `control.press` (the
+/// shipped sidebar's rows) must not have the window click its button
+/// again: a mod's press reaches the models' controls only.
+#[test]
+fn a_mods_press_never_clicks_a_mark() {
+    let mut app = TestApp::empty();
+    let drawn = ["probe.self", "probe.other"].map(|id| ControlId::from(id.to_owned()));
+    app.send(Event::ControlsDrawn(drawn.to_vec()));
+    let by_mod = |app: &TestApp, id: &str| {
+        run_named_by(
+            app.app(),
+            "control.press",
+            &json!({ "id": id }),
+            Caller::Mod,
+        )
+    };
+    for id in ["probe.self", "probe.other"] {
+        let refused = by_mod(&app, id)
+            .map(|_| ())
+            .map_err(|error| error.to_string());
+        let Err(why) = refused else {
+            panic!("{id}: a mod's press reached a mark");
+        };
+        assert!(
+            why.starts_with(&format!("no control `{id}` is shown"))
+                && why.ends_with("reaches the panels' controls only, not a button a mod marked"),
+            "{why}"
+        );
+    }
+    // The same names from outside the mods are clicked, and a model's
+    // control is still pressed from a mod.
+    assert!(matches!(
+        run_named(app.app(), "control.press", &json!({ "id": "probe.self" })),
+        Ok(Run::Action(Action::ClickMark(_)))
+    ));
+    assert!(matches!(
+        by_mod(&app, "tool.select"),
+        Ok(Run::Action(Action::PressControl(_)))
+    ));
 }

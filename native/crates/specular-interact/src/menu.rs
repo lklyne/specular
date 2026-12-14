@@ -325,6 +325,7 @@ pub(crate) fn has_target(app: &App, action: &Action) -> bool {
         | Action::Nudge { .. }
         | Action::AddItem(_)
         | Action::PressControl(_)
+        | Action::ClickMark(_)
         | Action::Layout(_)
         | Action::Overlay(_)
         | Action::OpenMenu(_)
