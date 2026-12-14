@@ -44,9 +44,19 @@ thread_local! {
 }
 
 /// Tells the app which mod controls the frame GPUI last drew shows, when
-/// they changed since it was last told.
+/// they changed since it was last told. It runs every frame: the app
+/// checks a press against this set the moment the press arrives, with no
+/// window to ask, and what covers a mark (a scrim, an open list) can
+/// change while the marks do not. What the hit tests cost is logged at
+/// debug level.
 pub(crate) fn publish(window: &Window) {
+    let started = std::time::Instant::now();
     let marks = view::mod_controls(window);
+    tracing::debug!(
+        marks = marks.len(),
+        micros = started.elapsed().as_micros(),
+        "mod marks hit-tested"
+    );
     let drawn = TOLD.with_borrow_mut(|told| {
         if told.marks == marks {
             return None;
