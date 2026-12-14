@@ -217,6 +217,36 @@ fn the_guard_holds_through_the_hover_the_click_sets_off(cx: &mut TestAppContext)
     });
     let (generation, _) = opened.publish(cx);
     assert_eq!(opened.click(cx, "a.go", generation), ["go"]);
-    assert_eq!(HOVERS.with_borrow(Clone::clone), [(true, true), (false, true)]);
+    assert_eq!(
+        HOVERS.with_borrow(Clone::clone),
+        [(true, true), (false, true)]
+    );
     assert!(!pressing(), "the guard ends with the click");
+}
+
+/// A mark is listed only painted, in view and under nothing that blocks
+/// the mouse: not in an invisible box (a head's buttons before the pointer
+/// is on it), not cut off by a clip, not under a scrim.
+#[gpui_kit::test]
+fn a_mark_is_drawn_only_painted_in_view_and_uncovered(cx: &mut TestAppContext) {
+    let opened = open(cx, || {
+        div()
+            .size_full()
+            .child(button("shown", "a.shown", 0.0))
+            .child(div().invisible().child(button("hidden", "a.hidden", 60.0)))
+            .child(
+                div()
+                    .absolute()
+                    .left(px(120.0))
+                    .size(px(40.0))
+                    .overflow_hidden()
+                    .child(button("clipped", "a.clipped", 100.0)),
+            )
+            .child(button("covered", "a.covered", 200.0))
+            .child(div().absolute().left(px(200.0)).size(px(40.0)).occlude())
+            .into_any_element()
+    });
+    let (generation, names) = opened.publish(cx);
+    assert_eq!(names, ["a.shown"]);
+    assert_eq!(opened.click(cx, "a.hidden", generation), NOTHING);
 }

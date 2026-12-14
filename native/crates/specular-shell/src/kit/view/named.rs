@@ -7,7 +7,8 @@
 //! the models' own, so a dropdown's trigger is the dropdown's name and a
 //! stepper's two buttons are its `.dec` and `.inc`. A mod's button is
 //! marked with [`mod_mark`], which also keeps a hitbox, so `control.press`
-//! can tell whether something in front of it would take the click.
+//! can tell whether something that blocks the mouse is in front of it
+//! (not whether its own button takes the click: see [`mod_controls`]).
 //!
 //! The list is of the frame GPUI last laid out. A control scrolled out of
 //! its list is not in it: a click at its centre would land on something
@@ -30,6 +31,9 @@ struct Marked {
     /// A mod's mark keeps the hitbox of its bounds, which takes no input,
     /// and the mod copy that drew it.
     by_mod: Option<(Hitbox, Option<SharedString>)>,
+    /// Whether it was painted: what an invisible box holds is laid out
+    /// and given hitboxes, but never painted.
+    painted: bool,
 }
 
 /// A mod's mark a press at its middle reaches, as the window drew it:
@@ -75,22 +79,34 @@ fn marking(id: &ControlId, by_mod: bool) -> impl IntoElement + use<> {
     canvas(
         move |bounds, window, _| {
             // What an enclosing scroll list cuts off cannot be clicked.
-            if window.content_mask().bounds.contains(&bounds.center()) {
-                let by_mod = by_mod.then(|| {
-                    let hitbox = window.insert_hitbox(bounds, HitboxBehavior::Normal);
-                    (hitbox, crate::mods::owner())
+            if !window.content_mask().bounds.contains(&bounds.center()) {
+                return None;
+            }
+            let by_mod = by_mod.then(|| {
+                let hitbox = window.insert_hitbox(bounds, HitboxBehavior::Normal);
+                (hitbox, crate::mods::owner())
+            });
+            let centre = centre(bounds);
+            SHOWN.with(|shown| {
+                let mut shown = shown.borrow_mut();
+                shown.push(Marked {
+                    name,
+                    centre,
+                    by_mod,
+                    painted: false,
                 });
-                let centre = centre(bounds);
+                Some(shown.len() - 1)
+            })
+        },
+        |_, at: Option<usize>, _, _| {
+            if let Some(at) = at {
                 SHOWN.with(|shown| {
-                    (shown.borrow_mut()).push(Marked {
-                        name,
-                        centre,
-                        by_mod,
-                    });
+                    if let Some(marked) = shown.borrow_mut().get_mut(at) {
+                        marked.painted = true;
+                    }
                 });
             }
         },
-        |_, (), _, _| {},
     )
     .absolute()
     .top_0()
@@ -126,16 +142,23 @@ fn reached(hitbox: &Hitbox, at: Vec2, window: &Window) -> bool {
 }
 
 /// The controls mods marked in the frame GPUI last drew that a press at
-/// their middle reaches: in view, and under nothing that takes the press
-/// (a dialog's scrim, an open list, a drag held). A name marked more than
-/// once is its frontmost such mark, as a scripted `control NAME` clicks
-/// the frontmost. In the order their marks were painted.
+/// their middle reaches: painted (not inside an invisible box), in view,
+/// and under nothing that blocks the mouse (a dialog's scrim, an open list,
+/// a drag held). A name marked more than once is its frontmost such mark,
+/// as a scripted `control NAME` clicks the frontmost. In the order their
+/// marks were painted.
+///
+/// GPUI does not say which element a click at a point reaches, only
+/// whether something blocking the mouse is in front: a mark under a
+/// later sibling that takes clicks without blocking the mouse, or on a
+/// glyph whose button has no click handler, is listed though its click
+/// reaches another element or none.
 pub(crate) fn mod_controls(window: &Window) -> Vec<DrawnMark> {
     SHOWN.with(|shown| {
         let shown = shown.borrow();
         let mut seen: HashMap<&str, usize> = HashMap::new();
         let marks: Vec<(&Marked, usize)> = (shown.iter())
-            .filter(|marked| marked.by_mod.is_some())
+            .filter(|marked| marked.by_mod.is_some() && marked.painted)
             .map(|marked| {
                 let count = seen.entry(marked.name.as_str()).or_default();
                 *count += 1;
