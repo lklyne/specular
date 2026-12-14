@@ -1758,3 +1758,38 @@ Verification at `5be7be8f`, run alone: fmt and clippy clean;
 20, the real error log not newer than the marker; tsc exit 0;
 `shipped.sh` 99 as the baseline. No `run.sh --kit` scenario: the screen
 is still locked. The list owed is the one under round four.
+
+## Round six after the seventh review (2026-12-13)
+
+The seventh review (`native/runs/agent-tasks/astra-sixth-review.md`)
+blocked on one thing: the scope tracking added in `2f2fc7d0` still read
+some valid JavaScript as a use of the import, a third round of the same
+kind of error. It found the rest sound or fit for follow-up.
+
+`714792c0` replaces the approach. The check no longer tracks scopes. A
+use of a name imported from `specular` is a problem only when every
+other occurrence of that name in the file is a call or a member read.
+Any other occurrence (a parameter, a declaration, a pattern, an object
+key, an argument) makes every use through that name in that file a
+warning, which never changes the exit status. So a local binding cannot
+cause a false error; some true ones become warnings, among them a real
+use of the import after a local scope of the same name. This replaces
+the description of `2f2fc7d0` under round five. `lint/` went from 1609
+to 1252 lines. Run by hand on scratch mods declaring 1.2: the two
+examples from the review exit 0 with a warning; a plain
+`state("projects")` exits 1. Every shipped mod passes with no warning.
+
+`648bf4cc`: `kit/view/field.rs` is 376 lines (`set.rs` stays at 404);
+`kit/mod-press`, `kit/sidebar-broken` and `kit/sidebar-missing` end with
+`undo-to-start`, reasoned and not run.
+
+Verification at `648bf4cc`, run alone: fmt and clippy clean;
+`cargo test --workspace` 423 passed; `run.sh` 65; tsc exit 0. No
+`run.sh --kit` scenario: the screen is still locked.
+
+Follow-ups the review named and this branch leaves: two clones at once
+sharing one staging name; a rename begun on a row that replaced another
+before the window redrew; a `Composer` autofocus flag kept across a
+hidden construction; containment of malformed mod names in error-file
+paths (older than this branch); the cost of per-frame hit tests,
+unmeasured.
