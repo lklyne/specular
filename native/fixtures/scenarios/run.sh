@@ -1,6 +1,9 @@
 #!/bin/sh
-# Runs the scenario scripts and prints one pass or fail line each. Exits
-# non-zero when any fails.
+# Runs the scenario scripts and prints one pass or fail line each, then a
+# summary. A suite this machine cannot run is not passed: it prints
+# `unavailable: <suite>: <reason>`. Exits 0 when every run passed, 1 when
+# any failed, 2 on a bad argument, and 3 when none failed but some could not
+# run here.
 #
 #   fixtures/scenarios/run.sh                  # every scenario, headless
 #   fixtures/scenarios/run.sh first-session    # one, by name
@@ -9,13 +12,18 @@
 #   fixtures/scenarios/run.sh --cli [case..]   # the CLI end to end, cli/
 #
 # headless  `specular --script` with the synthetic pages and no panels
-#           drawn. Steps only a window can do are skipped and listed.
+#           drawn. Steps only a window can do are skipped and listed. It
+#           draws on the GPU: with no adapter each script is unavailable.
+#           The CPU lane needs none:
+#           cargo test -p specular-shell --test scenarios cpu_lane
 #           `cargo test --workspace` runs the same scenarios
-#           (crates/specular-shell/tests/scenarios.rs).
+#           (crates/specular-shell/tests/scenarios/).
 # --kit     the `specular` binary opens a window on a scratch copy of the
 #           scenario's canvas and replays it with real events. It needs the
 #           display: a covered window or a locked screen draws nothing, so
-#           the window floats above the others. KIT_APP names another build
+#           the window floats above the others, and with no login session
+#           on the display or a locked screen (display.sh) the suite is
+#           unavailable. KIT_APP names another build
 #           (a bundle's inner binary), KIT_ARGS adds arguments
 #           (`--source cef`), KIT_WRAP wraps each run (`lockf /tmp/w.lock`).
 #           KIT_CONFIG names a folder copied into each run's settings
@@ -23,8 +31,8 @@
 #           window opens with, a `preferences.json` its settings.
 # --cef     cef/*.txt on real pages, then cef/cli-pages.sh and
 #           cef/presence.sh when the `specular` CLI is installed. It needs a
-#           bundled debug CEF build (see native/README.md); CEF_APP names its
-#           inner binary. `{site}` in a script is the address cef/ is served at.
+#           bundled debug CEF build (see native/README.md), unavailable
+#           without one; CEF_APP names its inner binary. `{site}` in a script is the address cef/ is served at.
 # --cli     cli/run.sh: every `specular` CLI verb against the Kit app on a
 #           scratch space, one case a line (cli/cases.py).
 #
@@ -51,6 +59,13 @@ case ${1:-} in
     -*) echo "unknown mode $1 (expected --kit, --cef or --cli)" >&2; exit 2 ;;
 esac
 out=${SCENARIO_OUT:-$native/runs/scenarios/$mode}
+
+# A suite that cannot run here at all: says so and ends with 3.
+unavailable_suite() {
+    echo "unavailable: $mode: $1"
+    echo "0 passed, unavailable: $mode"
+    exit 3
+}
 folder=$here
 [ "$mode" = cef ] && folder=$here/cef
 
@@ -59,6 +74,7 @@ case $mode in
         (cd "$native" && cargo build -q -p specular-shell) || exit 1
         app=$target/debug/specular ;;
     kit)
+        reason=$("$here/display.sh") || unavailable_suite "$reason"
         if [ -n "${KIT_APP:-}" ]; then
             app=$(cd "$(dirname "$KIT_APP")" && pwd)/$(basename "$KIT_APP")
         else
@@ -67,10 +83,8 @@ case $mode in
         fi ;;
     cef)
         app=${CEF_APP:-$target/debug/specular.app/Contents/MacOS/specular}
-        [ -x "$app" ] || {
-            echo "missing $app; build with --features cef and bundle it (native/README.md)" >&2
-            exit 2
-        }
+        [ -x "$app" ] || unavailable_suite \
+            "no CEF build at $app; build with --features cef and bundle it (native/README.md)"
         port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
         (cd "$folder" && exec python3 -m http.server "$port" --bind 127.0.0.1 >/dev/null 2>&1) &
         server=$!
@@ -92,6 +106,7 @@ canvas_of() {
 
 passed=0
 failed=""
+unavailable=""
 for name in "$@"; do
     script=$folder/$name.txt
     run=$out/$name
@@ -158,6 +173,9 @@ for name in "$@"; do
         # showed them; their lines are in the log.
         late=$(sed -n 's/^settle timeouts: \([1-9][0-9]*\) of .*/\1/p' "$log")
         echo "pass $name${skipped:+ (skipped $skipped window steps)}${late:+ ($late settle timeouts)}"
+    elif [ "$mode" = headless ] && grep -q "no GPU to draw with" "$log"; then
+        unavailable="$unavailable $name"
+        echo "unavailable: headless: $name: no GPU adapter"
     else
         failed="$failed $name"
         reason=$(grep -E "^Error|^specular:|panicked" -A4 "$log" | grep -v "^$" | head -6)
@@ -179,5 +197,7 @@ if [ "$mode" = cef ] && command -v specular >/dev/null; then
     done
 fi
 
-echo "$passed passed${failed:+, failed:$failed}"
-[ -z "$failed" ]
+echo "$passed passed${unavailable:+, unavailable:$unavailable}${failed:+, failed:$failed}"
+[ -n "$failed" ] && exit 1
+[ -n "$unavailable" ] && exit 3
+exit 0

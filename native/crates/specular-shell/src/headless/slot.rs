@@ -22,7 +22,7 @@
 use glam::Vec2;
 use specular_interact::{App, Content, Frame, Shown, place};
 
-use super::Headless;
+use super::{Headless, Surface};
 
 /// The far corner of the canvas block in a window `window` across: the
 /// size of the slot the canvas is seen through. The whole window when no
@@ -37,7 +37,7 @@ fn canvas_slot(app: &App, window: Vec2) -> Vec2 {
         })
 }
 
-impl Headless {
+impl<W: Surface> Headless<W> {
     /// Moves the app's viewport to the slot the Kit window would give it
     /// now, as the window does after each render.
     pub(super) fn follow_slot(&mut self) -> anyhow::Result<()> {

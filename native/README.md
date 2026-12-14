@@ -228,6 +228,13 @@ cargo run -p specular-shell -- --script steps.txt FILE.canvas
   page.
 - The clipboard and new Documents are kept in memory, and the clock moves
   only on `wait`, so a script draws the same frames every run.
+- The scenario tests also run scripts on a CPU lane with no GPU adapter
+  and no window (`cargo test -p specular-shell --test scenarios cpu_lane`):
+  `snapshot` steps run without their pixels, and a script that reaches a
+  Document or an image is reported unavailable there. Where there is an
+  adapter the two lanes are compared step by step.
+  [`fixtures/scenarios/README.md`](fixtures/scenarios/README.md) has which
+  suite needs a GPU, a display or CEF, and how each says it could not run.
 
 The GPUI window runs the same scripts with real `NSEvent`s:
 `SPECULAR_SHELL_SCRIPT_FILE=steps.txt` runs a file and quits at its end,

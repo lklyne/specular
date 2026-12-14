@@ -39,7 +39,6 @@ dock/main.js TS7006 1 Parameter 'opened' implicitly has an 'any' type.
 dock/main.js TS7006 2 Parameter 'option' implicitly has an 'any' type.
 dock/main.js TS7006 1 Parameter 'sign' implicitly has an 'any' type.
 dock/main.js TS7006 1 Parameter 'tabs' implicitly has an 'any' type.
-star/main.js TS2345 1 Argument of type '"shape.set"' is not assignable to parameter of type 'CommandName'.
 star/main.js TS7005 2 Variable 'lastCall' implicitly has an 'any' type.
 star/main.js TS7006 1 Parameter 'points' implicitly has an 'any' type.
 star/main.js TS7034 1 Variable 'lastCall' implicitly has type 'any' in some locations where its type cannot be determined.

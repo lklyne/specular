@@ -2,7 +2,7 @@
 // What the typed payloads in specular.d.ts accept and refuse, written as a
 // mod writes them. Each `@ts-expect-error` line must be an error: tsc fails
 // on one that is not, so the check proves both directions.
-import { commands, run, state } from "specular";
+import { commands, run, setShared, shared, state } from "specular";
 
 // A page item narrows to one with a URL.
 const items = state("canvas/items") || [];
@@ -49,3 +49,29 @@ for (const command of commands()) {
 state("canvas/item");
 // @ts-expect-error no such command
 run("edit.selectt");
+
+// A key reads null until the app first publishes it: a read that does not
+// guard fails under strictNullChecks.
+// @ts-expect-error `canvas/items` may be null
+state("canvas/items").length;
+// @ts-expect-error `selection` may be null
+state("selection").ids;
+
+// A command with no arguments takes none, or an object; never a bare value.
+run("edit.select");
+// @ts-expect-error arguments are an object
+run("edit.nudge", 5);
+
+// A thread's key is built at run time; a near miss of its prefix is no key.
+const id = String(picked);
+state(`chat/thread/${id}`);
+// @ts-expect-error `chat/threads` takes no id
+state(`chat/threads/${id}`);
+
+// A mod's own command is `<mod>/<command>`; a mod's own value is shared
+// under a name of its choosing.
+run("feed/shuffle", { ids: [] });
+// @ts-expect-error a mod's command names its mod
+run("shuffle");
+setShared("mine/open", true);
+shared("mine/open");

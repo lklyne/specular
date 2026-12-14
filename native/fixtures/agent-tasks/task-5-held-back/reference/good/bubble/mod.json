@@ -1,0 +1,17 @@
+{
+  "api": "1.4",
+  "title": "Speech bubble",
+  "shapes": [
+    {
+      "name": "bubble",
+      "title": "Speech bubble",
+      "icon": "message-square",
+      "path": "M0,0 L100,0 L100,75 L35,75 L10,100 L15,75 L0,75 Z",
+      "params": { "side": "left" }
+    }
+  ],
+  "commands": [
+    { "name": "flip", "title": "Flip the bubble's tail", "icon": "arrow-end",
+      "key": "shift+t", "dock": true }
+  ]
+}

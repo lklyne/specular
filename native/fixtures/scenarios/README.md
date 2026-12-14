@@ -13,6 +13,7 @@ fixtures/scenarios/run.sh --kit              # in the Kit window (needs the disp
 fixtures/scenarios/run.sh --cef              # cef/: real pages, needs a CEF bundle
 fixtures/scenarios/run.sh --cli              # cli/: the CLI end to end
 SCENARIO=first cargo test -p specular-shell --test scenarios   # headless, from cargo
+cargo test -p specular-shell --test scenarios cpu_lane -- --nocapture   # no GPU adapter
 ```
 
 What the window runner does so a script means the same as headless: it
@@ -30,11 +31,15 @@ them is painted; a wait that runs out is a `specular:` line naming the
 step, and the `pass` line counts them (`3 settle timeouts`) without failing
 the run, since the `expect` that follows checks what the step should show.
 
-`run.sh` prints one `pass` or `FAIL` line a scenario and exits non-zero
-when any fails. What a run saves and draws goes to
-`native/runs/scenarios/<mode>/<scenario>/` with its `stderr.log`.
-`cargo test --workspace` runs every headless scenario too
-(`crates/specular-shell/tests/scenarios.rs`), so CI gets them with the
+`run.sh` prints one `pass` or `FAIL` line a scenario and a summary. It
+exits 0 when every run passed, 1 when any failed, 2 on a bad argument, and
+3 when none failed but a suite could not run on this machine, which it
+names in an `unavailable: <suite>: <reason>` line: `--kit` with no login
+session on the display or a locked screen (`display.sh`), `--cef` with no
+CEF build, a headless script with no GPU adapter. What a run saves and
+draws goes to `native/runs/scenarios/<mode>/<scenario>/` with its
+`stderr.log`. `cargo test --workspace` runs every headless scenario too
+(`crates/specular-shell/tests/scenarios/`), so CI gets them with the
 tests. Even on a passing run it prints the names it picked, a
 `scenarios:` line counting the ones discovered, selected, attempted,
 passed, failed, that ran nothing and skipped, and the skipped steps by
@@ -42,8 +47,42 @@ word; the `pass`/`FAIL` line each and a rerun command for each failure
 show when it fails or with `-- --nocapture`. A script that runs no step
 (every step window-only, or none) checks nothing and fails the run. A
 `SCENARIO` that matches no name fails. With no GPU adapter it attempts
-none and prints a `SKIPPED:` line; `SCENARIOS_REQUIRED=1` (set in CI)
-makes that a failure.
+none and prints an `unavailable: headless scenarios:` line;
+`SCENARIOS_REQUIRED=1` (set in CI) makes that a failure.
+
+The CPU lane (`tests/scenarios/cpu.rs`, `specular_shell::run_scenario_cpu`)
+runs the same scripts through the same parser, driver, synthetic pages and
+`update` with no window and no GPU adapter: its window type has no values,
+so the run cannot hold a device. Text is measured on the compositor's
+fonts, on the CPU. A `snapshot` step runs without its pixels and is
+counted as undrawn. A script that comes to a Document (its rows are
+measured by the GPU text pass) or an image (installed by the compositor
+first) stops there and prints `unavailable: cpu lane: <name>: <reason>`;
+it is never counted as passed. `select`, `item-add`, `page-history` and
+`comment-tool` must run to their end on it. Where there is an adapter,
+`every_headless_scenario_passes` also runs each script on the CPU lane and
+fails when the two differ in the state after any step or in a file both
+saved. On macOS the lane runs once more in a sandbox where Metal finds no
+adapter (`the_cpu_lane_passes_with_no_adapter_to_be_had`), and
+`a_wrong_expect_fails_the_cpu_lane` shows a wrong `expect` failing it.
+
+### Which suites need what
+
+What checks each kind of thing, what it needs, and how a run says it could
+not run. A suite that cannot run is reported, never passed.
+
+| Check | Suite today | Needs | In CI | When it cannot run |
+|---|---|---|---|---|
+| Pixels | `cargo test -p specular-compositor --test gpu` (readbacks); `snapshot` steps in the headless scenarios (looked at by hand) | a wgpu adapter | job `test` (macOS, Metal), `SCENARIOS_REQUIRED=1` | each test prints `unavailable: compositor GPU tests: <test>: ...` and the scenarios `unavailable: headless scenarios: ...`; with `SCENARIOS_REQUIRED=1` both fail; the CPU lane counts its `snapshot` steps as undrawn |
+| Text measurement | `GlyphMeasure` on the CPU: `--test text_measure` in `specular-compositor` and every scenario on both lanes. A Document's row heights only in the GPU text pass | system fonts; an adapter for Document rows | job `test`; CPU lane also in `cpu-lane-linux` (experimental) | `unavailable: cpu lane: <script>: ... a Document's rows are measured by the GPU text pass` |
+| Real window | `run.sh --kit`: the scripts in the Kit window with real `NSEvent`s | macOS, a login session on the display, an unlocked screen, the window uncovered | `kit-window-scenarios`, experimental (`continue-on-error`) | `unavailable: kit: <reason>`, exit 3 |
+| Accessibility | none | | no | no suite to report |
+| IME | `compose`/`commit` steps (`text-editing`, `text-edge-cases`, `entered-page`, `tools-and-escape`): headless through `update`, in `--kit` through the window's marked-text calls. Nothing drives a real input method | as the headless lane or the window | headless: job `test` and the CPU lane; `--kit`: experimental | as the lane or the window |
+| Browser | `run.sh --cef`: `cef/*.txt`, `cli-pages.sh`, `presence.sh` on real Chromium pages. The web viewer (`specular-web`) only gets wasm32 clippy | macOS, a bundled debug CEF build | `macos-cef` compiles it (`cargo check --features cef`); the suite does not run | `unavailable: cef: no CEF build at <path>; ...`, exit 3 |
+
+`tests/scenarios/unavailable.rs` checks `run.sh`'s `unavailable:` line and
+exit 3 for `--cef` with no build and, on macOS, `--kit` with no window
+server.
 
 `expect editing-in FIELD TEXT` is the strict window-only form: it holds
 only when the Kit's input with the keys is the field named FIELD and holds

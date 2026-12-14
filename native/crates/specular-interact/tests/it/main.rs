@@ -14,6 +14,7 @@ mod guides;
 mod images;
 mod keys;
 mod layout;
+mod mod_lifecycle;
 mod mods;
 mod mods_off;
 mod motion;

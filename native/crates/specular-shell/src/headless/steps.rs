@@ -7,14 +7,14 @@ use glam::Vec2;
 use specular_doc::Document;
 use specular_interact::{Action, Event, PageNotice};
 
-use super::Headless;
+use super::{Headless, Surface};
 use crate::script::{self, CameraArg, Expect, Step, WindowStep};
 
 /// More undo steps than any script makes: a history that never runs out is
 /// a bug, not a long session.
 const UNDO_LIMIT: usize = 10_000;
 
-impl Headless {
+impl<W: Surface> Headless<W> {
     pub(super) fn step(&mut self, step: Step) -> anyhow::Result<()> {
         // `expect sent` reads the effects of the last step that was not a
         // check.

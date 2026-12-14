@@ -1,0 +1,529 @@
+# The mod inventory: `cargo test -p specular-mods --test inventory`
+# (tests/inventory.rs). Rewrite it with UPDATE_INVENTORY=1 after reading
+# the diff. Names a script builds at run time are listed as unknown.
+
+## Surface (generation 1: a name gone from here is a break)
+
+command app.quit 1.0 commands/canvas.rs
+command app.open-space 1.0 commands/canvas.rs
+command app.open 1.0 commands/canvas.rs
+command app.save 1.0 commands/canvas.rs
+command app.settings 1.0 commands/canvas.rs
+command app.hide 1.0 commands/canvas.rs
+command app.hide-others 1.0 commands/canvas.rs
+command app.minimize 1.0 commands/canvas.rs
+command window.close 1.2 commands/canvas.rs
+command window.zoom 1.2 commands/canvas.rs
+command app.command-palette 1.0 commands/canvas.rs
+command canvas.new 1.0 commands/canvas.rs
+command canvas.duplicate 1.0 commands/canvas.rs
+command canvas.delete 1.0 commands/canvas.rs
+command canvas.switch 1.0 commands/canvas.rs
+command canvas.rename 1.0 commands/canvas.rs
+command canvas.begin-rename 1.0 commands/canvas.rs
+command project.open 1.7 commands/project.rs
+command project.close 1.7 commands/project.rs
+command project.reveal 1.7 commands/project.rs
+command project.git 1.7 commands/project.rs
+command project.fold 1.7 commands/project.rs
+command project.details 1.7 commands/project.rs
+command project.bind 1.7 commands/project.rs
+command project.unbind 1.7 commands/project.rs
+command project.auto-fix 1.7 commands/project.rs
+command edit.cancel 1.0 commands/edit.rs
+command edit.undo 1.0 commands/edit.rs
+command edit.redo 1.0 commands/edit.rs
+command edit.cut 1.0 commands/edit.rs
+command edit.copy 1.0 commands/edit.rs
+command edit.paste 1.0 commands/edit.rs
+command edit.duplicate 1.0 commands/edit.rs
+command edit.delete 1.0 commands/edit.rs
+command edit.select-all 1.0 commands/edit.rs
+command edit.select 1.0 commands/edit.rs
+command edit.nudge 1.0 commands/edit.rs
+command item.add 1.0 commands/edit.rs
+command text.bold 1.0 commands/edit.rs
+command text.italic 1.0 commands/edit.rs
+command text.code 1.0 commands/edit.rs
+command text.strikethrough 1.0 commands/edit.rs
+command text.bullet-list 1.0 commands/edit.rs
+command text.numbered-list 1.0 commands/edit.rs
+command text.task-list 1.0 commands/edit.rs
+command text.body 1.0 commands/edit.rs
+command text.heading-1 1.0 commands/edit.rs
+command text.heading-2 1.0 commands/edit.rs
+command text.heading-3 1.0 commands/edit.rs
+command text.heading-4 1.0 commands/edit.rs
+command text.heading-5 1.0 commands/edit.rs
+command text.heading-6 1.0 commands/edit.rs
+command arrange.bring-forward 1.0 commands/selection.rs
+command arrange.send-backward 1.0 commands/selection.rs
+command arrange.bring-to-front 1.0 commands/selection.rs
+command arrange.send-to-back 1.0 commands/selection.rs
+command arrange.group 1.0 commands/selection.rs
+command arrange.ungroup 1.0 commands/selection.rs
+command arrange.auto-layout 1.0 commands/selection.rs
+command arrange.lay-out 1.0 commands/selection.rs
+command arrange.group-layout 1.0 commands/selection.rs
+command arrange.group-gap 1.0 commands/selection.rs
+command comment.annotate-selection 1.0 commands/selection.rs
+command comment.resolve 1.0 commands/selection.rs
+command comment.delete 1.0 commands/selection.rs
+command comment.focus 1.0 commands/selection.rs
+command comment.reveal 1.0 commands/selection.rs
+command page.new-tab 1.0 commands/page.rs
+command page.edit-address 1.0 commands/page.rs
+command page.back 1.0 commands/page.rs
+command page.forward 1.0 commands/page.rs
+command page.reload 1.0 commands/page.rs
+command page.stop 1.0 commands/page.rs
+command page.navigate 1.0 commands/page.rs
+command page.frame 1.0 commands/page.rs
+command page.frame-color 1.0 commands/page.rs
+command page.rotate 1.0 commands/page.rs
+command page.scheme 1.0 commands/page.rs
+command page.orientation 1.0 commands/page.rs
+command page.toggle-sync 1.0 commands/page.rs
+command tab.show 1.0 commands/page.rs
+command tab.open 1.0 commands/page.rs
+command tab.close 1.0 commands/page.rs
+command tab.next 1.0 commands/page.rs
+command tab.previous 1.0 commands/page.rs
+command tab.lens 1.0 commands/page.rs
+command tab.others 1.0 commands/page.rs
+command tool.set 1.0 commands/view.rs
+command tool.ellipse 1.0 commands/view.rs
+command tool.diamond 1.0 commands/view.rs
+command tool.highlighter 1.0 commands/view.rs
+command view.zoom-in 1.0 commands/view.rs
+command view.zoom-out 1.0 commands/view.rs
+command view.zoom-reset 1.0 commands/view.rs
+command view.zoom-to-fit 1.0 commands/view.rs
+command view.zoom 1.0 commands/view.rs
+command view.camera 1.0 commands/view.rs
+command view.follow 1.5 commands/view.rs
+command view.reveal 1.0 commands/view.rs
+command view.theme 1.0 commands/view.rs
+command view.toggle-sidebar 1.0 commands/view.rs
+command ui.toggle 1.0 commands/ui.rs
+command ui.show 1.0 commands/ui.rs
+command ui.hide 1.0 commands/ui.rs
+command ui.reset 1.0 commands/ui.rs
+command layout.switch 1.2 commands/ui.rs
+command notice.dismiss 1.0 commands/ui.rs
+command overlay.open 1.2 commands/ui.rs
+command overlay.hover 1.10 commands/ui.rs
+command overlay.unhover 1.10 commands/ui.rs
+command overlay.close 1.2 commands/ui.rs
+command menu.open 1.9 commands/ui.rs
+command chat.toggle 1.2 commands/chat.rs
+command chat.new-thread 1.2 commands/chat.rs
+command chat.select 1.2 commands/chat.rs
+command chat.back 1.2 commands/chat.rs
+command chat.close 1.2 commands/chat.rs
+command chat.send 1.2 commands/chat.rs
+command chat.drop-draft 1.15 commands/chat.rs
+command chat.stop 1.2 commands/chat.rs
+command chat.model 1.2 commands/chat.rs
+command item.set 1.1 commands/mods.rs
+command shape.set 1.4 commands/mods.rs
+command item.draw 1.1 commands/mods.rs
+command tool.preview 1.1 commands/mods.rs
+command tool.stroke 1.6 commands/mods.rs
+command mods.install 1.1 commands/mods.rs
+command share.generate 1.15 commands/canvas.rs
+command share.copy-link 1.0 commands/canvas.rs
+command share.access 1.0 commands/canvas.rs
+command share.join 1.0 commands/canvas.rs
+command share.stop 1.0 commands/canvas.rs
+command control.press 1.0 commands/canvas.rs
+key panels/toolbar 1.0 state.rs
+key panels/tool_options 1.0 state.rs
+key panels/dock 1.0 state.rs
+key panels/strip 1.0 state.rs
+key panels/menu 1.0 state.rs
+key panels/palette 1.0 state.rs
+key panels/share 1.0 state.rs
+key panels/welcome 1.0 state.rs
+key panels/sidebar 1.2 state.rs
+key panels/chat 1.2 state.rs
+key chat/threads 1.3 state.rs
+key chat/context 1.3 state.rs
+key theme 1.0 state.rs
+key settings 1.0 state.rs
+key keys 1.0 state.rs
+key layout 1.0 state.rs
+key layouts 1.2 state.rs
+key look 1.2 state.rs
+key overlays 1.2 state.rs
+key notices 1.0 state.rs
+key selection 1.2 state.rs
+key canvas/items 1.2 state.rs
+key canvas/info 1.2 state.rs
+key projects 1.7 state.rs
+key canvas/mod_items 1.1 state.rs
+key tool 1.1 state.rs
+key call 1.1 state.rs
+key agents 1.5 state.rs
+key chat/thread/<id> 1.3 state.rs (dynamic: one key a thread)
+function state 1.0
+function props 1.0
+function shared 1.0
+function setShared 1.0
+function run 1.0
+function openOverlay 1.2
+function closeOverlay 1.2
+function commands 1.0
+function notify 1.0
+function colors 1.0
+function corner 1.14
+function look 1.2
+component Composer 1.3
+component Favicon 1.0
+component Field 1.2
+component Icon 1.0
+component Material 1.5
+component Pattern 1.2
+component Popover 1.3
+component Prism 1.0
+component Share 1.0
+component SidebarSections 1.8
+component Spinner 1.15
+component Swatch 1.2
+component Tip 1.11
+component ToolOptions 1.0
+component WindowDrag 1.0
+component Zoom 1.0
+
+## Shipped mods
+
+mod toolbar
+  manifest: api 1.14, place toolbar, section -, starts_off false, items no, palette 1
+  tools: -
+  commands: -
+  shapes: -
+  placed: by layout: default (toolbar); classic (toolbar); retro (toolbar)
+  imports: Icon ToolOptions Zoom colors corner props run state
+  runs, by literal name: control.press
+  keys, by literal name: panels/tool_options panels/toolbar
+  built at run time (names unknown): -
+  not read: -
+  read rendering over a fresh app: look mods/toolbar/props panels/tool_options panels/toolbar
+  ran rendering over a fresh app: -
+
+mod tabs
+  manifest: api 1.14, place tabs, section -, starts_off false, items no, palette 1
+  tools: -
+  commands: -
+  shapes: -
+  placed: by layout: default (tabs); classic (tabs); retro (tabs)
+  imports: Favicon Icon Share Tip WindowDrag Zoom colors corner props run state
+  runs, by literal name: control.press view.follow
+  keys, by literal name: agents panels/strip
+  built at run time (names unknown): -
+  not read: -
+  read rendering over a fresh app: agents look mods/tabs/props panels/strip
+  ran rendering over a fresh app: -
+
+mod menu
+  manifest: api 1.14, place menu, section -, starts_off false, items no, palette 0
+  tools: -
+  commands: -
+  shapes: -
+  placed: by layout: default (menu); classic (menu); retro (menu)
+  imports: Icon colors corner props run state
+  runs, by literal name: control.press
+  keys, by literal name: panels/menu
+  built at run time (names unknown): -
+  not read: -
+  read rendering over a fresh app: panels/menu
+  ran rendering over a fresh app: -
+
+mod share
+  manifest: api 1.15, place share, section -, starts_off false, items no, palette 1
+  tools: -
+  commands: -
+  shapes: -
+  placed: by layout: default (share); classic (share); retro (share)
+  imports: Icon Spinner colors corner props run state
+  runs, by literal name: share.access share.copy-link share.generate share.stop
+  keys, by literal name: panels/share
+  built at run time (names unknown): -
+  not read: -
+  read rendering over a fresh app: look mods/share/props panels/share
+  ran rendering over a fresh app: -
+
+mod toast
+  manifest: api 1.14, place toast, section -, starts_off false, items no, palette 0
+  tools: -
+  commands: -
+  shapes: -
+  placed: by layout: default (toast); classic (toast); retro (toast)
+  imports: Icon colors corner props run state
+  runs, by literal name: notice.dismiss view.reveal
+  keys, by literal name: notices
+  built at run time (names unknown): main.js run x1
+  not read: -
+  read rendering over a fresh app: look mods/toast/props notices
+  ran rendering over a fresh app: -
+
+mod welcome
+  manifest: api 1.14, place welcome, section -, starts_off false, items no, palette 0
+  tools: -
+  commands: -
+  shapes: -
+  placed: by no shipped layout: opened at run time or by a person's layout (unknown)
+  imports: Prism colors corner props run state
+  runs, by literal name: control.press
+  keys, by literal name: panels/welcome
+  built at run time (names unknown): -
+  not read: -
+  read rendering over a fresh app: panels/welcome
+  ran rendering over a fresh app: -
+
+mod palette
+  manifest: api 1.14, place palette, section -, starts_off false, items no, palette 0
+  tools: -
+  commands: -
+  shapes: -
+  placed: by layout: default (palette); classic (palette); retro (palette)
+  imports: Field closeOverlay colors corner props run shared state
+  runs, by literal name: -
+  keys, by literal name: panels/palette
+  built at run time (names unknown): main.js run x1
+  not read: -
+  read rendering over a fresh app: look mods/palette/props panels/palette shared/field/palette-<id> shared/field/palette-<id>/submit
+  ran rendering over a fresh app: -
+
+mod confirm
+  manifest: api 1.14, place overlay, section -, starts_off false, items no, palette 0
+  tools: -
+  commands: -
+  shapes: -
+  placed: by no shipped layout: opened at run time or by a person's layout (unknown)
+  imports: closeOverlay colors corner props run
+  runs, by literal name: -
+  keys, by literal name: -
+  built at run time (names unknown): main.js run x1
+  not read: -
+  read rendering over a fresh app: look mods/confirm/props
+  ran rendering over a fresh app: -
+
+mod prompt
+  manifest: api 1.14, place overlay, section -, starts_off false, items no, palette 0
+  tools: -
+  commands: -
+  shapes: -
+  placed: by no shipped layout: opened at run time or by a person's layout (unknown)
+  imports: Field closeOverlay colors corner props run shared
+  runs, by literal name: -
+  keys, by literal name: -
+  built at run time (names unknown): main.js run x1
+  not read: -
+  read rendering over a fresh app: look mods/prompt/props shared/field/prompt-<id>/submit
+  ran rendering over a fresh app: -
+
+mod project
+  manifest: api 1.14, place overlay, section -, starts_off false, items no, palette 0
+  tools: -
+  commands: -
+  shapes: -
+  placed: by no shipped layout: opened at run time or by a person's layout (unknown)
+  imports: closeOverlay colors corner openOverlay props run state
+  runs, by literal name: control.press
+  keys, by literal name: panels/sidebar
+  built at run time (names unknown): -
+  not read: -
+  read rendering over a fresh app: look mods/project/props panels/sidebar
+  ran rendering over a fresh app: -
+
+mod sidebar
+  manifest: api 1.14, place sidebar, section -, starts_off false, items no, palette 0
+  tools: -
+  commands: -
+  shapes: -
+  placed: by layout: default (sidebar); classic (sidebar); retro (sidebar)
+  imports: Field Icon SidebarSections Tip WindowDrag colors corner openOverlay props run state
+  runs, by literal name: app.command-palette canvas.begin-rename control.press menu.open overlay.hover overlay.unhover
+  keys, by literal name: keys panels/sidebar
+  built at run time (names unknown): -
+  not read: -
+  read rendering over a fresh app: keys look mods/sidebar/props panels/sidebar
+  ran rendering over a fresh app: -
+
+mod notes
+  manifest: api 1.8, place -, section sidebar, starts_off true, items no, palette 0
+  tools: -
+  commands: -
+  shapes: -
+  placed: as a section of the panel it names
+  imports: Icon colors run state
+  runs, by literal name: control.press
+  keys, by literal name: panels/sidebar
+  built at run time (names unknown): -
+  not read: -
+  read rendering over a fresh app: look panels/sidebar
+  ran rendering over a fresh app: -
+
+mod pages
+  manifest: api 1.8, place -, section sidebar, starts_off true, items no, palette 0
+  tools: -
+  commands: -
+  shapes: -
+  placed: as a section of the panel it names
+  imports: Icon colors run state
+  runs, by literal name: control.press
+  keys, by literal name: panels/sidebar
+  built at run time (names unknown): -
+  not read: -
+  read rendering over a fresh app: look panels/sidebar
+  ran rendering over a fresh app: -
+
+mod dock
+  manifest: api 1.14, place dock, section -, starts_off false, items no, palette 0
+  tools: -
+  commands: -
+  shapes: -
+  placed: by layout: default (dock); classic (dock); retro (dock)
+  imports: Field Icon Swatch Tip colors corner props run state
+  runs, by literal name: control.press
+  keys, by literal name: panels/dock panels/toolbar selection
+  built at run time (names unknown): -
+  not read: -
+  read rendering over a fresh app: look mods/dock/props panels/dock panels/toolbar selection
+  ran rendering over a fresh app: -
+
+mod chat
+  manifest: api 1.14, place chat, section -, starts_off false, items no, palette 0
+  tools: -
+  commands: -
+  shapes: -
+  placed: by no shipped layout: opened at run time or by a person's layout (unknown)
+  imports: Composer colors corner notify props run state
+  runs, by literal name: chat.back chat.new-thread chat.select chat.stop
+  keys, by literal name: panels/chat
+  built at run time (names unknown): main.js run x1
+  not read: -
+  read rendering over a fresh app: look mods/chat/props panels/chat
+  ran rendering over a fresh app: -
+
+mod status
+  manifest: api 1.14, place status, section -, starts_off false, items no, palette 0
+  tools: -
+  commands: -
+  shapes: -
+  placed: by layout: retro (status)
+  imports: colors corner run state
+  runs, by literal name: layout.switch
+  keys, by literal name: canvas/info layouts selection
+  built at run time (names unknown): -
+  not read: -
+  read rendering over a fresh app: canvas/info layouts look selection
+  ran rendering over a fresh app: -
+
+mod feed
+  manifest: api 1.2, place -, section -, starts_off false, items yes, palette 1
+  tools: -
+  commands: shuffle
+  shapes: -
+  placed: out of sight, for its items, tools or commands
+  imports: run state
+  runs, by literal name: item.draw item.set
+  keys, by literal name: call canvas/mod_items
+  built at run time (names unknown): -
+  not read: -
+  read rendering over a fresh app: call canvas/mod_items
+  ran rendering over a fresh app: -
+
+mod watercolor
+  manifest: api 1.8, place -, section -, starts_off true, items yes, palette 0
+  tools: brush
+  commands: color
+  shapes: -
+  placed: out of sight, for its items, tools or commands
+  imports: run setShared shared state
+  runs, by literal name: item.add item.draw item.set tool.preview tool.stroke
+  keys, by literal name: call canvas/mod_items tool
+  built at run time (names unknown): -
+  not read: -
+  read rendering over a fresh app: call canvas/mod_items shared/watercolor/color tool
+  ran rendering over a fresh app: tool.stroke
+
+mod star
+  manifest: api 1.4, place -, section -, starts_off false, items no, palette 0
+  tools: -
+  commands: points
+  shapes: star
+  placed: out of sight, for its items, tools or commands
+  imports: run state
+  runs, by literal name: shape.set
+  keys, by literal name: call canvas/items
+  built at run time (names unknown): -
+  not read: -
+  read rendering over a fresh app: call
+  ran rendering over a fresh app: -
+
+mod thread
+  manifest: api 1.3, place -, section -, starts_off false, items yes, palette 0
+  tools: -
+  commands: new place panel
+  shapes: -
+  placed: out of sight, for its items, tools or commands
+  imports: run state
+  runs, by literal name: chat.new-thread chat.select chat.toggle item.add item.draw
+  keys, by literal name: call canvas/mod_items chat/thread/* chat/threads settings
+  built at run time (names unknown): -
+  not read: -
+  read rendering over a fresh app: call canvas/mod_items
+  ran rendering over a fresh app: -
+
+mod retro/title
+  manifest: api 1.2, place tabs, section -, starts_off false, items no, palette 0
+  tools: -
+  commands: -
+  shapes: -
+  placed: by layout: retro (title)
+  imports: WindowDrag colors run state
+  runs, by literal name: app.minimize
+  keys, by literal name: canvas/info
+  built at run time (names unknown): main.js run x1
+  not read: -
+  read rendering over a fresh app: canvas/info look
+  ran rendering over a fresh app: -
+
+## Shipped themes (block or overlay = mod; with the mod off)
+
+theme default
+  sidebar = sidebar; off: the app's own sidebar panel
+  tabs = tabs; off: the app's own tabs panel
+  toolbar = toolbar; off: the app's own toolbar panel
+  dock = dock; off: the app's own dock overlay
+  menu = menu; off: the app's own menu overlay
+  share = share; off: the app's own share overlay
+  toast = toast; off: the app's own toast overlay
+  palette = palette; off: the app's own palette overlay
+  the app's own panels placed: chat
+
+theme classic
+  sidebar = sidebar; off: the app's own sidebar panel
+  tabs = tabs; off: the app's own tabs panel
+  toolbar = toolbar; off: the app's own toolbar panel
+  dock = dock; off: the app's own dock overlay
+  menu = menu; off: the app's own menu overlay
+  share = share; off: the app's own share overlay
+  toast = toast; off: the app's own toast overlay
+  palette = palette; off: the app's own palette overlay
+  the app's own panels placed: chat
+
+theme retro
+  title = title; off: none: the block is empty
+  tabs = tabs; off: the app's own tabs panel
+  status = status; off: none: the block is empty
+  toolbar = toolbar; off: the app's own toolbar panel
+  sidebar = sidebar; off: the app's own sidebar panel
+  dock = dock; off: the app's own dock overlay
+  menu = menu; off: the app's own menu overlay
+  share = share; off: the app's own share overlay
+  toast = toast; off: the app's own toast overlay
+  palette = palette; off: the app's own palette overlay
+  the app's own panels placed: chat

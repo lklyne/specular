@@ -1816,6 +1816,159 @@ uses become warnings, and a computed argument is not judged. What can
 still be wrong: a regex or a division the lexer misreads without doubt
 (no example known), and a use in dead code, which counts by design.
 
+The final review found the claim above too strong. The lexer ends a `//`
+comment only at a line feed. JavaScript also ends one at a carriage
+return, U+2028 and U+2029, so a `const state = ...` after one of those
+can be read as comment text and a later local `state("projects")` taken
+for the import. Low, older than this branch, not fixed. The manual's
+section on line breaks and escapes says more than the code does for
+namespace member calls and optional calls.
+
 Verification at `5913eb6f`: fmt and clippy clean; `cargo test
 --workspace` passes; `run.sh` 65; the review's example run by hand exits
 0 with no problem line. `957ad0d3` after it changes a comment.
+
+## The stacked branch (2026-12-13 and 14)
+
+`claude/agent-ready-483` is PR 486. This section is on
+`claude/agent-ready-483-rest`, PR 487, stacked on it.
+
+Real-window runs, owed since round two, at `05291dd8` with the screen
+unlocked and a person using the machine:
+
+| Run | Result |
+|---|---|
+| `run.sh --kit`, all 65 | 65 passed |
+| `kit/mod-press`, `kit/sidebar-missing`, `kit/sidebar-broken` | pass |
+| `kit/sidebar-rename` under the mod and under `{"panel":"sidebar"}` | pass |
+| `sidebar`, `sidebar-rows` under `{"panel":"sidebar"}` | pass |
+| `tabs` and `page-properties`, ten times each | `tabs` 8 of 10, `page-properties` 9 of 10 |
+
+Before `d4f33d02` the same repeat failed 5 and 3 of 10 with the app
+active at every step. Each of the three failing runs here reported steps
+run while another app was active, and no passing run did. That fits the
+second cause, a posted click doing nothing when the app is not active,
+and does not prove the first is gone: a repeat with the machine left
+alone has not been run.
+
+The settle wait times out often: 240 times across the ten repeats (233
+in nineteen run summaries and 7 in the eighth `page-properties` log,
+which has no final summary, so that run's pass rests on the exit status
+seen at the time and not on a kept file; an earlier count of 179 here
+was wrong), all
+"no frame begun after the input was painted", 93 in one run. A timeout
+does not fail a step, so results stand, but the wait asks for a frame
+the window often does not draw. Not fixed.
+
+Boxes worked on this branch:
+
+| Box | Commits | What closes it |
+|---|---|---|
+| 48 | `05291dd8` | `cpu::every_scenario_on_the_cpu_lane` over a surface type with no values; `cpu::a_wrong_expect_fails_the_cpu_lane`; `cpu::the_cpu_lane_passes_with_no_adapter_to_be_had` under `sandbox-exec`; both lanes compared after every step in `every_headless_scenario_passes`; a CI step. 43 of 65 scripts run to the end; 22 need the GPU text pass or an image and are reported unavailable |
+| 49 | `05291dd8` | `run.sh` prints `unavailable: <suite>: <reason>` and exits 3; `unavailable::a_suite_that_cannot_run_here_is_unavailable_not_passed`; the table "Which suites need what" in the scenarios README. No accessibility check exists and nothing drives a real input method |
+| 67 | `95d779c1` | `tests/contract.rs` (declared names equal the registry; refusals reach the mod with why; accepted, applied, done; a mod of each revision 1.0 to 1.15), `tests/types/versions.js`, new rows in `check.js` |
+| 68 | `a83afe48` | `tests/inventory.rs` held to `tests/inventory.txt`; `scripts/mod-audit.sh` |
+| 69 | `01fc9a5e` | `tests/set/lifecycle.rs`, `specular-interact/tests/it/mod_lifecycle.rs` |
+| 78 | `2ed765a2` | a table, `docs/agents/recurring-mistakes.md`. A table does not close a box under the issue's rule; left open |
+
+Found by box 67: `shape.set` was missing from `CommandName` in
+`specular.d.ts`, so a mod calling it failed its type check, and the
+shipped `star` mod's error sat in the baseline as accepted. Fixed; the
+baseline is 98.
+
+Open for the owner, from box 67: ADR 0055 decides that a break is a new
+generation. It does not decide how long a generation is supported, whether
+one app runs two, how a retirement is announced, or whether a stricter
+type is a break.
+
+Not verified: CI has not run the new step or the Linux job; the Linux job
+is marked experimental because nothing builds the shell on Linux.
+`01fc9a5e` carries the other agent's staged rename of
+`tests/scenarios.rs`, the fourth such case.
+
+Study 2 (`c8437d89`): `native/fixtures/agent-tasks/PROTOCOL.md`, a
+Seatbelt profile and harness, and a new held-back task 5. The sandbox
+self-test passes 54 probes; the task 5 evaluator passes the reference
+good submission and fails the reference bad one. Tasks 1 to 3 were not
+run by the owner's choice (task 1 would repeat a result already seen;
+2 and 3 need about 30 GB each). Task 4 is retired.
+
+## Study 2, task 5, run `t5-b` (2026-12-14)
+
+One run, the new held-back task, under the Seatbelt sandbox. Kept
+locally at `native/runs/study2/t5-b/`, not in git.
+
+The run: Claude Code 2.1.346, Opus, a clean start, 3 min 19 s, 57 tool
+calls, 0 hints. The transcript audit, once it could read the transcript,
+found no closed path read, no research outside the study, no sandbox
+refusal and no MCP server. A first run folder, `t5-a`, got only a failed
+sign-in smoke test (the token file held a line break) and was torn down;
+no attempt was made in it.
+
+The verdict is not clean, and here is exactly why.
+
+| Evaluation | Result | What happened |
+|---|---|---|
+| first | 15 of 15 checks pass; reported INVALID | `audit.py` stopped on a string message, so the transcript read as unreadable. A script defect, fixed in `32e5b990` |
+| second | fail at "two bubbles placed by name" | the first evaluation had added two bubbles to the submitted space; the evaluator is not safe to repeat |
+| third, over the restored submission | 10 pass, 5 fail | the five rows that need a click or key to reach the window failed while a person used another app: `control.press` answered ok and nothing moved |
+
+So the submission passed every acceptance check once, with the audit
+that makes a run valid produced separately afterwards, and the checks
+did not repeat. Read it as: the agent very likely solved the task; the
+evaluator is not yet reliable enough to say so on its own. A repeat with
+the machine left alone would settle it. Two rules changed after the run
+and are stated as amendments in `PROTOCOL.md`: built-in plugins do not
+invalidate, and the audit fix.
+
+What the agent reported, unprompted: the running app did not load its
+new mod, and it was not allowed to restart the app, so it never saw the
+shape, the button or the key work. It wrote the mod from the manual and
+the checks passed after a restart. That is a finding for box 60: either
+a new mod that declares a shape needs a restart, or the agent could not
+tell that it had loaded. Not investigated.
+
+Boxes: this is one valid-procedure attempt toward 33 and 34, with a
+verdict a reviewer may not accept. 59 and 60 are untouched.
+
+## The final review, both branches (2026-12-14)
+
+One review over `9b64a8c2..eee5e762` and `eee5e762..7ba868a2`. The
+report is kept locally at
+`native/runs/agent-tasks/astra-final-both-prs.md`.
+
+PR 486: the seventh review's blocker is resolved; no new defect; ok to
+merge. PR 487: two blockers, both fixed.
+
+| Blocker | Fix |
+|---|---|
+| `tests/scenarios/cpu.rs` took a folder from `CPU_LANE_OUT` and removed folders under it, so a path in the environment could delete outside the test's temp root | `cf24e553`: the variable is a marker and both folder names are fixed in code. Shown by a run with the old variable set to a folder holding sentinel files, which were left alone |
+| the study evaluator ran a submission's code outside the sandbox (the offline mod check, git on the solver's checkout) and let evaluated code write files the evaluator later sourced | `813589eb`: each role writes only its own area; `run.meta` and `state.env` are parsed, never sourced; git runs in the sandbox from an evaluator-owned repository with hooks and fsmonitor off; the offline check runs confined. The self-test has 74 probes, 20 new |
+
+Gate at `813589eb`, run alone: fmt and clippy clean; `cargo test
+--workspace` 438 passed, 0 failed; `run.sh` 65 passed; the sandbox
+self-test all pass. Not verified: no window was opened after the fix, so
+an app window running under the narrowed profile, the full evaluator and
+its self-test have not been run since.
+
+Left as follow-ups, the reviewer's own ranking:
+
+- The task 5 evaluator changes the space it judges, counts every bubble
+  and carries on after a failed step. The task 1 hand-run steps read
+  baseline files from the wrong folder.
+- `run.sh` reports "no GPU adapter" for any GPU start failure, and does
+  not report the CLI and two auxiliary CEF checks as unavailable. Box 49
+  stays open on this.
+- The lifecycle tests inject a catalog; nothing proves the running app
+  picks up a new mod. It does not: the watcher refreshes mods it already
+  knows, and a new one waits for a rescan. That is what the study agent
+  met. A product defect older than this branch; box 69 stays open on it.
+- The transcript audit drops malformed lines and matches closed paths by
+  substring. The study token is briefly in the launcher's argument list.
+- `tests/inventory.rs` rewrites its snapshot when `UPDATE_INVENTORY=0`.
+- The optimized toolbar test fails its 8 ms budget in CI on both
+  branches (8.6 and 11.8 ms) and on `rust-native` at `db40c76d` (8.1 ms).
+
+Boxes after the review: 48, 67 and 68 accepted with notes; 49, 69 and 78
+rejected; 33 and 34 open, with `t5-b` counted as one attempt with no
+hints and an inconclusive score. 16 of 33.

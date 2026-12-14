@@ -209,7 +209,7 @@ fn script_uses(uses: &mut Uses, reading: &Reading, file: &str, whole: bool) {
 /// `main.js` and each script it reaches by relative imports, as the path
 /// from `dir`, its tokens and what it uses. What cannot be followed is
 /// said in `unread`.
-fn scripts(dir: &Path, unread: &mut Vec<String>) -> Vec<(String, Lexed, Reading)> {
+pub(super) fn scripts(dir: &Path, unread: &mut Vec<String>) -> Vec<(String, Lexed, Reading)> {
     let Ok(root) = dir.canonicalize() else {
         return Vec::new();
     };

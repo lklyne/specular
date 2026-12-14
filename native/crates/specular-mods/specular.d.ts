@@ -324,6 +324,7 @@ export type CommandName =
   | "ui.reset"
   | "notice.dismiss"
   | "item.set"
+  | "shape.set"
   | "item.draw"
   | "tool.preview"
   | "tool.stroke"

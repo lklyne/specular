@@ -23,6 +23,8 @@ pub struct CheckReport {
     pub tree: String,
     /// The commands it ran while it rendered, `name args` each.
     pub runs: Vec<String>,
+    /// The state keys it read while it rendered, in name order.
+    pub reads: Vec<String>,
     /// The lines it showed with `notify`, `level: text` each.
     pub notices: Vec<String>,
     /// What is wrong though it rendered: an icon with no glyph, in
@@ -113,6 +115,7 @@ pub fn check(
     take_unknown_icons();
     take_malformed_icons();
     let tree = Mod::check(&name, dir, data_dir, &hosting, window, cx)?;
+    let reads = hosting.reads.borrow().read_by(&name);
     let manifest = read_manifest(dir)?;
     let mut icons: BTreeSet<String> = manifest.icons().map(str::to_owned).collect();
     icons.extend(take_unknown_icons());
@@ -125,6 +128,7 @@ pub fn check(
     Ok(CheckReport {
         tree,
         runs: recorder.runs.take(),
+        reads,
         notices: recorder.notices.take(),
         problems,
         warnings,
