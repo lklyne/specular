@@ -1819,3 +1819,64 @@ still be wrong: a regex or a division the lexer misreads without doubt
 Verification at `5913eb6f`: fmt and clippy clean; `cargo test
 --workspace` passes; `run.sh` 65; the review's example run by hand exits
 0 with no problem line. `957ad0d3` after it changes a comment.
+
+## The stacked branch (2026-12-13 and 14)
+
+`claude/agent-ready-483` is PR 486. This section is on
+`claude/agent-ready-483-rest`, PR 487, stacked on it.
+
+Real-window runs, owed since round two, at `05291dd8` with the screen
+unlocked and a person using the machine:
+
+| Run | Result |
+|---|---|
+| `run.sh --kit`, all 65 | 65 passed |
+| `kit/mod-press`, `kit/sidebar-missing`, `kit/sidebar-broken` | pass |
+| `kit/sidebar-rename` under the mod and under `{"panel":"sidebar"}` | pass |
+| `sidebar`, `sidebar-rows` under `{"panel":"sidebar"}` | pass |
+| `tabs` and `page-properties`, ten times each | `tabs` 8 of 10, `page-properties` 9 of 10 |
+
+Before `d4f33d02` the same repeat failed 5 and 3 of 10 with the app
+active at every step. Each of the three failing runs here reported steps
+run while another app was active, and no passing run did. That fits the
+second cause, a posted click doing nothing when the app is not active,
+and does not prove the first is gone: a repeat with the machine left
+alone has not been run.
+
+The settle wait times out often: 179 times across the ten repeats, all
+"no frame begun after the input was painted", 93 in one run. A timeout
+does not fail a step, so results stand, but the wait asks for a frame
+the window often does not draw. Not fixed.
+
+Boxes worked on this branch:
+
+| Box | Commits | What closes it |
+|---|---|---|
+| 48 | `05291dd8` | `cpu::every_scenario_on_the_cpu_lane` over a surface type with no values; `cpu::a_wrong_expect_fails_the_cpu_lane`; `cpu::the_cpu_lane_passes_with_no_adapter_to_be_had` under `sandbox-exec`; both lanes compared after every step in `every_headless_scenario_passes`; a CI step. 43 of 65 scripts run to the end; 22 need the GPU text pass or an image and are reported unavailable |
+| 49 | `05291dd8` | `run.sh` prints `unavailable: <suite>: <reason>` and exits 3; `unavailable::a_suite_that_cannot_run_here_is_unavailable_not_passed`; the table "Which suites need what" in the scenarios README. No accessibility check exists and nothing drives a real input method |
+| 67 | `95d779c1` | `tests/contract.rs` (declared names equal the registry; refusals reach the mod with why; accepted, applied, done; a mod of each revision 1.0 to 1.15), `tests/types/versions.js`, new rows in `check.js` |
+| 68 | `a83afe48` | `tests/inventory.rs` held to `tests/inventory.txt`; `scripts/mod-audit.sh` |
+| 69 | `01fc9a5e` | `tests/set/lifecycle.rs`, `specular-interact/tests/it/mod_lifecycle.rs` |
+| 78 | `2ed765a2` | a table, `docs/agents/recurring-mistakes.md`. A table does not close a box under the issue's rule; left open |
+
+Found by box 67: `shape.set` was missing from `CommandName` in
+`specular.d.ts`, so a mod calling it failed its type check, and the
+shipped `star` mod's error sat in the baseline as accepted. Fixed; the
+baseline is 98.
+
+Open for the owner, from box 67: ADR 0055 decides that a break is a new
+generation. It does not decide how long a generation is supported, whether
+one app runs two, how a retirement is announced, or whether a stricter
+type is a break.
+
+Not verified: CI has not run the new step or the Linux job; the Linux job
+is marked experimental because nothing builds the shell on Linux.
+`01fc9a5e` carries the other agent's staged rename of
+`tests/scenarios.rs`, the fourth such case.
+
+Study 2 (`c8437d89`): `native/fixtures/agent-tasks/PROTOCOL.md`, a
+Seatbelt profile and harness, and a new held-back task 5. The sandbox
+self-test passes 54 probes; the task 5 evaluator passes the reference
+good submission and fails the reference bad one. Tasks 1 to 3 were not
+run by the owner's choice (task 1 would repeat a result already seen;
+2 and 3 need about 30 GB each). Task 4 is retired.
