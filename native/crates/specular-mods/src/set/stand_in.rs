@@ -67,6 +67,23 @@ fn shipped_props() -> &'static Map<String, Value> {
     })
 }
 
+/// The copies on trial when the window last brought the set in step.
+#[derive(Clone)]
+pub struct Trials(Vec<AnyView>);
+
+impl std::fmt::Debug for Trials {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("Trials").field(&self.0.len()).finish()
+    }
+}
+
+impl Trials {
+    /// Whether one of them has rendered, so a sync now settles it.
+    pub fn rendered(&self, cx: &App) -> bool {
+        (self.0.iter()).any(|view| crate::runner::first_render(view.clone(), cx).is_some())
+    }
+}
+
 /// The id the stand-in for the copy `id` goes by: its own props and reads,
 /// apart from those of the mod it stands in for.
 pub(super) fn id(copy: &str) -> String {
@@ -152,6 +169,7 @@ impl ModSet {
                 Slot::Failed {
                     error,
                     stamp,
+                    props: copy.props.clone(),
                     stand_in,
                 }
             }
@@ -178,6 +196,21 @@ impl ModSet {
                 Slot::Ready { .. } | Slot::Failed { .. } | Slot::Trial { .. } => None,
             })
             .collect()
+    }
+
+    /// Every copy on trial, drawn in its block or out of sight, or `None`
+    /// when there is none: once a frame has drawn, [`Trials::rendered`]
+    /// says whether the next sync has one to settle. A trial in a block
+    /// that is not drawn renders only once it is, so the window asks after
+    /// each frame rather than drawing again until it settles.
+    pub fn on_trial(&self, cx: &App) -> Option<Trials> {
+        let views: Vec<AnyView> = (self.slots.values())
+            .filter_map(|held| match &held.slot {
+                Slot::Trial { loaded, .. } => Some(loaded.view(cx)),
+                Slot::Ready { .. } | Slot::Failed { .. } => None,
+            })
+            .collect();
+        (!views.is_empty()).then_some(Trials(views))
     }
 
     /// The blocks drawn with a shipped mod because their own has never

@@ -175,14 +175,7 @@ impl Mod {
     /// with why if the script threw. A load turns a mod's source into a
     /// view; only a render runs its `render`.
     pub fn first_render(&self, cx: &App) -> Option<Result<(), String>> {
-        let Ok(view) = self.view(cx).downcast::<ScriptView>() else {
-            return Some(Err("the mod failed to load".to_owned()));
-        };
-        let view = view.read(cx);
-        if let Some(error) = view.build_error() {
-            return Some(Err(error.to_owned()));
-        }
-        view.snapshot().map(|_| Ok(()))
+        first_render(self.view(cx), cx)
     }
 
     /// Renders the mod again if a key it read has moved. Returns whether it
@@ -203,4 +196,16 @@ impl Mod {
     pub fn stats(&self) -> ModStats {
         self.runtime.read_metrics().into()
     }
+}
+
+/// How the first render of a mod's `view` went, as [`Mod::first_render`].
+pub(crate) fn first_render(view: AnyView, cx: &App) -> Option<Result<(), String>> {
+    let Ok(view) = view.downcast::<ScriptView>() else {
+        return Some(Err("the mod failed to load".to_owned()));
+    };
+    let view = view.read(cx);
+    if let Some(error) = view.build_error() {
+        return Some(Err(error.to_owned()));
+    }
+    view.snapshot().map(|_| Ok(()))
 }

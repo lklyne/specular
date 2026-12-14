@@ -3,7 +3,8 @@
 //! The window hands it every copy it runs each time it draws. It publishes
 //! each copy's `props`, loads a copy the first time it is named, and loads
 //! it again when its source changes: a good load takes the copy's place, a
-//! bad one keeps the old build running. Either way a load that fails
+//! bad one keeps the old build running. A copy that never loaded and drew
+//! is loaded again when its source or its props change. Either way a load that fails
 //! writes `<name>.error` beside the mod and a good one takes it away, so a
 //! broken save says why on disk as a broken first load does. A sidebar
 //! block whose mod fails its first load or its first render shows the
@@ -17,7 +18,7 @@ mod stand_in;
 pub use self::copy::ModCopy;
 pub use self::source::{SOURCE_POLL, SourceStamp, mod_dir, source_stamp};
 use self::source::{only_skin, stamp};
-pub use self::stand_in::Fallback;
+pub use self::stand_in::{Fallback, Trials};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -37,11 +38,13 @@ enum Slot {
         loaded: Box<Mod>,
         stamp: SourceStamp,
     },
-    /// Why it did not load, and its source then, with the shipped mod
-    /// drawn in its place, if its block has one.
+    /// Why it did not load or first render, its source and the props it
+    /// was handed then, with the shipped mod drawn in its place, if its
+    /// block has one. Either moving loads it again.
     Failed {
         error: String,
         stamp: SourceStamp,
+        props: Value,
         stand_in: Option<Box<Mod>>,
     },
     /// Loaded, in a block with a stand-in, and not yet drawn: the stand-in
@@ -208,12 +211,17 @@ impl ModSet {
         for copy in copies {
             changed |= self.settle(copy, window, cx);
             let dir = mod_dir(&self.folder, &copy.name);
-            let known = self.slots.get(&copy.id).map(|held| held.slot.stamp());
-            if known.is_some() && !look {
+            let slot = self.slots.get(&copy.id).map(|held| &held.slot);
+            let known = slot.map(Slot::stamp);
+            // A copy that failed with props that have since changed may
+            // load and draw with the new ones, its source the same.
+            let props_moved =
+                matches!(slot, Some(Slot::Failed { props, .. }) if *props != copy.props);
+            if known.is_some() && !look && !props_moved {
                 continue;
             }
             let now = stamp(&dir);
-            if known == Some(now) {
+            if known == Some(now) && !props_moved {
                 continue;
             }
             let old = self.slots.remove(&copy.id).map(|held| held.slot);
@@ -232,6 +240,7 @@ impl ModSet {
                     Slot::Failed {
                         error,
                         stamp: now,
+                        props: copy.props.clone(),
                         stand_in,
                     }
                 }

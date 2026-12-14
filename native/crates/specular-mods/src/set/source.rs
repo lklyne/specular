@@ -12,9 +12,18 @@ const SOURCE_DEPTH: usize = 4;
 /// took.
 pub const SOURCE_POLL: Duration = Duration::from_millis(200);
 
+/// How much of a fingerprint's files is read and hashed whole: the first
+/// files in name order up to this many bytes, the rest by size and time
+/// alone. A mod's own fingerprint is taken on the window's thread, so it
+/// reads little; the whole folder's off it.
+const MOD_CONTENT: u64 = 256 * 1024;
+const FOLDER_CONTENT: u64 = 4 * 1024 * 1024;
+
 /// A fingerprint of a mod's source: the path, size and modification time
-/// of each of its files. Any of them moving moves it, an older file put
-/// back included, which the newest time alone would miss.
+/// of each of its files, and the bytes of the first of them up to a
+/// budget. Any of them moving moves it, an older file put back included,
+/// which the newest time alone would miss, and an edit that keeps a small
+/// file's size and time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SourceStamp(u64);
 
@@ -23,8 +32,14 @@ pub struct SourceStamp(u64);
 /// draw again when a mod needs loading again.
 pub fn source_stamp(folder: &Path) -> SourceStamp {
     let mut hasher = DefaultHasher::new();
-    fingerprint(folder, SOURCE_DEPTH + 1, &mut hasher);
-    fingerprint(&themes_folder(folder), SOURCE_DEPTH + 3, &mut hasher);
+    let mut budget = FOLDER_CONTENT;
+    fingerprint(folder, SOURCE_DEPTH + 1, &mut budget, &mut hasher);
+    fingerprint(
+        &themes_folder(folder),
+        SOURCE_DEPTH + 3,
+        &mut budget,
+        &mut hasher,
+    );
     SourceStamp(hasher.finish())
 }
 
@@ -66,13 +81,15 @@ pub(super) fn only_skin(name: &str, dir: &Path) -> anyhow::Result<()> {
 /// scripts, not what its runtime writes into the folder on load.
 pub(super) fn stamp(dir: &Path) -> SourceStamp {
     let mut hasher = DefaultHasher::new();
-    fingerprint(dir, SOURCE_DEPTH, &mut hasher);
+    let mut budget = MOD_CONTENT;
+    fingerprint(dir, SOURCE_DEPTH, &mut budget, &mut hasher);
     SourceStamp(hasher.finish())
 }
 
 /// Adds each source file under `dir`, `depth` folders deep, to `hasher`,
-/// in name order.
-fn fingerprint(dir: &Path, depth: usize, hasher: &mut DefaultHasher) {
+/// in name order, reading whole those that fit in what is left of
+/// `budget`.
+fn fingerprint(dir: &Path, depth: usize, budget: &mut u64, hasher: &mut DefaultHasher) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
@@ -90,7 +107,7 @@ fn fingerprint(dir: &Path, depth: usize, hasher: &mut DefaultHasher) {
         if kind.is_dir() {
             if depth > 0 {
                 name.hash(hasher);
-                fingerprint(&entry.path(), depth - 1, hasher);
+                fingerprint(&entry.path(), depth - 1, budget, hasher);
             }
         } else if is_source(&name)
             && let Ok(meta) = entry.metadata()
@@ -98,6 +115,12 @@ fn fingerprint(dir: &Path, depth: usize, hasher: &mut DefaultHasher) {
             name.hash(hasher);
             meta.len().hash(hasher);
             meta.modified().ok().hash(hasher);
+            if meta.len() <= *budget
+                && let Ok(bytes) = std::fs::read(entry.path())
+            {
+                *budget -= meta.len();
+                bytes.hash(hasher);
+            }
         }
     }
 }
