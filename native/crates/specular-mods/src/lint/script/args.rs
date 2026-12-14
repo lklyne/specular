@@ -1,23 +1,64 @@
-//! The second argument of a `run` call, when it is an object literal.
+//! The arguments of a `run` or `state` call past its first: where a
+//! template ends, and the second when it is an object literal.
 
 use specular_interact::mods::ArgKeys;
 
-use super::super::lex::Token;
+use super::super::lex::{Mark, Token};
 use super::Reader;
 
 impl Reader<'_> {
+    /// Whether the token at `at` ends an argument: `)` or `,`.
+    pub(super) fn ends_argument(&self, at: usize) -> bool {
+        self.punct(at, ')') || self.punct(at, ',')
+    }
+
+    /// The seam that ends the template whose head is at `at`, when every
+    /// token up to it is read the one way it can be.
+    pub(super) fn template_end(&self, mut at: usize) -> Option<usize> {
+        let mut open = 0usize;
+        loop {
+            if *self.marks.get(at)? != Mark::Sure {
+                return None;
+            }
+            match self.get(at)? {
+                Token::Template(_) => open += 1,
+                Token::Seam { last: true } => {
+                    open = open.checked_sub(1)?;
+                    if open == 0 {
+                        return Some(at);
+                    }
+                }
+                _ => {}
+            }
+            at += 1;
+        }
+    }
+
+    /// From the token past the first argument: the keys of an object
+    /// literal written as the whole second argument, and whether those are
+    /// every argument (there is no second, or it is that object with no
+    /// `...` and no computed key).
+    pub(super) fn second(&self, at: usize) -> (ArgKeys, bool) {
+        if !(self.punct(at, ',') && self.punct(at + 1, '{')) {
+            return (Vec::new(), self.punct(at, ')'));
+        }
+        match self.object(at + 2) {
+            Some((keys, whole, end)) if self.ends_argument(end + 1) => (keys, whole),
+            _ => (Vec::new(), false),
+        }
+    }
+
     /// The keys of an object literal from just past its `{`, each with
-    /// its value when that is a string literal, and whether those are all
-    /// its keys.
-    pub(super) fn object(&self, mut at: usize) -> (ArgKeys, bool) {
+    /// its value when that is a string literal, whether those are all its
+    /// keys, and its `}`.
+    fn object(&self, mut at: usize) -> Option<(ArgKeys, bool, usize)> {
         let mut keys = Vec::new();
         let mut whole = true;
         loop {
-            let key = match self.get(at) {
-                None => return (keys, false),
-                Some(Token::Punct('}')) => return (keys, whole),
-                Some(Token::Name(key) | Token::Text(key)) => Some(key.clone()),
-                Some(_) => {
+            let key = match self.get(at)? {
+                Token::Punct('}') => return Some((keys, whole, at)),
+                Token::Name(key) | Token::Text(key) => Some(key.clone()),
+                _ => {
                     whole = false;
                     None
                 }
@@ -31,16 +72,15 @@ impl Reader<'_> {
                         _ => None,
                     };
                     keys.push((key, value));
-                } else if self.punct(at + 1, ',') || self.punct(at + 1, '}') {
+                } else if [',', '}', '('].iter().any(|&c| self.punct(at + 1, c)) {
                     keys.push((key, None));
-                } else if !self.punct(at + 1, '(') {
+                } else {
                     whole = false;
                 }
             }
             at = self.past_value(at);
         }
     }
-
     /// Just past the `,` that ends the entry at `at`, or at the `}` that
     /// ends the object.
     fn past_value(&self, mut at: usize) -> usize {

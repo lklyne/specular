@@ -9,7 +9,8 @@ pub(super) enum Slash {
     Division,
     Regex,
     /// After `)`, `}`, `++` or `--`: a division, or a regular expression
-    /// after `if (…)`, a block or a statement. After a seam: a division
+    /// after `if (…)`, a block or a statement. After `of`: a regular
+    /// expression in `for (… of`, else a division. After a seam: a division
     /// when the template ended there, else a `${}`'s first token.
     Either,
 }
@@ -17,20 +18,27 @@ pub(super) enum Slash {
 impl Lexer<'_> {
     /// What a `/` here is, by the token before.
     pub(super) fn slash(&self) -> Slash {
-        let before = self
-            .out
-            .len()
-            .checked_sub(2)
-            .and_then(|at| self.out.get(at));
+        let back = |n: usize| {
+            self.out
+                .len()
+                .checked_sub(n)
+                .and_then(|at| self.out.get(at))
+        };
+        let before = back(2);
+        let dot = Some(&Token::Punct('.'));
+        let member = before == dot && back(3) != dot;
         match self.out.last() {
-            Some(Token::Punct(')' | '}') | Token::Seam) => Slash::Either,
+            Some(Token::Punct(')' | '}') | Token::Seam { .. }) => Slash::Either,
             Some(Token::Punct(c @ ('+' | '-'))) if before == Some(&Token::Punct(*c)) => {
                 Slash::Either
             }
             Some(Token::Punct(']')) => Slash::Division,
             // A template's head goes on with its first `${}`'s code.
             None | Some(Token::Punct(_) | Token::Template(_)) => Slash::Regex,
+            Some(Token::Name(_)) if member => Slash::Division,
             Some(Token::Name(name)) if BEFORE_REGEX.contains(&name.as_str()) => Slash::Regex,
+            // `for (x of /re/)`, or a variable named `of`.
+            Some(Token::Name(name)) if name == "of" => Slash::Either,
             Some(Token::Name(_) | Token::Text(_) | Token::Other) => Slash::Division,
         }
     }
@@ -43,6 +51,8 @@ impl Lexer<'_> {
             at: self.at,
             out: self.out.last().cloned().into_iter().collect(),
             marks: Vec::new(),
+            breaks: self.breaks.last().copied().into_iter().collect(),
+            broken: self.broken,
             holes: self.holes.clone(),
             depth: self.depth,
             whole: true,
@@ -83,18 +93,22 @@ impl Lexer<'_> {
             }
             behind.step();
         };
-        for token in division.out.into_iter().skip(1) {
+        for (token, broken) in division.out.into_iter().zip(division.breaks).skip(1) {
             self.out.push(token);
             self.marks.push(Mark::Division);
+            self.breaks.push(broken);
         }
         self.out.push(Token::Punct(';'));
         self.marks.push(Mark::Regex);
-        for token in regex.out.into_iter().skip(1) {
+        self.breaks.push(false);
+        for (token, broken) in regex.out.into_iter().zip(regex.breaks).skip(1) {
             self.out.push(token);
             self.marks.push(Mark::Regex);
+            self.breaks.push(broken);
         }
         self.at = division.at;
         self.depth = division.depth;
+        self.broken = division.broken;
         // Readings that never meet leave nothing open: what they read is
         // marked, and the rest is theirs.
         self.holes = if met { division.holes } else { Vec::new() };

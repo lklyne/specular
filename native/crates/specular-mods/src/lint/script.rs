@@ -1,16 +1,19 @@
 //! What one mod script can be seen to use, read from its tokens: the
 //! names it imports from `specular`, the modules it imports by a relative
-//! path, and each `run` or `state` call whose first argument is a literal.
-//! A use the reading is not sure of carries why.
+//! path, and each `run` or `state` call whose whole first argument is a
+//! literal. A use the reading is not sure of carries why.
 //!
 //! The reading follows no scopes. A use through an imported name is sure
 //! only when every other place the script writes that name, outside its
 //! `import` and `export … from` clauses and not as a member after `.`, is
-//! a use too: called (`state(`, `state?.(`) or read through (`Icon.new`,
-//! `s.state`, `s?.state`; for a namespace only these). Written anywhere
-//! else (a parameter, a declaration, a pattern, an object's key, an
-//! argument, after `function`, beside a `${}`'s edge), the name may stand
-//! for something of the script's own, so each use through it is doubtful.
+//! a use too: called (`state(`, `state?.(`, the `(` on the same line) or
+//! read through (`Icon.new`, `s.state`, `s?.state`; for a namespace only
+//! these). Written anywhere else (a parameter, a declaration, a pattern,
+//! an object's key, an argument, after `function`, `let`, `const`, `var` or
+//! `class`, beside a `${}`'s edge), the name may stand for something of the
+//! script's own, so each use through it is doubtful. So is every use in a
+//! script that writes a `\` outside a literal: a name with an escape in it
+//! may be any name.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -25,8 +28,11 @@ pub(crate) enum Doubt {
     /// text.
     Slash,
     /// It is through this local name, which the script also writes where
-    /// it may be bound to something else or passed around.
+    /// the reading cannot take it for a use of the import.
     Rebound(String),
+    /// The script writes a name with a `\` escape, which the reading does
+    /// not decode, so the name may be any name.
+    Escaped,
 }
 
 /// A `run` or `state` call whose first argument is written out.
@@ -34,7 +40,8 @@ pub(crate) enum Doubt {
 pub(crate) struct Call {
     /// `run` or `state`, by the name `specular` exports it under.
     pub function: &'static str,
-    /// The literal: a whole name, or a template's text before its `${}`.
+    /// The literal, the whole argument: a whole name, or a template's text
+    /// before its `${}`.
     pub name: String,
     /// Whether `name` is only the start of a template.
     pub prefix: bool,
@@ -74,6 +81,10 @@ fn is_relative(spec: &str) -> bool {
 struct Reader<'t> {
     tokens: &'t [Token],
     marks: &'t [Mark],
+    /// Whether a line break lies before each token.
+    breaks: &'t [bool],
+    /// Whether the script writes a `\` outside a literal.
+    escaped: bool,
     /// Local name to the name `specular` exports, and why the import may
     /// be none.
     bound: BTreeMap<String, (String, Option<Doubt>)>,
@@ -102,6 +113,8 @@ pub(crate) fn read(lexed: &Lexed) -> Reading {
     let mut reader = Reader {
         tokens,
         marks: &lexed.marks,
+        breaks: &lexed.breaks,
+        escaped: tokens.contains(&Token::Punct('\\')),
         bound: BTreeMap::new(),
         namespaces: BTreeMap::new(),
         clauses: Vec::new(),
@@ -155,8 +168,9 @@ impl Reader<'_> {
     }
 
     /// Whether the token at `at` is an import's local name written where
-    /// it may be bound or passed around: anywhere but a use of it, a
-    /// member's name and an `import` or `export … from` clause.
+    /// it may not be the import: anywhere but a use of it, a member's name
+    /// and an `import` or `export … from` clause. A `(` on a later line
+    /// makes no call: a line break may end a declaration before it.
     fn rebinds(&self, at: usize) -> bool {
         let Some(name) = self.name(at) else {
             return false;
@@ -168,10 +182,12 @@ impl Reader<'_> {
         {
             return false;
         }
-        let named = at.checked_sub(1).and_then(|b| self.name(b)) == Some("function")
+        let before = at.checked_sub(1).and_then(|b| self.name(b));
+        let named = matches!(before, Some("function" | "let" | "const" | "var" | "class"))
             || (at > 1 && self.punct(at - 1, '*') && self.name(at - 2) == Some("function"));
         let through = self.past_dot(at + 1).is_some();
-        let called = !namespace && self.call_open(at + 1).is_some();
+        let broken = self.punct(at + 1, '(') && self.breaks.get(at + 1) == Some(&true);
+        let called = !namespace && !broken && self.call_open(at + 1).is_some();
         named || !(through || called)
     }
 
@@ -313,7 +329,8 @@ impl Reader<'_> {
     }
 
     /// A use of `specular` at `at`: a namespace's member, or a call of
-    /// `run` or `state` with a literal first argument.
+    /// `run` or `state` whose whole first argument is a literal. A literal
+    /// followed by anything but `)` or `,` is part of a computed argument.
     fn use_at(&mut self, at: usize) {
         let Some((export, next, through_namespace, imported)) = self.export_at(at) else {
             return;
@@ -321,7 +338,10 @@ impl Reader<'_> {
         let export = export.to_owned();
         let local = self.name(at).unwrap_or_default();
         let rebound = (self.rebound.contains(local)).then(|| Doubt::Rebound(local.to_owned()));
-        let doubt = imported.or_else(|| self.doubt(at, next)).or(rebound);
+        let escaped = self.escaped.then_some(Doubt::Escaped);
+        let doubt = (imported.or_else(|| self.doubt(at, next)))
+            .or(rebound)
+            .or(escaped);
         if through_namespace {
             import_into(&mut self.out.imports, export.clone(), doubt.clone());
         }
@@ -333,17 +353,19 @@ impl Reader<'_> {
         let Some(open) = self.call_open(next) else {
             return;
         };
-        let (name, prefix) = match self.get(open + 1) {
-            Some(Token::Text(name)) => (name.clone(), false),
-            Some(Token::Template(head)) => (head.clone(), true),
+        let (name, prefix, end) = match self.get(open + 1) {
+            Some(Token::Text(name)) => (name.clone(), false, open + 1),
+            Some(Token::Template(head)) => match self.template_end(open + 1) {
+                Some(end) => (head.clone(), true, end),
+                None => return,
+            },
             _ => return,
         };
+        if !self.ends_argument(end + 1) {
+            return;
+        }
         let doubt = doubt.or(self.doubt(next, open + 1));
-        let (args, whole) = if self.punct(open + 2, ',') && self.punct(open + 3, '{') {
-            self.object(open + 4)
-        } else {
-            (Vec::new(), self.punct(open + 2, ')'))
-        };
+        let (args, whole) = self.second(end + 1);
         self.out.calls.push(Call {
             function,
             name,

@@ -597,29 +597,36 @@ relative `import` (`.js` or `.mjs`) as tokens, so a comment, a string or a
 script nothing imports counts for nothing; the code inside a template's
 `${}` counts. In them it sees the names imported from `specular` (`import
 { run as go }` and `import * as s` included; importing a name is itself a
-use of it), and each `run` or `state` call, plain or `?.(`, whose first
-argument is a literal, with the keys of an object literal passed as the
-second (`chat.new-thread {id}` is 1.3 though `chat.new-thread` is 1.2).
+use of it), and each `run` or `state` call, plain or `?.(`, whose whole
+first argument is a literal (`state("projects")`, `state("projects", x)`;
+not `state("projects" + x)` or `state("projects" in o ? a : b)`), with the
+keys of an object literal passed as the whole second (`chat.new-thread
+{id}` is 1.3 though `chat.new-thread` is 1.2).
 
 It follows no scopes. A use through an imported name (`state`, `go`, `s`)
 fails the check only when every other place that script writes the name,
 outside its `import` and `export … from` clauses and not as a member after
-`.` (`this.state`), is a use too: called (`state(`, `state?.(`) or read
-through (`Icon.new`, `s.state`, `s?.state`; for a namespace only these).
-Anywhere else, as a parameter, a declaration (`function state`), a pattern
-or an object's key (`{ state }`, `{ state: x }`), an argument (`f(state)`),
-an export (`export { state }`) or alone in a `${}`, the name may stand for
-something of the mod's own there, so every use through it in that script is
-a `warning:` line instead, even one that surely is the import's. The
-other warnings: a use in the stretch after a `/` that may start a regular
-expression (after `)`, `}` or a `${}`), everything in a script with a
-comment or literal it cannot find the end of, and an import it cannot
-follow (a computed path, a file outside the mod's folder). A warning
-never fails the check. It cannot see a name built at run time
-(`run(name)`, `state(key)`), what a version added to a value or a key's
-fields (`hoverColor`, `draft`), or a call through another name
-(`const get = state`). A clean check says the `api` covers what it saw,
-not all the mod uses.
+`.` (`this.state`), is a use too: called (`state(`, `state?.(`, with the
+`(` on the name's line) or read through (`Icon.new`, `s.state`,
+`s?.state`; for a namespace only these). Anywhere else, as a parameter, a
+declaration (`function state`, `let state`, `class state`), a pattern or an
+object's key (`{ state }`, `{ state: x }`), an argument (`f(state)`), an
+export (`export { state }`), a label or alone in a `${}`, the name may
+stand for something of the mod's own there, so every use through it in
+that script is a `warning:` line instead, even one that surely is the
+import's. So is a call whose `(` starts a later line (`let state` then
+`(…)` on the next line is a declaration and a statement). The other
+warnings: every use in a script that writes a name with a `\` escape
+(`st\u0061te`), a use in the stretch after a `/` that may start a
+regular expression (after `)`, `}`, `of` or a `${}`), everything in a
+script with a comment or literal it cannot find the end of, and an import
+it cannot follow (a computed path, a file outside the mod's folder). A
+warning never fails the check. It cannot see a name built at run time
+(`run(name)`, `state(key)`, `state("chat/" + id)`), what a version added
+to a value or a key's fields (`hoverColor`, `draft`), or a call through
+another name (`const get = state`); none of these is a problem or a
+warning. A clean check says the `api` covers what it saw, not all the mod
+uses.
 A mod loads on an app of the same generation whose
 revision is at least its own.
 

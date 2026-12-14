@@ -1,7 +1,9 @@
 //! Enough of a JavaScript lexer to read a mod's imports and calls as code.
 //! A comment is skipped, and a string or regular expression is one token,
 //! so a name written inside one is never read as a call; a template is its
-//! text before its first `${}`, then each `${}`'s code, ended by a seam. A `/`
+//! text before its first `${}`, then each `${}`'s code, ended by a seam. Any
+//! character past ASCII that is no space is part of a name, as in a script
+//! it can be nothing else. A `/`
 //! the token before leaves open, a division or a regular expression, is
 //! read both ways and what lies between it and where the readings meet is
 //! marked (`fork`).
@@ -19,7 +21,11 @@ pub(crate) enum Token {
     Template(String),
     /// Where a template's `${}` closes: the template's text up to its next
     /// `${` or its end lies here, so the code on either side is apart.
-    Seam,
+    /// `last` when the template ends here.
+    Seam {
+        /// Whether the template ends here.
+        last: bool,
+    },
     /// One character of punctuation: `...` is three `.`.
     Punct(char),
     /// A number or a regular expression.
@@ -47,6 +53,9 @@ pub(crate) struct Lexed {
     pub tokens: Vec<Token>,
     /// Each token's mark, by index.
     pub marks: Vec<Mark>,
+    /// Whether a line break, or a comment with one, lies just before each
+    /// token, by index.
+    pub breaks: Vec<bool>,
     /// Whether every comment, literal and `${}` it opened, read the one
     /// way it can be, was closed: when not, the lexer lost its place, and
     /// any of it may have been read wrongly.
@@ -58,13 +67,15 @@ mod fork;
 use self::fork::Slash;
 
 /// Keywords after which a `/` starts a regular expression, not a division:
-/// the ones that take an operand after them.
-pub(super) const BEFORE_REGEX: [&str; 14] = [
+/// the reserved ones that take an operand after them. As a member's name
+/// (`o.in`) each is a value, which a division follows.
+pub(super) const BEFORE_REGEX: [&str; 15] = [
     "return",
     "typeof",
     "instanceof",
     "in",
-    "of",
+    "default",
+    "extends",
     "new",
     "delete",
     "void",
@@ -81,6 +92,9 @@ struct Lexer<'s> {
     at: usize,
     out: Vec<Token>,
     marks: Vec<Mark>,
+    breaks: Vec<bool>,
+    /// Whether a line break lies between the last token and the next.
+    broken: bool,
     /// The `{` depth each open `${` was opened at.
     holes: Vec<usize>,
     depth: usize,
@@ -98,6 +112,8 @@ pub(crate) fn lex(source: &str) -> Lexed {
         at: 0,
         out: Vec::new(),
         marks: Vec::new(),
+        breaks: Vec::new(),
+        broken: false,
         holes: Vec::new(),
         depth: 0,
         whole: true,
@@ -108,16 +124,31 @@ pub(crate) fn lex(source: &str) -> Lexed {
     Lexed {
         tokens: lexer.out,
         marks: lexer.marks,
+        breaks: lexer.breaks,
         whole,
     }
 }
 
 fn starts_name(c: char) -> bool {
-    c.is_alphabetic() || c == '_' || c == '$' || c == '#'
+    c.is_ascii_alphabetic() || c == '_' || c == '$' || c == '#' || past_ascii(c)
 }
 
 fn in_name(c: char) -> bool {
-    c.is_alphanumeric() || c == '_' || c == '$'
+    c.is_ascii_alphanumeric() || c == '_' || c == '$' || past_ascii(c)
+}
+
+/// A character past ASCII that is no space: in a script's code it can
+/// only be part of a name (a letter, a mark, a joiner).
+fn past_ascii(c: char) -> bool {
+    !c.is_ascii() && !space(c)
+}
+
+fn space(c: char) -> bool {
+    c.is_whitespace() || c == '\u{feff}'
+}
+
+fn line_break(c: char) -> bool {
+    matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}')
 }
 
 impl Lexer<'_> {
@@ -128,6 +159,7 @@ impl Lexer<'_> {
     fn emit(&mut self, token: Token) {
         self.out.push(token);
         self.marks.push(Mark::Sure);
+        self.breaks.push(std::mem::take(&mut self.broken));
     }
 
     fn run(&mut self) {
@@ -145,14 +177,17 @@ impl Lexer<'_> {
 
     /// Past whitespace and comments.
     fn skip_space(&mut self) {
+        let start = self.at;
         loop {
             match (self.peek(0), self.peek(1)) {
-                (Some(c), _) if c.is_whitespace() => self.at += 1,
+                (Some(c), _) if space(c) => self.at += 1,
                 (Some('/'), Some('/')) => self.skip_line(),
                 (Some('/'), Some('*')) => self.skip_block(),
-                _ => return,
+                _ => break,
             }
         }
+        let skipped = self.chars.get(start..self.at).unwrap_or_default();
+        self.broken |= skipped.iter().copied().any(line_break);
     }
 
     /// Reads one token, from a character that starts one.
@@ -182,8 +217,8 @@ impl Lexer<'_> {
             '}' if self.holes.last() == Some(&self.depth) => {
                 self.holes.pop();
                 self.at += 1;
-                self.emit(Token::Seam);
-                self.template(false);
+                let last = self.template(false);
+                self.emit(Token::Seam { last });
             }
             '}' => {
                 self.depth = self.depth.saturating_sub(1);
@@ -301,14 +336,15 @@ impl Lexer<'_> {
     }
 
     /// A template's text up to its end or its next `${`, from just past
-    /// its opening backtick (`head`) or the `}` that closed a `${`.
-    fn template(&mut self, head: bool) {
+    /// its opening backtick (`head`) or the `}` that closed a `${`; whether
+    /// it ended.
+    fn template(&mut self, head: bool) -> bool {
         let mut text = String::new();
         loop {
             match self.peek(0) {
                 None => {
                     self.whole = false;
-                    return;
+                    return false;
                 }
                 Some('\\') => {
                     if let Some(next) = self.peek(1) {
@@ -321,7 +357,7 @@ impl Lexer<'_> {
                     if head {
                         self.emit(Token::Text(text));
                     }
-                    return;
+                    return true;
                 }
                 Some('$') if self.peek(1) == Some('{') => {
                     self.at += 2;
@@ -329,7 +365,7 @@ impl Lexer<'_> {
                         self.emit(Token::Template(text));
                     }
                     self.holes.push(self.depth);
-                    return;
+                    return false;
                 }
                 Some(c) => {
                     text.push(c);
@@ -341,42 +377,4 @@ impl Lexer<'_> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{Token, lex};
-
-    fn names(source: &str) -> Vec<String> {
-        (lex(source).tokens.into_iter())
-            .filter_map(|token| match token {
-                Token::Name(name) => Some(name),
-                _ => None,
-            })
-            .collect()
-    }
-
-    #[test]
-    fn comments_strings_and_regexes_hide_their_names() {
-        let source =
-            "// run(\"x\")\n/* state(\"y\") */ a('run(\"z\")'); b = /run\\(\"w\"/g; c / d / e";
-        assert_eq!(names(source), ["a", "b", "c", "d", "e"]);
-        assert!(lex(source).whole);
-    }
-
-    #[test]
-    fn a_template_is_its_head_and_the_code_in_its_holes() {
-        let lexed = lex("state(`chat/thread/${ids.map((id) => `${id}`)[0]}`)");
-        assert!(lexed.whole);
-        assert_eq!(lexed.tokens[2], Token::Template("chat/thread/".to_owned()));
-        assert!(lexed.tokens.contains(&Token::Name("map".to_owned())));
-        assert_eq!(lexed.tokens.last(), Some(&Token::Punct(')')));
-        let seams = lex("`${a}${(b)}`").tokens;
-        assert_eq!(seams[2], Token::Seam, "{seams:?}");
-        assert_eq!(lex("`plain`").tokens, [Token::Text("plain".to_owned())]);
-    }
-
-    #[test]
-    fn an_unclosed_literal_makes_the_reading_partial() {
-        assert!(!lex("a = \"open").whole);
-        assert!(!lex("/* open").whole);
-        assert!(!lex("`open ${").whole);
-    }
-}
+mod tests;

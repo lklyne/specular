@@ -61,3 +61,20 @@ fn relative_modules_are_listed() {
     assert_eq!(reading.unfollowed, 1);
     assert!(reading.imports.contains_key("corner"));
 }
+
+#[test]
+fn an_object_is_the_arguments_only_when_it_is_the_whole_second() {
+    let source = "import { run } from \"specular\";\n\
+                  run(\"a\", { id: 1 }); run(\"b\", { id: 1 } || o); run(\"c\", { id() {} });";
+    let seen: Vec<(String, usize, bool)> = (calls(source).into_iter())
+        .map(|call| (call.name, call.args.len(), call.whole))
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            ("a".to_owned(), 1, true),
+            ("b".to_owned(), 0, false),
+            ("c".to_owned(), 1, true)
+        ]
+    );
+}

@@ -5,8 +5,9 @@
 //! argument is a literal. The scripts are read as tokens, so a comment, a
 //! string or a script nothing imports is never taken for a use. A use in a
 //! script is a problem only when the reading is sure of it; one through a
-//! name the script also writes anywhere but a use (`script`), or where it
-//! may be text, is a warning, which never fails the check.
+//! name the script also writes anywhere but a use (`script`), in a script
+//! with an escaped name, or where it may be text, is a warning, which never
+//! fails the check.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -54,9 +55,12 @@ impl Unsure {
                 "where a `/` may start a regular expression, so it may be text".to_owned()
             }
             Self::Seen(Doubt::Rebound(name)) => format!(
-                "through `{name}`, which is also bound or passed around there, so it may not be \
-                 the import"
+                "through `{name}`, which also appears there where the check cannot read it as a \
+                 use of the import, so it may not be the import"
             ),
+            Self::Seen(Doubt::Escaped) => "where a name is written with a `\\` escape, which the \
+                                           check does not read, so it may not be the import"
+                .to_owned(),
         }
     }
 }
