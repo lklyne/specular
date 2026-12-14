@@ -215,9 +215,9 @@ fn sidebar(app: &App, out: &mut Vec<Named>) {
     let open = ControlId::new("sidebar.open");
     let open_project = crate::Action::Project(crate::ProjectAction::Open);
     out.push(run(&open, &open_project, true, true, &plain));
-    // With projects, the Canvases head is not drawn and folds nothing: a
-    // row is under its project's head, and named folded or not, as
-    // pressing its name field opens the fold.
+    // With projects a row is named folded or not, under the Canvases head
+    // or its project's: pressing its name field is a rename, which
+    // unfolds both.
     let rows_named = !model.projects.is_empty() || !model.canvases_head.folded;
     for canvas in model.canvases.iter().filter(|_| rows_named) {
         out.push(run(&canvas.control, &canvas.action, true, true, &plain));

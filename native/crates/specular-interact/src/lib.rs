@@ -228,7 +228,7 @@ pub use showing::turn::Turning;
 pub use showing::{Lens, SavedTab, Showing};
 pub use sidebar::{
     CanvasRow, OriginRow, ProjectSection, RowKind, RowTarget, SectionHead, SidebarAction,
-    SidebarModel, SidebarRow, SidebarSection, SidebarView, sidebar,
+    SidebarModel, SidebarRow, SidebarSection, SidebarView, renaming_field, sidebar,
 };
 pub use space::{
     Canvas, CanvasId, GitChoice, OpenedCanvas, OpenedSpace, Project, ProjectId, SavedCanvas, Space,

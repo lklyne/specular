@@ -34,8 +34,10 @@ struct Held {
 }
 
 /// How long a field asked to be given the keys has to be drawn. One not
-/// drawn by then (its row hidden, or not drawn at all) never takes them: a
-/// request left over would take the keys whenever it showed up later.
+/// drawn by then never takes them: a request left over would take the
+/// keys whenever it showed up later. A row's name field is also let go as
+/// soon as the app no longer renames that row's canvas in it (see
+/// [`wanted`]); this is the backstop.
 const WANTED_FOR: Duration = Duration::from_secs(1);
 
 /// The fields on screen, by name, the one opened in place of a label, and
@@ -55,6 +57,25 @@ impl Fields {
             .filter(|(_, at)| at.elapsed() < WANTED_FOR)
             .map(|(id, _)| id)
     }
+}
+
+/// The field asked to be given the keys, while it still may be. A row's
+/// name field may only while the app renames that row's canvas in it
+/// ([`specular_interact::renaming_field`]): an edit ended before the field
+/// was drawn (Escape on the canvas) or a row that now holds another
+/// canvas lets the request go, and the app is told the field closed.
+fn wanted(cx: &mut App) -> Option<ControlId> {
+    let id = cx.default_global::<Fields>().wanted()?.clone();
+    if !in_a_row(&id) {
+        return Some(id);
+    }
+    let renaming = canvas::with(|canvas| specular_interact::renaming_field(canvas.runtime.app()));
+    if renaming.flatten().as_ref() == Some(&id) {
+        return Some(id);
+    }
+    cx.default_global::<Fields>().wanted = None;
+    cx.defer(move |_| canvas::dispatch(Event::FieldClosed(id)));
+    None
 }
 
 /// Whether `id` names a canvas's name field in the sidebar, which opens in
@@ -224,8 +245,8 @@ fn input_styled(
     cx: &mut App,
 ) -> AnyElement {
     let input = input_of(model, window, cx);
-    let fields = cx.default_global::<Fields>();
-    if fields.wanted() == Some(&model.id) {
+    if wanted(cx).as_ref() == Some(&model.id) {
+        let fields = cx.default_global::<Fields>();
         fields.wanted = None;
         if in_a_row(&model.id) {
             fields.inline = Some(model.id.clone());
@@ -370,20 +391,6 @@ pub(super) fn is_focused(id: &ControlId, window: &Window, cx: &mut App) -> bool 
 /// Whether `id` is the field opened in place of its label, or a row's
 /// name asked to be given the keys, which opens there to take them.
 pub(super) fn is_inline(id: &ControlId, cx: &mut App) -> bool {
-    let fields = cx.default_global::<Fields>();
-    fields.inline.as_ref() == Some(id) || (in_a_row(id) && fields.wanted() == Some(id))
-}
-
-/// Opens `model` in place of its label, with its text selected.
-pub(super) fn begin_inline(model: &Field, window: &mut Window, cx: &mut App) {
-    let open = cx.default_global::<Fields>().inline.clone();
-    if let Some(open) = open.filter(|open| *open != model.id) {
-        end(&open, End::Blur, cx);
-    }
-    let input = input_of(model, window, cx);
-    cx.default_global::<Fields>().inline = Some(model.id.clone());
-    input.update(cx, |state, cx| {
-        state.focus(window, cx);
-        state.select_all(window, cx);
-    });
+    cx.default_global::<Fields>().inline.as_ref() == Some(id)
+        || (in_a_row(id) && wanted(cx).as_ref() == Some(id))
 }

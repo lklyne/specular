@@ -331,27 +331,35 @@ fn opened(mut row: SidebarRow, section: SidebarSection, view: &SidebarView) -> S
 }
 
 /// Starts typing a new name in the sidebar's row for `canvas`, the one
-/// rename every route takes (the menu, a double click, a press on the row's
-/// name field): the section the row is folded away in opens, and a shell
-/// drawing the row is asked to give its field the keys. With the sidebar
-/// hidden there is no row to type in.
+/// rename every route takes, in either sidebar: the menu, a double click,
+/// a press on the row's name field by its name. What hides the row is
+/// undone first: the sidebar is shown, and the Canvases section and the
+/// row's project are unfolded (the app's own sidebar folds every canvas
+/// away under a folded Canvases head while section mods are drawn, a
+/// mod's under its project's head). A shell drawing the row is then asked
+/// to give its field the keys. With no row for the canvas, or no sidebar
+/// the layout shows, nothing changes.
 pub(crate) fn begin_rename(
     app: &mut App,
     canvas: &crate::CanvasId,
     effects: &mut Vec<crate::Effect>,
 ) {
+    let before = app.session.sidebar.clone();
     if !app.session.sidebar.shown() {
-        return;
+        app.session.sidebar.apply(SidebarAction::Toggle);
     }
     let model = crate::sidebar(app);
-    let Some(row) = model.canvases.iter().find(|row| row.id == *canvas) else {
+    let row = model.canvases.iter().find(|row| row.id == *canvas);
+    let Some(row) = row.filter(|_| app.sidebar_frame().is_some()) else {
+        app.session.sidebar = before;
         return;
     };
-    if let Some(unfold) = folding(&model, row) {
+    for unfold in unfolding(&model, row) {
         app.session.sidebar.apply(unfold);
     }
     let field = row.rename.id.clone();
     crate::edit::begin_field(app, &field, effects);
+    app.session.sidebar.renaming = Some(canvas.clone());
     // The edit marks the row as renamed; a shell drawing the row types in
     // its own field until it sends `FieldClosed`.
     if app.session.panel.shell_chrome {
@@ -359,16 +367,32 @@ pub(crate) fn begin_rename(
     }
 }
 
-/// What opens the section `row` is folded away in, if it is: its project's,
-/// or with no project the Canvases section.
-fn folding(model: &SidebarModel, row: &CanvasRow) -> Option<SidebarAction> {
-    if model.projects.is_empty() {
-        let section = &model.canvases_head;
-        return section
-            .folded
-            .then_some(SidebarAction::Section(section.section));
-    }
-    (model.projects.iter())
+/// What unfolds the sections `row` is folded away in: the Canvases
+/// section and its project's.
+fn unfolding(model: &SidebarModel, row: &CanvasRow) -> Vec<SidebarAction> {
+    let head = &model.canvases_head;
+    let canvases = head.folded.then_some(SidebarAction::Section(head.section));
+    let project = (model.projects.iter())
         .find(|project| project.id == row.project && project.folded)
-        .map(|project| SidebarAction::Project(project.id.clone()))
+        .map(|project| SidebarAction::Project(project.id.clone()));
+    canvases.into_iter().chain(project).collect()
+}
+
+/// The name field of the canvas a rename is under way for, while that
+/// field is the one being edited: what a shell gives the keys to. `None`
+/// once the edit ended (Escape, Return, a press elsewhere) or when the
+/// canvas's row is no longer the one the edit began on, so a request never
+/// reaches another canvas's field.
+pub fn renaming_field(app: &App) -> Option<ControlId> {
+    let canvas = app.session.sidebar.renaming.as_ref()?;
+    let index = (app.space.canvases().iter()).position(|row| row.id == *canvas)?;
+    let field = ControlId::new("sidebar.canvas")
+        .child(index + 1)
+        .child("name");
+    let edit = app
+        .session
+        .editing
+        .as_ref()
+        .filter(|edit| edit.is_field())?;
+    (edit.entity.as_str() == field.as_str()).then_some(field)
 }
