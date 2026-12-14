@@ -224,10 +224,11 @@ id. A mod's own `control.press` reaches only those: an id that only a mod's
 mark has is refused with `reaches the panels' controls only`, so a click
 handler that presses its own id cannot set off another click.
 
-From outside the mods (`specular run`, `POST /run`, a script's `run`) a
-button a mod draws is pressed the same way once it carries a
-`control` mark (see `Icon`). For an id no model has, the window clicks the
-mark and the button's own `on_click` runs:
+From outside the mods (`specular run`, `POST /run`, a script's `run`),
+`control.press` also reaches a button a mod draws once it carries a
+`control` mark (see `Icon`). An id a model has is still pressed from the
+models; for an id no model has, the window clicks the mark and the
+button's own `on_click` runs:
 
 - A mark counts while it is drawn now: painted (not inside an `.invisible()`
   box), its middle inside every clip, and under nothing that blocks the

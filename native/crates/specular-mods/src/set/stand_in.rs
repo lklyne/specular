@@ -11,11 +11,13 @@
 //! the broken mod's, so a person who broke the shipped folder in place, or
 //! a damaged install, still gets the canvas list. The broken mod's
 //! `.error` is written as for any copy and the window names it in a notice
-//! ([`ModSet::stand_ins`]). A save that fixes it loads it on trial: drawn
-//! out of sight, the stand-in and the notice kept, until its first render
-//! builds without throwing; one that throws goes back to the stand-in with
-//! why in `.error`. A mod that loaded and drew once and then broke keeps
-//! its last good build instead, as every copy does.
+//! ([`ModSet::stand_ins`]). A save that fixes it, or new props from the
+//! layout, loads it on trial: drawn out of sight, the stand-in and the
+//! notice kept, until its first render builds without throwing; one that
+//! throws goes back to the stand-in with why in `.error`. Once a mod has
+//! drawn in its block it has no stand-in: a save that does not load keeps
+//! its last good build, as every copy does, and one that loads but throws
+//! in `render` shows that error in the block.
 
 use std::sync::OnceLock;
 
