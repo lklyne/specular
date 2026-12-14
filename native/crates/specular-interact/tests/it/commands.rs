@@ -139,6 +139,7 @@ fn control_press_clicks_a_mod_mark_only_while_drawn_and_a_model_control_comes_fi
 
     app.send(drawn(2, &[]));
     assert!(refusal(&app, "probe.go").starts_with("no control `probe.go`"));
+    app.assert_undo_returns_to_start();
 }
 
 /// A mod's click handler that forwards its own id to `control.press` (the
@@ -179,6 +180,7 @@ fn a_mods_press_never_clicks_a_mark() {
         by_mod(&app, "tool.select"),
         Ok(Run::Action(Action::PressControl(_)))
     ));
+    app.assert_undo_returns_to_start();
 }
 
 /// Presses taken before the window draws are each clicked, in order, bound

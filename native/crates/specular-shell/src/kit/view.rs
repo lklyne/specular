@@ -30,8 +30,10 @@
 //! beside the slot, so opening it or dragging its edge makes the app's
 //! viewport narrower.
 
+mod asks;
 mod canvas_menu;
 mod chat;
+mod control_run;
 mod controls;
 mod dock;
 mod dropdown;
@@ -65,13 +67,14 @@ use glam::Vec2;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Context, Entity, ExternalPaths, FocusHandle, Global,
+    AnyElement, App, AppContext as _, Context, Entity, ExternalPaths, FocusHandle,
     InteractiveElement as _, IntoElement, ParentElement as _, Render, Styled as _, Window, div, px,
     size,
 };
-use specular_interact::{Action, CanvasAction, Event, Region, SidebarAction, ToolsPlace};
+use specular_interact::ToolsPlace;
 
 pub(crate) use self::chat::{composer_box, paste};
+pub(crate) use self::control_run::{CanvasFocus, focus_canvas, give_back_keys, in_text_field, run};
 pub(crate) use self::field::{
     FieldStyle, field_styled as model_field, inline_styled as model_inline_field,
     typed as typed_field,
@@ -91,66 +94,6 @@ use crate::canvas::{self, Models};
 use crate::shell;
 use crate::surface::WindowAsks;
 use crate::theme;
-
-/// The canvas slot's focus, so a click on a Kit control can hand the keys
-/// back to the canvas.
-pub(crate) struct CanvasFocus(pub(crate) FocusHandle);
-
-impl Global for CanvasFocus {}
-
-/// Runs `action` through `update` and gives the keys back to the canvas,
-/// unless a list it was chosen in is still open and has them.
-///
-/// Renaming a canvas is the one action a renderer answers itself while the
-/// Kit's own sidebar is drawn: the model asks for the row's name field to
-/// be typed in, and there that field is the Kit's.
-pub(crate) fn run(action: &Action, window: &mut Window, cx: &mut App) {
-    if let Action::Canvas(CanvasAction::BeginRename(canvas)) = action {
-        begin_rename(canvas.as_ref(), window, cx);
-        return;
-    }
-    canvas::dispatch(Event::Action(action.clone()));
-    give_back_keys(window, cx);
-}
-
-/// Gives the keys back to the canvas after a control ran, unless a list it
-/// was chosen in is still open and has them, or a text field does: a mod's
-/// field that ran a command on Return keeps them for the next line.
-pub(crate) fn give_back_keys(window: &mut Window, cx: &mut App) {
-    if !dropdown::list_open(window, cx) && !in_text_field(window) {
-        focus_canvas(window, cx);
-    }
-}
-
-/// Whether the keys are in a text field, the Kit's own or a mod's: every
-/// one is under the `Input` key context.
-pub(crate) fn in_text_field(window: &Window) -> bool {
-    (window.context_stack().iter()).any(|context| context.contains("Input"))
-}
-
-/// Opens the name field on the row of `canvas`, or of the canvas showing,
-/// with the sidebar shown first if it was hidden.
-fn begin_rename(canvas: Option<&specular_interact::CanvasId>, window: &mut Window, cx: &mut App) {
-    if canvas::models().is_some_and(|models| !models.sidebar.visible) {
-        canvas::dispatch(Event::Action(Action::Sidebar(SidebarAction::Toggle)));
-    }
-    let Some(models) = canvas::models() else {
-        return;
-    };
-    // A mod's sidebar draws the row's field from the app's own rename.
-    if models.layout.fill(Region::Sidebar).is_some() {
-        let begin = CanvasAction::BeginRename(canvas.cloned());
-        canvas::dispatch(Event::Action(Action::Canvas(begin)));
-        return;
-    }
-    let row = (models.sidebar.canvases.iter()).find(|row| match canvas {
-        Some(canvas) => row.id == *canvas,
-        None => row.active,
-    });
-    if let Some(row) = row {
-        field::begin_inline(&row.rename, window, cx);
-    }
-}
 
 /// Files dropped on the window at `at`, in points from the content's
 /// corner: the end of a drag from Finder, and a script's `drop` step.
@@ -206,13 +149,6 @@ fn over_sliding_canvas(mut models: Models, canvas: Option<specular_interact::Fra
         models.insets.left = canvas.x;
     }
     models
-}
-
-/// Gives the keys back to the canvas.
-pub(crate) fn focus_canvas(window: &mut Window, cx: &mut App) {
-    if let Some(focus) = cx.try_global::<CanvasFocus>().map(|focus| focus.0.clone()) {
-        window.focus(&focus, cx);
-    }
 }
 
 /// A space opened from the first-run view: the window, still at its
@@ -326,35 +262,6 @@ impl ShellView {
             .children(models.map_or_default(|models| over_slot(models, (ribbon, dock), window, cx)))
             .children(toast)
             .into_any_element()
-    }
-}
-
-impl ShellView {
-    /// Applies what effects asked of the window since the last render.
-    fn apply_asks(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.asks.changed.set(false);
-        if let Some(wanted) = self.asks.field.take() {
-            field::want(wanted, cx);
-        }
-        if let Some(command) = self.asks.shell.take() {
-            window.defer(cx, move |_, cx| crate::menus::run_shell(command, cx));
-        }
-        let click = self.asks.clicks.borrow_mut().pop_front();
-        if let Some(click) = click {
-            // After this frame is drawn: the marks are then the ones on
-            // screen, and the click is not handled inside a render. One a
-            // frame, so each is checked against what the one before did.
-            let more = !self.asks.clicks.borrow().is_empty();
-            let (chat_edge, pointer) = (self.chat.edge_held(), Rc::clone(&self.pointer));
-            window.defer(cx, move |window, cx| {
-                // Read as it is delivered: a drag may have begun since.
-                let held = held::held(chat_edge.get(), pointer.held(), cx);
-                crate::mods::click_control(&click, held, window, cx);
-                if more {
-                    window.refresh();
-                }
-            });
-        }
     }
 }
 
