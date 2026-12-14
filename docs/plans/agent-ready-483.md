@@ -1793,3 +1793,29 @@ before the window redrew; a `Composer` autofocus flag kept across a
 hidden construction; containment of malformed mod names in error-file
 paths (older than this branch); the cost of per-frame hit tests,
 unmeasured.
+
+## Round seven after the eighth review (2026-12-13)
+
+The eighth review blocked on one defect in the same check: the first
+string after `state(` was taken as the key though it was only part of
+the argument, as in `...state("projects" in o ? a : b)`.
+
+`5913eb6f`: a literal counts as a key or command only when it is the
+whole argument, so `)` or `,` follows it. A computed argument is not
+counted at all. The import's name after `let`, `const`, `var` or `class`
+is a binding, and so is a name whose `(` starts a later line. A `\`
+escape in a name makes every use in that file a warning. Four more false
+errors found by probing were fixed with it: a joiner inside a name, a
+`/` after `default` or `extends`, a `/` after a member named like a
+keyword, and a `/` after `of`.
+
+This corrects round six. A local binding written as a plain name cannot
+cause a false error: every way a script can bind the import writes its
+name somewhere other than a same-line call or member read. Some true
+uses become warnings, and a computed argument is not judged. What can
+still be wrong: a regex or a division the lexer misreads without doubt
+(no example known), and a use in dead code, which counts by design.
+
+Verification at `5913eb6f`: fmt and clippy clean; `cargo test
+--workspace` passes; `run.sh` 65; the review's example run by hand exits
+0 with no problem line. `957ad0d3` after it changes a comment.
