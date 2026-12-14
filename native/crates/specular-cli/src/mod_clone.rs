@@ -141,24 +141,32 @@ fn point_layout(
     Ok(())
 }
 
-/// Where the layout `file`, to be written at `path`, shows the mod `to`
-/// once the app reads it: the app reads a file in the five-region shape
-/// as the classic tree, so its regions become blocks there, and it
-/// publishes the tree it read. A file it cannot read, or reads as naming
-/// `to` nowhere, binds nothing.
+/// The regions a layout in the five-region shape names that the app reads
+/// as the classic tree's block of that id (`specular-interact`'s
+/// `chrome/legacy.rs`); its fifth region, `dock`, stays an overlay.
+const REGION_BLOCKS: [&str; 4] = ["tabs", "toolbar", "sidebar", "chat"];
+
+/// Where the layout `file` shows the mod `to` once the app reads it. A
+/// file with no `type` is in the five-region shape, which the app reads
+/// as the classic tree, so a region there is a block of the tree it
+/// publishes. A file that names `to` nowhere binds nothing.
 fn as_the_app_reads(
     file: &Map<String, Value>,
     path: &Path,
     to: &str,
 ) -> Result<Vec<Binding>, String> {
-    let text = Value::Object(file.clone()).to_string();
-    let layout = specular_interact::chrome::Layout::parse(&text)
-        .map_err(|error| format!("The app cannot read {}: {error}", path.display()))?;
-    let read: Value = serde_json::from_str(&layout.to_text()).map_err(|error| error.to_string())?;
-    let named = mod_home::bindings_of(&read, to);
+    let legacy = !file.contains_key("type");
+    let named: Vec<Binding> = (mod_home::bindings_of(&Value::Object(file.clone()), to).into_iter())
+        .map(|binding| match binding {
+            Binding::Overlay(name) if legacy && REGION_BLOCKS.contains(&name.as_str()) => {
+                Binding::Block(name)
+            }
+            other => other,
+        })
+        .collect();
     if named.is_empty() {
         return Err(format!(
-            "The app reads {} as naming `{to}` nowhere. Set a block's \"content\" to {{\"mod\": \"{to}\"}} there.",
+            "{} would name `{to}` nowhere. Set a block's \"content\" to {{\"mod\": \"{to}\"}} there.",
             path.display()
         ));
     }
@@ -267,8 +275,8 @@ fn clone_mod(home: &Path, from: &str, to: &str, use_it: bool) -> Result<Cloned, 
         return Err(format!("{} is there already.", dir.display()));
     }
     let mut manifest = read_object(&source.join("mod.json"))?;
-    // The layout is worked out before anything is written, so a layout the
-    // app could not show the copy in leaves no copy behind.
+    // The layout is worked out before anything is written, so a layout
+    // that cannot name the copy leaves no copy behind.
     let layout = if use_it {
         let (path, mut file) = own_layout(home)?;
         let place = manifest.get("place").and_then(Value::as_str);

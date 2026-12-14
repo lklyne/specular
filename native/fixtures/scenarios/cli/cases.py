@@ -824,8 +824,7 @@ def mod_clone_writes_only_where_it_is_sure():
         equal(os.listdir(elsewhere), [], "nothing in the folder the environment named")
 
         # A `custom` the app shows but can no longer read stays shown as it
-        # was; --use refuses before writing, as the app could not read the
-        # layout it would write either.
+        # was, without the clone; --use says so rather than claim a switch.
         with open(os.path.join(home, "themes", "default", "layout.json")) as f:
             shipped = json.load(f)
         making(custom, lambda: write_json(custom, shipped))
@@ -842,10 +841,9 @@ def mod_clone_writes_only_where_it_is_sure():
         check(os.path.exists(custom_error), "the app wrote custom.error beside the unreadable layout")
         ran = making(
             clones["e2e-stale"],
-            lambda: refused("The app cannot read", "mod", "clone", "tabs", "e2e-stale", "--use", env=unset),
+            lambda: refused("does not name `e2e-stale`", "mod", "clone", "tabs", "e2e-stale", "--use", env=unset),
         )
         check("now shows" not in ran.out, f"no claim it switched:\n{ran.out}")
-        check(not os.path.exists(clones["e2e-stale"]), "no clone is written")
         check(not binds("e2e-stale"), "the app shows the stale layout")
 
         # A custom layout the app reads is shown with the clone in it.

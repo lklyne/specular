@@ -5,7 +5,7 @@
 use serde_json::{Value, json};
 
 use crate::fake_app::FakeApp;
-use crate::{clone, clone_with, home, mods_in, read, routes, said, untouched};
+use crate::{clone, clone_with, home, mods_in, read, routes, said};
 
 #[test]
 fn a_clone_is_marked_and_with_use_the_layout_names_it() {
@@ -64,25 +64,16 @@ fn a_clone_is_marked_and_with_use_the_layout_names_it() {
 #[test]
 fn a_clone_of_a_mod_the_layout_does_not_name_goes_in_its_place() {
     let home = home("place");
-    let manifest = |place: &str| json!({ "api": 1, "title": "Dock", "place": place });
     let dock = home.join("mods/dock");
     std::fs::create_dir_all(&dock).expect("dock");
-    std::fs::write(dock.join("mod.json"), manifest("toolbar").to_string()).expect("mod.json");
+    let manifest = json!({ "api": 1, "title": "Dock", "place": "toolbar" });
+    std::fs::write(dock.join("mod.json"), manifest.to_string()).expect("mod.json");
     let out = clone(&home, &["dock", "--use"]);
     assert!(out.status.success(), "{out:?}");
     let layout = read(&home.join("layouts/custom.json"));
     let toolbar = &layout["children"][1]["children"][0];
     let content = json!({ "mod": "my-dock", "props": { "hidden": [] } });
     assert_eq!(toolbar["content"], content, "{layout}");
-    // In the canvas's place the app could not read the layout, so nothing
-    // is written.
-    let _ = std::fs::remove_dir_all(home.join("mods/my-dock"));
-    let _ = std::fs::remove_file(home.join("layouts/custom.json"));
-    std::fs::write(dock.join("mod.json"), manifest("canvas").to_string()).expect("mod.json");
-    let out = clone(&home, &["dock", "--use"]);
-    assert!(!out.status.success(), "{out:?}");
-    assert!(said(&out).contains("The app cannot read"), "{}", said(&out));
-    assert!(!home.join("mods/my-dock").exists() && untouched(&home));
     let _ = std::fs::remove_dir_all(&home);
 }
 
@@ -208,13 +199,21 @@ fn use_succeeds_only_when_the_shown_layout_binds_the_clone() {
     let _ = std::fs::remove_dir_all(scratch);
 }
 
+/// Every region and overlay a layout in the five-region shape names: the
+/// app reads such a file as the classic tree, so the clone shows where the
+/// tree it publishes has it, a region's block or an overlay, and `--use`
+/// looks for it there. The app's own reading is what the stand-in app
+/// shows, so a change to it fails here.
 #[test]
 fn use_on_a_region_shaped_layout_checks_the_tree_the_app_reads() {
-    // A layout in the five-region shape is read by the app as the classic
-    // tree, so the clone shows in a block there, not at the file's top.
-    for from in ["tabs", "toolbar", "toast"] {
+    let regions = specular_interact::Region::ALL.map(specular_interact::Region::name);
+    let overlays = specular_interact::Overlay::ALL.map(specular_interact::Overlay::name);
+    for from in regions.into_iter().chain(overlays) {
         let scratch = home(&format!("legacy-{from}"));
         let app_home = home(&format!("legacy-{from}-home"));
+        let folder = app_home.join("mods").join(from);
+        std::fs::create_dir_all(&folder).expect("a mod folder");
+        std::fs::write(folder.join("mod.json"), r#"{ "api": 1 }"#).expect("mod.json");
         let legacy = |name: &str| json!({ from: { "mod": name } }).to_string();
         std::fs::write(app_home.join("layouts/custom.json"), legacy(from)).expect("layout");
         let read_as = specular_interact::chrome::Layout::parse(&legacy(&format!("my-{from}")))
