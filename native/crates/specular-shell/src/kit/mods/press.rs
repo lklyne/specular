@@ -94,7 +94,29 @@ fn target(click: &MarkClick, window: &Window) -> Result<glam::Vec2, String> {
     })
 }
 
-/// A left click at `at` handed to GPUI, then GPUI's pointer put back.
+/// Holds [`pressing`] true while alive, and puts back what it was when
+/// dropped, a panic's unwinding included.
+struct Pressing {
+    before: bool,
+}
+
+impl Pressing {
+    fn hold() -> Self {
+        Self {
+            before: PRESSING.replace(true),
+        }
+    }
+}
+
+impl Drop for Pressing {
+    fn drop(&mut self) {
+        PRESSING.set(self.before);
+    }
+}
+
+/// A left click at `at` handed to GPUI, then GPUI's pointer put back. The
+/// whole of it is a click `control.press` delivered: the hover a move in
+/// or back out sets off runs under the guard too.
 fn deliver(at: glam::Vec2, window: &mut Window, cx: &mut App) {
     let position = point(px(at.x), px(at.y));
     let back = window.mouse_position();
@@ -102,7 +124,7 @@ fn deliver(at: glam::Vec2, window: &mut Window, cx: &mut App) {
     let mut send = |input: PlatformInput| {
         window.dispatch_event(input, cx);
     };
-    PRESSING.set(true);
+    let _pressing = Pressing::hold();
     send(PlatformInput::MouseMove(MouseMoveEvent {
         position,
         pressed_button: None,
@@ -121,7 +143,6 @@ fn deliver(at: glam::Vec2, window: &mut Window, cx: &mut App) {
         modifiers,
         click_count: 1,
     }));
-    PRESSING.set(false);
     send(PlatformInput::MouseMove(MouseMoveEvent {
         position: back,
         pressed_button: None,

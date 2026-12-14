@@ -12,13 +12,16 @@ use gpui_kit::{
 };
 use specular_interact::{ControlId, MarkClick};
 
-use super::{TOLD, click, publish};
+use super::{TOLD, click, pressing, publish};
 use crate::mods::owner::owned;
 use crate::view::{begin_marks, mod_mark};
 
 thread_local! {
     /// The buttons clicked, by label, in order.
     static CLICKED: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
+    /// Each hover change of the hover box: whether it is hovered, and
+    /// whether a delivered click was being handled then.
+    static HOVERS: RefCell<Vec<(bool, bool)>> = const { RefCell::new(Vec::new()) };
 }
 
 /// No button clicked.
@@ -193,4 +196,27 @@ fn a_name_drawn_twice_is_its_frontmost_reachable_mark(cx: &mut TestAppContext) {
     let (generation, names) = opened.publish(cx);
     assert_eq!(names, ["dup"]);
     assert_eq!(opened.click(cx, "dup", generation), ["back"]);
+}
+
+/// A mod's hover callback the delivered click sets off, moving in and
+/// moving back out, runs while the window's own commands are refused.
+#[gpui_kit::test]
+fn the_guard_holds_through_the_hover_the_click_sets_off(cx: &mut TestAppContext) {
+    let opened = open(cx, || {
+        div()
+            .id("hover box")
+            .absolute()
+            .left(px(100.0))
+            .top(px(100.0))
+            .size(px(40.0))
+            .on_hover(|hovered, _, _| {
+                HOVERS.with_borrow_mut(|hovers| hovers.push((*hovered, pressing())));
+            })
+            .child(button("go", "a.go", 0.0))
+            .into_any_element()
+    });
+    let (generation, _) = opened.publish(cx);
+    assert_eq!(opened.click(cx, "a.go", generation), ["go"]);
+    assert_eq!(HOVERS.with_borrow(Clone::clone), [(true, true), (false, true)]);
+    assert!(!pressing(), "the guard ends with the click");
 }

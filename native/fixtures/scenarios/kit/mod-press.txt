@@ -3,7 +3,8 @@
 # Window only, with the probe mod placed by its seed:
 #   KIT_CONFIG=fixtures/scenarios/kit/mod-press fixtures/scenarios/run.sh --kit kit/mod-press
 # Headless there are no drawn marks and these names are refused
-# (specular-interact/tests/it/commands.rs).
+# (specular-interact/tests/it/commands.rs). Each handler checks the reason
+# for a refusal; any other error sets the shape tool.
 camera 0,0,1
 wait 300
 expect tool select
@@ -19,6 +20,15 @@ expect tool text
 run control.press {"id":"probe.missing"}
 wait 300
 expect tool comment
+# A mod's press of a mark, its own included, is refused: no click loops.
+run control.press {"id":"probe.self"}
+wait 300
+expect tool document
+# The hover callback the click's move back out sets off is still under the
+# guard.
+run control.press {"id":"probe.hover"}
+wait 300
+expect tool page
 # A model's control is still pressed from the models.
 run control.press {"id":"tool.select"}
 expect tool select
