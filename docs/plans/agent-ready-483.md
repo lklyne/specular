@@ -1729,3 +1729,32 @@ Owed in a window, the machine left alone: all 65 under `--kit`; `tabs`
 and `page-properties` ten times each; `kit/mod-press`,
 `kit/sidebar-missing`, `kit/sidebar-broken` with their seeds;
 `kit/sidebar-rename` and `sidebar` under both sidebars.
+
+## Round five after the sixth review (2026-12-13)
+
+The sixth review (`native/runs/agent-tasks/astra-fifth-review.md`) asked
+for changes, found no high-severity defect, and named two blockers
+apart from the owed window runs: a false hard error in `mod check`, and
+a rename scenario whose expectation could not hold. It called the rest
+follow-up. All of it was taken.
+
+| Finding | Commit | What changed |
+|---|---|---|
+| a shadowing declarator read as a use | `2f2fc7d0` | a name or pattern after a comma is traced to its `let`, `const` or `var`; an expression-bodied arrow's scope ends where JavaScript ends the statement |
+| the rename scenario expected a switch | `42f8778f` | after Escape the canvas is still Plans; the script then switches; it ends with `undo-to-start`. Reasoned, not run |
+| `Composer` could take focus out of sight | `5d3354b6` | it waits until drawn in sight, as `Field` does |
+| the type comparison hid a substitution | `1e4da507` | one baseline line per file, code and message |
+| a props fix during settlement was lost | `d1703006` | a failed trial keeps the props its render had |
+| source stamp | `02b7d037` | regular files only, not followed, bytes bounded, paths relative to the mod |
+| staging file, lost layout update, `.error` links | `b62cc76e` | `create_new`, a recheck of the layout before it is replaced, links replaced not followed |
+| a focused name field on a moved row | `4631d7f9` | ended as Escape ends it; no Kit-side test |
+| `drawn()`, the quit summary, wording | `bd754fdd`, `a4999594`, `bf340e67` | |
+| per-frame hit tests | `5be7be8f` | a debug timing line only; no sound way to skip frames was found, and nothing was measured |
+
+`kit/view/field.rs` is 413 lines and `specular-mods/src/set.rs` 404.
+
+Verification at `5be7be8f`, run alone: fmt and clippy clean;
+`cargo test --workspace` 423 passed, 0 failed; `run.sh` 65; `run.sh --cli`
+20, the real error log not newer than the marker; tsc exit 0;
+`shipped.sh` 99 as the baseline. No `run.sh --kit` scenario: the screen
+is still locked. The list owed is the one under round four.
