@@ -32,17 +32,20 @@ key r
 expect tool shape
 tool select
 
-# the menu's Rename: Escape puts the old name back, and the keys go back
-# to the canvas
+# the menu's Rename opens the row's field without switching to its
+# canvas: Escape puts the old name back, the keys go back to the canvas,
+# and Plans is still the one shown
 control sidebar.canvas.3.menu.rename
 expect editing-in sidebar.canvas.3.name Canvas 3
 type Scratch
 expect editing-in sidebar.canvas.3.name Scratch
 key escape
-expect canvas Canvas 3
+expect canvas Plans
 key r
 expect tool shape
 tool select
+control sidebar.canvas.3
+expect canvas Canvas 3
 
 # a name another canvas of the project has is refused, and so is none
 double-control sidebar.canvas.3
@@ -92,4 +95,4 @@ expect canvas Drafts
 control sidebar.canvas.1
 expect canvas Canvas 1
 expect count entities 165
-expect undo none
+undo-to-start
