@@ -203,5 +203,12 @@ fn a_rename_never_reaches_the_canvas_that_took_its_rows_place() {
         None,
         "Later's field is not asked for"
     );
+    // A shell already typing in that field ends it as Escape does.
+    app.send(Event::FieldClosed(ControlId::new("sidebar.canvas.3.name")));
+    assert!(app.app().text_edit().is_none(), "the edit ended");
+    let names: Vec<String> = (sidebar(app.app()).canvases.iter())
+        .map(|row| row.label.clone())
+        .collect();
+    assert_eq!(names, ["Home", "Two", "Later", "Ideas"], "no name changed");
     app.assert_undo_returns_to_start();
 }

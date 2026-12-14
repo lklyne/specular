@@ -134,15 +134,32 @@ fn end(id: &ControlId, how: End, cx: &mut App) {
     });
 }
 
+/// Whether `id` is a row's name field the app no longer renames in: the
+/// edit ended, or the row now holds another canvas.
+fn orphaned(id: &ControlId) -> bool {
+    in_a_row(id)
+        && canvas::with(|canvas| specular_interact::renaming_field(canvas.runtime.app()))
+            .flatten()
+            .as_ref()
+            != Some(id)
+}
+
 /// The Kit input of `model`, made on first use and again whenever the
-/// model's value changed while nobody was typing in it.
+/// model's value changed while nobody was typing in it. A row's name
+/// field being typed in whose row no longer holds the canvas renamed is
+/// ended as Escape ends it, so the old name never shows on another row.
 fn input_of(model: &Field, window: &mut Window, cx: &mut App) -> Entity<InputState> {
     let held = cx.default_global::<Fields>().held.get(&model.id);
     let kept = held.map(|held| (held.input.clone(), held.model == *model));
-    if let Some((input, same)) = kept
-        && (same || input.read(cx).focus_handle(cx).is_focused(window))
-    {
-        return input;
+    if let Some((input, same)) = kept {
+        let focused = input.read(cx).focus_handle(cx).is_focused(window);
+        if same || (focused && !orphaned(&model.id)) {
+            return input;
+        }
+        if focused {
+            let id = model.id.clone();
+            cx.defer(move |cx| end(&id, End::Cancel, cx));
+        }
     }
     let value = SharedString::from(model.value.clone());
     let hint = (model.placeholder.as_ref()).map(|text| SharedString::from(text.to_string()));
