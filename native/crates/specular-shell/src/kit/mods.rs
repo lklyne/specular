@@ -179,10 +179,16 @@ impl Mods {
         copies.extend(self.background.iter().map(|name| ModCopy::background(name)));
         set.sync(&copies, window, cx);
         set.refresh(cx);
-        // A copy on trial renders out of sight in this frame; the next
-        // one settles it.
-        if !set.trials(cx).is_empty() {
-            window.on_next_frame(|window, _| window.refresh());
+        // A copy on trial renders in this frame, in its block or out of
+        // sight, and the next one settles it. One in a block not drawn
+        // renders only once it is, so the next frame is asked for only
+        // when one has rendered, not every frame until then.
+        if let Some(trials) = set.on_trial(cx) {
+            window.on_next_frame(move |window, cx| {
+                if trials.rendered(cx) {
+                    window.refresh();
+                }
+            });
         }
         let stand_ins = set.stand_ins();
         if self.stand_ins != stand_ins {
