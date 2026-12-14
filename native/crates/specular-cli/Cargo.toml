@@ -16,6 +16,8 @@ path = "src/main.rs"
 
 [dependencies]
 specular-api = { workspace = true }
+# The layout as the app reads it, to check `mod clone --use` against.
+specular-interact = { workspace = true }
 anyhow = { workspace = true }
 base64 = { workspace = true }
 # `preserve_order` prints an answer's keys in the order the app sent them.

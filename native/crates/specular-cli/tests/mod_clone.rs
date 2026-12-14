@@ -195,15 +195,25 @@ fn with_no_app_running_a_clone_finds_no_session() {
 #[test]
 fn a_clone_of_a_mod_the_layout_does_not_name_goes_in_its_place() {
     let home = home("place");
+    let manifest = |place: &str| json!({ "api": 1, "title": "Dock", "place": place });
     let dock = home.join("mods/dock");
     std::fs::create_dir_all(&dock).expect("dock");
-    let manifest = json!({ "api": 1, "title": "Dock", "place": "canvas" });
-    std::fs::write(dock.join("mod.json"), manifest.to_string()).expect("mod.json");
+    std::fs::write(dock.join("mod.json"), manifest("toolbar").to_string()).expect("mod.json");
     let out = clone(&home, &["dock", "--use"]);
     assert!(out.status.success(), "{out:?}");
     let layout = read(&home.join("layouts/custom.json"));
-    let canvas = &layout["children"][1]["children"][1];
-    assert_eq!(canvas["content"], json!({ "mod": "my-dock" }), "{layout}");
+    let toolbar = &layout["children"][1]["children"][0];
+    let content = json!({ "mod": "my-dock", "props": { "hidden": [] } });
+    assert_eq!(toolbar["content"], content, "{layout}");
+    // In the canvas's place the app could not read the layout, so nothing
+    // is written.
+    let _ = std::fs::remove_dir_all(home.join("mods/my-dock"));
+    let _ = std::fs::remove_file(home.join("layouts/custom.json"));
+    std::fs::write(dock.join("mod.json"), manifest("canvas").to_string()).expect("mod.json");
+    let out = clone(&home, &["dock", "--use"]);
+    assert!(!out.status.success(), "{out:?}");
+    assert!(said(&out).contains("The app cannot read"), "{}", said(&out));
+    assert!(!home.join("mods/my-dock").exists() && untouched(&home));
     let _ = std::fs::remove_dir_all(&home);
 }
 
@@ -264,6 +274,15 @@ fn with_the_environment_naming_nothing_the_running_app_gets_the_clone() {
         said(&out)
     );
     assert_eq!(app.paths(), ["/mods"]);
+    // A relative config folder made absolute keeps its `..`.
+    let climbing = (
+        200,
+        json!({ "mods": [], "folder": app_home.join("themes/../mods") }),
+    );
+    FakeApp::start(routes(climbing, &json!({})), &scratch.join("app.json"));
+    let out = clone_with(&scratch, &vars, &["tabs", "row"]);
+    assert!(out.status.success(), "{out:?}");
+    assert!(app_home.join("mods/row").is_dir(), "{}", said(&out));
     let _ = std::fs::remove_dir_all(&scratch);
     let _ = std::fs::remove_dir_all(&app_home);
 }
@@ -313,6 +332,8 @@ fn an_app_that_does_not_say_where_its_mods_are_writes_nothing() {
     std::fs::create_dir_all(elsewhere.join("mods")).expect("another folder");
     std::os::unix::fs::symlink(elsewhere.join("mods"), home.join("layouts/mods"))
         .expect("a linked mods folder");
+    std::fs::create_dir_all(elsewhere.join("inner")).expect("a folder beside it");
+    std::os::unix::fs::symlink(elsewhere.join("inner"), home.join("hop")).expect("a link");
     let folder = |path: PathBuf| (200, json!({ "mods": [], "folder": path }));
     let answers = [
         (500, json!({ "error": "broken" })),
@@ -321,7 +342,9 @@ fn an_app_that_does_not_say_where_its_mods_are_writes_nothing() {
         folder(home.join("themes")),
         folder(home.join("missing/mods")),
         folder(home.join("layouts/mods")),
-        folder(home.join("themes/../mods")),
+        // Read lexically this is the home's own mods folder, but the
+        // link leads `..` to the other one.
+        folder(home.join("hop/../mods")),
         folder(home.join("mods/tabs/mod.json")),
     ];
     for answer in answers {
@@ -525,4 +548,38 @@ fn use_succeeds_only_when_the_shown_layout_binds_the_clone() {
         let _ = std::fs::remove_dir_all(app_home);
     }
     let _ = std::fs::remove_dir_all(scratch);
+}
+
+#[test]
+fn use_on_a_region_shaped_layout_checks_the_tree_the_app_reads() {
+    // A layout in the five-region shape is read by the app as the classic
+    // tree, so the clone shows in a block there, not at the file's top.
+    for from in ["tabs", "toolbar", "toast"] {
+        let scratch = home(&format!("legacy-{from}"));
+        let app_home = home(&format!("legacy-{from}-home"));
+        let legacy = |name: &str| json!({ from: { "mod": name } }).to_string();
+        std::fs::write(app_home.join("layouts/custom.json"), legacy(from)).expect("layout");
+        let read_as = specular_interact::chrome::Layout::parse(&legacy(&format!("my-{from}")))
+            .expect("the app reads it");
+        let shown: Value = serde_json::from_str(&read_as.to_text()).expect("JSON");
+        FakeApp::start(
+            routes(mods_in(&app_home), &shown),
+            &scratch.join("app.json"),
+        );
+        let vars = [("SPECULAR_DISCOVERY_FILE", scratch.join("app.json"))];
+        let out = clone_with(&scratch, &vars, &[from, "--use"]);
+        let said = said(&out);
+        assert!(out.status.success(), "{from}: {said}");
+        assert!(
+            said.contains(&format!("now shows the `custom` layout with `my-{from}`")),
+            "{from}: {said}"
+        );
+        assert_eq!(
+            read(&app_home.join("layouts/custom.json")),
+            serde_json::from_str::<Value>(&legacy(&format!("my-{from}"))).expect("JSON"),
+            "the file keeps its shape"
+        );
+        let _ = std::fs::remove_dir_all(scratch);
+        let _ = std::fs::remove_dir_all(app_home);
+    }
 }

@@ -19,7 +19,7 @@
 //! app": falling back to the standard home would write into the person's
 //! real installation. Only `SPECULAR_NATIVE_CONFIG_DIR` says where to go
 //! then. A running app's mods folder is checked before its parent is taken
-//! as the home: an absolute, plain path to a real `mods` folder, not a link.
+//! as the home: an absolute path to a real `mods` folder, not a link.
 
 use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
@@ -130,25 +130,50 @@ fn running_app() -> Result<Running, String> {
 }
 
 /// The home holding `folder`, the mods folder an app reported: an
-/// absolute path of plain segments ending in `mods`, a folder there and
-/// not a link, whose parent is then the home.
+/// absolute path ending in `mods`, a folder there and not a link, whose
+/// parent is then the home. The app reports a relative config folder made
+/// absolute but not resolved, so `..` may be in it: it is taken away
+/// lexically, and only when the folder that leaves is the one the file
+/// system reaches, so no `..` steps back out of a link.
 fn app_home(folder: Option<&str>) -> Result<PathBuf, String> {
-    let Some(folder) = folder.map(Path::new) else {
+    let Some(reported) = folder.map(Path::new) else {
         return Err("The running app named no mods folder in GET /mods".to_owned());
     };
-    let plain = folder.is_absolute()
-        && (folder.components())
-            .all(|part| matches!(part, Component::RootDir | Component::Normal(_)));
+    let folder = lexical(reported);
+    let through_links = |path: &Path| path.canonicalize().ok();
+    let plain = reported.is_absolute()
+        && folder.as_ref().is_some_and(|folder| {
+            through_links(folder).is_some() && through_links(folder) == through_links(reported)
+        });
+    let folder = folder.unwrap_or_else(|| reported.to_path_buf());
     let named_mods = folder.file_name().is_some_and(|name| name == "mods");
-    let real_folder = std::fs::symlink_metadata(folder).is_ok_and(|meta| meta.is_dir());
+    let real_folder = std::fs::symlink_metadata(&folder).is_ok_and(|meta| meta.is_dir());
     match folder.parent() {
         Some(home) if plain && named_mods && real_folder => Ok(home.to_path_buf()),
         _ => Err(format!(
             "The running app named {} as its mods folder, which is not an absolute path to a \
              `mods` folder",
-            folder.display()
+            reported.display()
         )),
     }
+}
+
+/// `path` with each `.` dropped and each `..` taking away the segment
+/// before it, or `None` when a `..` would climb above the root.
+fn lexical(path: &Path) -> Option<PathBuf> {
+    let mut plain = PathBuf::new();
+    for part in path.components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if !plain.pop() || plain.as_os_str().is_empty() {
+                    return None;
+                }
+            }
+            Component::Prefix(_) | Component::RootDir | Component::Normal(_) => plain.push(part),
+        }
+    }
+    Some(plain)
 }
 
 /// The home `SPECULAR_NATIVE_CONFIG_DIR` names.
@@ -215,6 +240,39 @@ impl Binding {
             }
         };
         node.get("content")?.get("mod")?.as_str()
+    }
+}
+
+/// Every place the layout `file` shows the mod `name`: its overlays by
+/// name, then the blocks of its tree, by id or else by place.
+pub(crate) fn bindings_of(file: &Value, name: &str) -> Vec<Binding> {
+    let mut found: Vec<Binding> = (file.as_object().into_iter().flatten())
+        .filter(|(_, node)| node.get("mod").and_then(Value::as_str) == Some(name))
+        .map(|(key, _)| Binding::Overlay(key.clone()))
+        .collect();
+    blocks_showing(file, name, &mut Vec::new(), &mut found);
+    found
+}
+
+/// Adds each block under `node`, which is at `path`, that shows `name`.
+fn blocks_showing(node: &Value, name: &str, path: &mut Vec<usize>, found: &mut Vec<Binding>) {
+    if node
+        .get("content")
+        .and_then(|content| content.get("mod"))
+        .and_then(Value::as_str)
+        == Some(name)
+    {
+        let id = node.get("id").and_then(Value::as_str);
+        found.push(id.map_or_else(
+            || Binding::Unnamed(path.clone()),
+            |id| Binding::Block(id.to_owned()),
+        ));
+    }
+    let children = node.get("children").and_then(Value::as_array);
+    for (at, child) in children.into_iter().flatten().enumerate() {
+        path.push(at);
+        blocks_showing(child, name, path, found);
+        path.pop();
     }
 }
 
