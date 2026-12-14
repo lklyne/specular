@@ -3,8 +3,10 @@
 //! and loaded once its files are fixed, with that file taken away; a save
 //! that breaks a running mod keeps it running and writes the file too
 //! (`load`). A sidebar block whose mod never loaded and drew shows the
-//! shipped sidebar (`stand_in`).
+//! shipped sidebar (`stand_in`). One build handles each command through
+//! edits, failures, removal and interrupted writes (`lifecycle`).
 
+mod lifecycle;
 mod load;
 mod stand_in;
 
