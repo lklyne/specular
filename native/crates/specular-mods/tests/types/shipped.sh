@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The shipped mods `star`, `status` and `dock` type-checked against the
-# checked-in specular.d.ts, as their folders are in an app home, with the
-# number of diagnostics held to a recorded baseline. It catches a change to
+# checked-in specular.d.ts, as their folders are in an app home, with their
+# diagnostics held to a recorded baseline. It catches a change to
 # specular.d.ts that breaks a real mod, which the fixtures beside this
 # script (jsconfig.json) cannot see.
 #
@@ -12,6 +12,7 @@
 #   MOD_CHECK=path  a built specular-mod-check (default: build it with
 #                   cargo and use target/debug/specular-mod-check)
 #   KEEP=1          keep the scratch folder (tsc.out, the tsconfig) to read
+#   UPDATE=1        write what tsc found as the new shipped.baseline
 #
 # These mods are checked as the host checks them: `strictNullChecks` off
 # (the jsconfig.json gpui-shell writes), against the `gpui-kit` declarations
@@ -21,12 +22,15 @@
 #
 # The mods have diagnostics of their own that are not this check's to fix
 # (untyped callback parameters, a colour string where a `#rrggbb` literal
-# type is wanted). It fails when the count rises above BASELINE: read the
-# new ones in the printed list. When it falls, lower BASELINE to match.
+# type is wanted). shipped.baseline records how many each file has of each
+# code; it fails on any other count, so a new error is not hidden by one
+# that went. UPDATE=1 rewrites the baseline. It fails too when tsc could
+# not run, printed something other than diagnostics, or reported a
+# configuration error (TS5xxx, TS6xxx, TS18xxx).
 # Not run in CI: it needs a Rust build for the gpui-kit declarations.
 set -euo pipefail
 
-BASELINE=99
+BASELINE="$(cd "$(dirname "$0")" && pwd)/shipped.baseline"
 MODS=(star status dock)
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -88,20 +92,35 @@ cat > "$work/tsconfig.json" <<JSON
 }
 JSON
 
-(cd "$work" && npx --yes -p typescript@5.8.3 tsc -p tsconfig.json > "$work/tsc.out" 2>&1) || true
-count="$(grep -c 'error TS' "$work/tsc.out" || true)"
-if ! grep -q 'error TS' "$work/tsc.out" && [[ -s "$work/tsc.out" ]]; then
-  echo "tsc did not run:" >&2
-  cat "$work/tsc.out" >&2
+status=0
+(cd "$work" && npx --yes -p typescript@5.8.3 tsc -p tsconfig.json > "$work/tsc.out" 2>&1) || status=$?
+# tsc exits 0 clean, 1 or 2 with diagnostics; anything else, or output
+# that is not diagnostics, is a compiler that did not check the mods.
+diagnostic='^[^ (][^(]*\([0-9]+,[0-9]+\): error TS[0-9]+: '
+if (( status > 2 )) || { (( status != 0 )) && ! grep -Eq "$diagnostic" "$work/tsc.out"; } \
+  || grep -Ev "$diagnostic|^[[:space:]]|^$" "$work/tsc.out" | grep -q .; then
+  echo "tsc did not check the mods (exit $status):" >&2
+  sed "s#$work/##" "$work/tsc.out" >&2
   exit 2
 fi
-if (( count > BASELINE )); then
+if grep -Eq 'error TS(5|6|18)[0-9]{3}:' "$work/tsc.out"; then
+  echo "tsc reported a configuration error:" >&2
+  grep -E 'error TS(5|6|18)[0-9]{3}:' "$work/tsc.out" | sed "s#$work/##" >&2
+  exit 2
+fi
+# Each file and code with how many diagnostics it has, sorted.
+grep -E "$diagnostic" "$work/tsc.out" \
+  | sed -E 's/^([^(]+)\([0-9]+,[0-9]+\): error (TS[0-9]+): .*/\1 \2/' \
+  | LC_ALL=C sort | uniq -c | awk '{ print $2, $3, $1 }' > "$work/found"
+if [[ -n "${UPDATE:-}" ]]; then
+  cp "$work/found" "$BASELINE"
+  echo "wrote $BASELINE"
+  exit 0
+fi
+if ! diff -u "$BASELINE" "$work/found" > "$work/diff"; then
   sed "s#$work/##" "$work/tsc.out"
-  echo "FAIL: ${MODS[*]} have $count diagnostics against specular.d.ts, more than the $BASELINE recorded" >&2
+  cat "$work/diff"
+  echo "FAIL: ${MODS[*]} have other diagnostics against specular.d.ts than $BASELINE records (- recorded, + now). Fix the new ones; when ones go, run again with UPDATE=1." >&2
   exit 1
 fi
-if (( count < BASELINE )); then
-  echo "pass: $count diagnostics, fewer than the $BASELINE recorded; lower BASELINE in $0 to $count"
-else
-  echo "pass: $count diagnostics, the $BASELINE recorded"
-fi
+echo "pass: $(awk '{ n += $3 } END { print n }' "$work/found") diagnostics, each file and code as $BASELINE records"

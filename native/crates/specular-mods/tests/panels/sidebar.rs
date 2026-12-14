@@ -276,6 +276,8 @@ fn a_row_still_switches_after_the_canvases_head_folds(cx: &mut TestAppContext) {
         (&row["id"], &row["active"]),
         (&json!("sidebar.canvas.2"), &json!(true))
     );
+    assert!(!app.app().can_undo(), "a fold and a switch are no edit");
+    app.assert_undo_returns_to_start();
 }
 
 #[gpui::test]

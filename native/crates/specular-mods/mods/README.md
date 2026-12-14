@@ -47,20 +47,24 @@ are there too, such as `URL` (`new URL(text).hostname`).
 
 ## Changing things safely
 
-- Edits apply at once. If a mod is invalid, the app keeps the last good
-  build running and writes why to `mods/<name>.error`. Check after every
-  edit.
+- Edits apply at once. A save that does not load (a syntax error, say)
+  leaves the build that last loaded running and writes why to
+  `mods/<name>.error`. A save
+  that loads takes over at once, even if its `render` then throws: the
+  block shows that error, and no `.error` is written for it. Check after
+  every edit.
 - A mod that never loaded shows why in its block, except in the block
-  with id `sidebar`. There, if your mod fails to load or its first
+  with id `sidebar`, and is tried again when its files or the props the
+  layout gives it change. There, if your mod fails to load or its first
   `render` throws, the shipped sidebar is drawn instead, with the shipped
   layout's props (not yours) and a notice naming your mod and its
   `.error` file. A save that loads is first rendered out of sight: only
   when that render returns without throwing does your mod replace the
   shipped sidebar and the notice and `.error` go. If it throws, the
   shipped sidebar stays and `.error` says why. Once your mod has drawn
-  there, it has no stand-in: a save that fails to load keeps the last
-  good build, as above, and one that loads but throws in `render` shows
-  that error in the block.
+  there, it has no stand-in: a save that fails to load keeps the build
+  that last loaded, as above, and one that loads but throws in `render`
+  shows that error in the block.
 - `specular mod check <mod folder>` loads a mod once with no window and
   renders it. Never call a mod done without a passing check; also try it in
   the app.

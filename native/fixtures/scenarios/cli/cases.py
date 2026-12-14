@@ -21,8 +21,6 @@ import urllib.request
 CLI, SPACE = sys.argv[1], sys.argv[2]
 ONLY = set(sys.argv[3:])
 DISCOVERY = os.environ["SPECULAR_DISCOVERY_FILE"]
-# The running app's log, which run.sh writes.
-APP_LOG = os.environ.get("CLI_APP_LOG")
 # run.sh's scratch folder, which holds the space and is removed after the
 # run: every folder a case makes goes in it.
 RUN_DIR = os.path.realpath(os.path.dirname(SPACE))
@@ -681,14 +679,11 @@ def commands_lists_the_registry_and_run_runs_one_by_name():
     refused("usage: specular run", "run")
     refused("the window's own", "run", "app.quit")
 
-    # A name no control has and no mod marks is refused with the controls
-    # there are, and no click on a mod's mark is attempted for it.
+    # A name no control has and no mod marks is refused, exit 1, with the
+    # controls there are. Whether a click was delivered is not seen here:
+    # delivery is asynchronous and logs nothing when it lands.
     missing = refused("no control `nosuch.mark` is shown; these are: ", "run", "control.press", '{"id":"nosuch.mark"}')
     check("tool.select" in missing.err, f"the refusal lists the controls: {missing.err}")
-    if APP_LOG:
-        with open(APP_LOG, errors="replace") as f:
-            clicks = [line for line in f if "control.press" in line]
-        equal(clicks, [], "the app's log about clicking a mod's mark")
 
 
 
@@ -772,7 +767,11 @@ def mod_clone_writes_only_where_it_is_sure():
         check(not os.path.exists(path), f"{path} is there before the case; the case stops here")
 
     # What this case made, the only things it removes: each path was
-    # checked absent above and is recorded once a step has made it.
+    # checked absent above and is recorded once a step has made it. That a
+    # path there after the step is the step's own rests on the folder being
+    # private: run.sh makes the config folder new for this run (mktemp),
+    # the check above found the app using it, and nothing but this app and
+    # this case writes there.
     created = []
     work = scratch_folder()
     shown = ok("state", "layout")["name"]
@@ -825,7 +824,8 @@ def mod_clone_writes_only_where_it_is_sure():
         equal(os.listdir(elsewhere), [], "nothing in the folder the environment named")
 
         # A `custom` the app shows but can no longer read stays shown as it
-        # was, without the clone; --use says so rather than claim a switch.
+        # was; --use refuses before writing, as the app could not read the
+        # layout it would write either.
         with open(os.path.join(home, "themes", "default", "layout.json")) as f:
             shipped = json.load(f)
         making(custom, lambda: write_json(custom, shipped))
@@ -842,9 +842,10 @@ def mod_clone_writes_only_where_it_is_sure():
         check(os.path.exists(custom_error), "the app wrote custom.error beside the unreadable layout")
         ran = making(
             clones["e2e-stale"],
-            lambda: refused("does not name `e2e-stale`", "mod", "clone", "tabs", "e2e-stale", "--use", env=unset),
+            lambda: refused("The app cannot read", "mod", "clone", "tabs", "e2e-stale", "--use", env=unset),
         )
         check("now shows" not in ran.out, f"no claim it switched:\n{ran.out}")
+        check(not os.path.exists(clones["e2e-stale"]), "no clone is written")
         check(not binds("e2e-stale"), "the app shows the stale layout")
 
         # A custom layout the app reads is shown with the clone in it.

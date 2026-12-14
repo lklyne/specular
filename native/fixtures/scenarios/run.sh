@@ -115,8 +115,18 @@ for name in "$@"; do
         cef)
             sed "s#{site}#$site#g" "$script" > "$run/$name.txt"
             canvas=$(canvas_of "$script")
-            (cd "$run" && "$app" --source cef --snapshot-size 1400x800 \
-                --script "$run/$name.txt" "$canvas" 2>"$log") ;;
+            # With no profile CEF keeps its root in TMPDIR
+            # (specular-cef/src/source/start.rs), and Chromium makes its
+            # sockets under it: a path in the run folder can pass macOS's
+            # 104-byte socket limit, so the run gets a short folder of its
+            # own under /private/tmp, removed after.
+            cef_tmp=$(mktemp -d /private/tmp/spc.XXXXXX) || exit 2
+            (cd "$run" && TMPDIR="$cef_tmp" SPECULAR_ERROR_LOG="$run/errors.log" \
+                "$app" --source cef --snapshot-size 1400x800 \
+                --script "$run/$name.txt" "$canvas" 2>"$log")
+            status=$?
+            case $cef_tmp in /private/tmp/spc.?*) rm -rf "$cef_tmp" ;; esac
+            (exit $status) ;;
         kit)
             # The window saves into the canvas it opens and keeps its state
             # beside it, so it opens a copy, with the files the canvas names.

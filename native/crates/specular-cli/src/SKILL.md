@@ -182,8 +182,10 @@ Then run what you built (`specular run tool.set '{"tool":"<mod>/<tool>"}'`,
 `shot`; don't claim a visual check you haven't made. `control.press`
 presses the app's own controls (the ids in the panel keys) from the
 models, and a button a mod draws once it carries a `control` mark
-(`Icon.new(id, { control: "<mod>.<name>", ... })`): the window clicks it
-where it is drawn and its own handler runs. To check a mod's button,
+(`Icon.new(id, { control: "<mod>.<name>", ... })`): the window clicks the
+middle of the mark where it is drawn. The window cannot tell which element
+that click reaches, so the button's own handler runs only when the mark is
+on its glyph and nothing over it takes clicks. To check a mod's button,
 `specular run control.press '{"id":"<mod>.<name>"}'`, then read the key its
 handler changes with `specular state <key>`: the reply comes before the
 click, and a click is dropped (the app's log says why) if the marks drawn

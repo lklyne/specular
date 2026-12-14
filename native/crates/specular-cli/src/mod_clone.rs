@@ -224,6 +224,18 @@ fn fill_block(node: &mut Map<String, Value>, id: &str, to: &str) -> bool {
     children(node).any(|(_, child)| fill_block(child, id, to))
 }
 
+/// Refuses a folder a clone writes into that is a link: what it writes
+/// would land wherever the link leads, out of the home.
+fn not_a_link(folder: &Path) -> Result<(), String> {
+    match std::fs::symlink_metadata(folder) {
+        Ok(meta) if meta.file_type().is_symlink() => Err(format!(
+            "{} is a link. Nothing was written: a clone goes only into the home's own folders.",
+            folder.display()
+        )),
+        Ok(_) | Err(_) => Ok(()),
+    }
+}
+
 /// Copies the mod `from` in `home`'s mods folder to `to`, marks the copy
 /// as cloned from `from`, and with `use_it` points the layout at it.
 fn clone_mod(home: &Path, from: &str, to: &str, use_it: bool) -> Result<Cloned, String> {
@@ -233,6 +245,10 @@ fn clone_mod(home: &Path, from: &str, to: &str, use_it: bool) -> Result<Cloned, 
         ));
     }
     let mods = home.join("mods");
+    not_a_link(&mods)?;
+    if use_it {
+        not_a_link(&home.join("layouts"))?;
+    }
     let (source, plain) = match from.split_once('/') {
         Some((theme, name)) => (
             home.join("themes").join(theme).join("mods").join(name),

@@ -70,7 +70,7 @@ pid=$!
 for _ in $(seq 1 150); do [[ -s "$SPECULAR_DISCOVERY_FILE" ]] && break; sleep 0.2; done
 [[ -s "$SPECULAR_DISCOVERY_FILE" ]] || { echo "the app wrote no discovery file; see $out/app.log" >&2; exit 2; }
 
-CLI_APP_LOG="$out/app.log" python3 "$here/cases.py" "$cli" "$work/space" "$@" | tee "$out/transcript.txt"
+python3 "$here/cases.py" "$cli" "$work/space" "$@" | tee "$out/transcript.txt"
 status=${PIPESTATUS[0]}
 grep -E "panicked" "$out/app.log" && status=1
 exit "$status"

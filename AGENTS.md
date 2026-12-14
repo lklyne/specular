@@ -39,8 +39,10 @@ Event -> update(&mut App, Event) -> Vec<Effect>     pure, no I/O
 - `specular-doc` owns the typed `Document`; every change is a `Command` whose
   inverse is the undo step.
 - `specular-interact` owns `App`, `Event`, `Effect`, `Tool`, `Gesture` and `update`.
-- Only the shell crates and `specular-cef` do I/O. Everything else runs in tests
-  with no window, GPU or CEF.
+- The pure crates (`specular-core`, `-doc`, `-agent`, `-sync`, `-interact`,
+  `-scene`, `-api`) do no GPU, window, CEF or file I/O. `specular-shell`,
+  `specular-cef`, the mod host (`specular-mods`, `specular-mod-check`) and
+  `specular-cli` do. Everything pure runs in tests with no window, GPU or CEF.
 
 ## Terminology
 
