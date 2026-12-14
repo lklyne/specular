@@ -87,6 +87,6 @@ Specular is the Rust app under `native/` (start with [`native/README.md`](../nat
 Subdirectories (see files within for detail, not indexed individually here):
 
 - `adr/` — architecture decision records; see ADRs section above.
-- `agents/` — agent-facing process docs (issue tracker usage, triage labels, domain-doc conventions).
+- `agents/` — agent-facing process docs (issue tracker usage, triage labels, domain-doc conventions, and `recurring-mistakes.md`: the check or instruction that holds each mistake that recurred).
 - `plans/` — in-flight and historical implementation plans for specific features/refactors.
 - `orchestrator/` — journal and operating rules for the AFK/orchestrator agent workflow.
