@@ -23,7 +23,8 @@ drawn by then), lifts a button a script left down before the next press,
 waits for a step's images and Documents, reads a relative `drop` path from
 the canvas's folder, opens its copy of the canvas as `Canvas 1.canvas`,
 leaves keys to the input method while a composition runs, reads a Kit
-field's text for `expect editing`, and starts no real agent. After each
+field's text for `expect editing` (the app's edit when no Kit field has
+the keys), and starts no real agent. After each
 step it waits until the step's events are handled and a frame begun after
 them is painted; a wait that runs out is a `specular:` line naming the
 step, and the `pass` line counts them (`3 settle timeouts`) without failing
@@ -43,6 +44,11 @@ show when it fails or with `-- --nocapture`. A script that runs no step
 `SCENARIO` that matches no name fails. With no GPU adapter it attempts
 none and prints a `SKIPPED:` line; `SCENARIOS_REQUIRED=1` (set in CI)
 makes that a failure.
+
+`expect editing-in FIELD TEXT` is the strict window-only form: it holds
+only when the Kit's input with the keys is the field named FIELD and holds
+TEXT; nothing after the name is an empty field. A headless run skips it
+with the other window steps.
 
 Headless runs use the synthetic pages and draw no panels: a
 `control NAME` step presses the control from the models. Steps only a

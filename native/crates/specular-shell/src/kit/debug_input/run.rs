@@ -1,7 +1,9 @@
 //! Doing one step of a script in the live window.
 
+mod check;
 mod pointer;
 
+use self::check::{check_step, editing_in};
 use self::pointer::{lift, locate, mouse, point, pointer};
 
 use std::cell::Cell;
@@ -12,9 +14,9 @@ use std::time::Duration;
 
 use glam::Vec2;
 use gpui_kit::{AnyWindowHandle, AsyncApp};
-use specular_doc::{Document, EdgeId, EntityId, ItemId};
+use specular_doc::{EdgeId, EntityId, ItemId};
 use specular_interact::{Action, ControlId, Event, SidebarAction};
-use specular_shell::script::{self, Checks, Expect, PanelStep};
+use specular_shell::script::{self, Checks, PanelStep};
 
 use super::events::{self, LEFT_DOWN, LEFT_UP};
 use super::steps::{self, Do, Place};
@@ -31,9 +33,6 @@ const CONTROL_POLL: Duration = Duration::from_millis(40);
 const HOVER: Duration = Duration::from_millis(150);
 /// How many times a control that keeps moving is followed before the click.
 const HOVER_TRIES: usize = 4;
-
-/// More undo steps than any script makes.
-const UNDO_LIMIT: usize = 10_000;
 
 /// How often a `pan` scrolls: a 120 Hz display's refresh.
 const REFRESH: Duration = Duration::from_micros(8333);
@@ -108,65 +107,12 @@ fn state(window: AnyWindowHandle, cx: &mut AsyncApp) -> String {
     out
 }
 
-/// Runs `check` on the app. With no canvas there is nothing to check.
-fn checked(
-    check: impl FnOnce(&specular_interact::App) -> anyhow::Result<()>,
-) -> Result<(), String> {
-    canvas::with(|canvas| check(canvas.runtime.app()))
-        .ok_or("there is no canvas")?
-        .map_err(|error| format!("{error:#}"))
-}
-
-/// Undoes until nothing is left, then checks the canvas is the start.
-fn undo_to_start(checks: &Checks, except: &[String]) -> Result<(), String> {
-    for _ in 0..UNDO_LIMIT {
-        let more = canvas::with(|canvas| canvas.runtime.app().can_undo()).unwrap_or(false);
-        if !more {
-            break;
-        }
-        canvas::dispatch(Event::Action(Action::Undo));
-    }
-    checked(|app| checks.back_at_start(app, except))
-}
-
-/// Does a step that checks the app or remembers its canvas. `typed` is
-/// the Kit field being typed in, if one is.
-fn check_step(
-    step: Do,
-    checks: &mut Checks,
-    typed: Option<(ControlId, String)>,
-) -> Result<(), String> {
-    match step {
-        Do::Expect(Expect::Editing(wanted)) if let Some((_, typed)) = typed => {
-            typed_is(&typed, wanted)
-        }
-        Do::Expect(expect) => checked(|app| checks.check(app, &expect)),
-        Do::Mark(name) => canvas::with(|canvas| checks.mark(canvas.runtime.app(), &name))
-            .ok_or("there is no canvas")?
-            .map_err(|error| format!("{error:#}")),
-        Do::Reopen => reopen(),
-        Do::UndoToStart(except) => undo_to_start(checks, &except),
-        // `step` hands over only the steps above.
-        _ => Ok(()),
-    }
-}
-
 /// Sends the event a panel step stands for, read against the app now.
 fn panel(step: &PanelStep) -> Result<(), String> {
     let event = canvas::with(|canvas| step.event(canvas.runtime.app()))
         .ok_or("there is no canvas")?
         .map_err(|error| format!("{error:#}"))?;
     canvas::dispatch(event);
-    Ok(())
-}
-
-/// Writes the canvas as a save would and opens what was written.
-fn reopen() -> Result<(), String> {
-    let text = canvas::with(|canvas| canvas.runtime.canvas_text())
-        .ok_or("there is no canvas")?
-        .map_err(|error| format!("{error:#}"))?;
-    let document = Document::from_canvas_str(&text).map_err(|error| error.to_string())?;
-    canvas::dispatch(Event::DocumentOpened(Box::new(document)));
     Ok(())
 }
 
@@ -228,19 +174,6 @@ async fn hover_or_hold(step: Do, cx: &AsyncApp) -> Result<(), String> {
         .map_err(|error| error.to_string())?;
     eprintln!("specular: `{name}` is not drawn; nothing to point at");
     Ok(())
-}
-
-/// What is being typed in a Kit field, checked against `expect editing`.
-/// The app hands a field's keys to the Kit and edits nothing itself, so
-/// the window's field is what a headless run's edit is.
-fn typed_is(typed: &str, wanted: Option<String>) -> Result<(), String> {
-    if wanted.as_deref() == Some(typed) {
-        return Ok(());
-    }
-    let wanted = wanted.unwrap_or_else(|| "none".to_owned());
-    Err(format!(
-        "editing is {typed} in a Kit field, expected {wanted}"
-    ))
 }
 
 /// The Kit field being typed in, and its text.
@@ -412,6 +345,7 @@ pub(super) async fn step(
                 .map_err(|error| format!("{error:#}"))?;
             write(&path, &text)?;
         }
+        Do::EditingIn(field, text) => editing_in(&field, &text, typed_field(window, cx))?,
         step @ (Do::Expect(_) | Do::Mark(_) | Do::Reopen | Do::UndoToStart(_)) => {
             check_step(step, checks, typed_field(window, cx))?;
         }

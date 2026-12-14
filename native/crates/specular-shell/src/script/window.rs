@@ -8,7 +8,7 @@ use anyhow::bail;
 use glam::Vec2;
 use specular_core::Modifiers;
 
-use super::words::{NO_MODIFIERS, modifiers, number, point};
+use super::words::{NO_MODIFIERS, modifiers, number, point, unescaped};
 
 /// A step only a window can do.
 #[derive(Debug, Clone, PartialEq)]
@@ -58,6 +58,17 @@ pub enum WindowStep {
     /// window draws it, such as a sidebar row's double click that renames
     /// it. One that is not drawn fails: the models have no double click.
     DoubleControl(String),
+    /// `expect editing-in FIELD [TEXT]`: the Kit's own input that has the
+    /// keys is the field named FIELD, holding TEXT, escaped as `expect
+    /// editing` writes it; nothing after the name is an empty field. Unlike
+    /// `expect editing`, the app's edit never stands in for the window's
+    /// field.
+    EditingIn {
+        /// The field's name, as the models name it.
+        field: String,
+        /// What it holds.
+        text: String,
+    },
     /// `quit`: ends the run.
     Quit,
 }
@@ -103,6 +114,11 @@ pub(super) fn step(verb: &str, rest: &str) -> anyhow::Result<Option<WindowStep>>
         ("menu-choose", _) => WindowStep::MenuChoose(text()?),
         ("accessibility", _) => WindowStep::Accessibility(path()?),
         ("double-control", [name]) => WindowStep::DoubleControl((*name).to_owned()),
+        ("expect", ["editing-in", field, ..]) => WindowStep::EditingIn {
+            field: (*field).to_owned(),
+            text: editing_in_text(rest, field),
+        },
+        ("expect", ["editing-in"]) => bail!("`expect editing-in` takes a field's name"),
         ("quit", []) => WindowStep::Quit,
         (
             "keycode" | "cmd-key" | "shift-key" | "keys" | "pan" | "resize-drag" | "swipe" | "drop"
@@ -112,6 +128,15 @@ pub(super) fn step(verb: &str, rest: &str) -> anyhow::Result<Option<WindowStep>>
         _ => return Ok(None),
     };
     Ok(Some(step))
+}
+
+/// What follows the field's name in `expect editing-in FIELD TEXT`.
+fn editing_in_text(rest: &str, field: &str) -> String {
+    let after = (rest.trim_start().strip_prefix("editing-in"))
+        .map(str::trim_start)
+        .and_then(|after| after.strip_prefix(field))
+        .unwrap_or_default();
+    unescaped(after.trim_start())
 }
 
 fn held(chord: &str) -> anyhow::Result<Modifiers> {

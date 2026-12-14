@@ -1,14 +1,17 @@
 # canvas: ../../kitchen-sink.canvas
-# A canvas renamed in its own sidebar row by a double click, or by pressing
-# its name field by name: the name is selected as the field opens, Return
-# keeps what was typed, Escape puts the old name back, a press elsewhere
-# keeps it, and a name another canvas of the project has, or none, is
-# refused. After Return and Escape a tool's
-# key reaches the canvas. Window only, with either sidebar:
+# A canvas renamed in its own sidebar row by each route, a double click,
+# the menu's Rename and its name field pressed by its name: the row's own
+# field has the keys with the name selected as it opens, Return keeps what
+# was typed, Escape puts the old name back, a press elsewhere keeps it, and
+# a name another canvas of the project has, or none, is refused. After
+# Return and Escape a tool's key reaches the canvas. `expect editing-in`
+# checks the field the window's keys are in, never the app's edit. Window
+# only, with either sidebar:
 #   fixtures/scenarios/run.sh --kit kit/sidebar-rename
 #   KIT_CONFIG=fixtures/scenarios/kit/sidebar-native fixtures/scenarios/run.sh --kit kit/sidebar-rename
 # The first is the default layout's sidebar mod, the second the app's own
-# panel. The menu's Rename is in ../sidebar.txt.
+# panel. The menu's Rename is pressed from the models when its menu is not
+# open, as in ../sidebar.txt.
 camera -2150,-1650,1
 key cmd+b
 expect sidebar on
@@ -17,23 +20,24 @@ control sidebar.add
 expect count canvases 3
 control sidebar.canvas.1
 
-# Return keeps what was typed over the selected name, and the keys go back
-# to the canvas
+# a double click: Return keeps what was typed over the selected name, and
+# the keys go back to the canvas
 double-control sidebar.canvas.2
-expect editing Canvas 2
+expect editing-in sidebar.canvas.2.name Canvas 2
 type Plans
-expect editing Plans
+expect editing-in sidebar.canvas.2.name Plans
 key enter
 expect canvas Plans
 key r
 expect tool shape
 tool select
 
-# Escape puts the old name back, and the keys go back to the canvas
-double-control sidebar.canvas.3
-expect editing Canvas 3
+# the menu's Rename: Escape puts the old name back, and the keys go back
+# to the canvas
+control sidebar.canvas.3.menu.rename
+expect editing-in sidebar.canvas.3.name Canvas 3
 type Scratch
-expect editing Scratch
+expect editing-in sidebar.canvas.3.name Scratch
 key escape
 expect canvas Canvas 3
 key r
@@ -42,25 +46,26 @@ tool select
 
 # a name another canvas of the project has is refused, and so is none
 double-control sidebar.canvas.3
-expect editing Canvas 3
+expect editing-in sidebar.canvas.3.name Canvas 3
 type Plans
-expect editing Plans
+expect editing-in sidebar.canvas.3.name Plans
 key enter
 expect canvas Canvas 3
 expect count canvases 3
 double-control sidebar.canvas.3
-expect editing Canvas 3
+expect editing-in sidebar.canvas.3.name Canvas 3
 type Z
-expect editing Z
+expect editing-in sidebar.canvas.3.name Z
 key backspace
+expect editing-in sidebar.canvas.3.name
 key enter
 expect canvas Canvas 3
 
 # a press on the canvas keeps the name
 double-control sidebar.canvas.3
-expect editing Canvas 3
+expect editing-in sidebar.canvas.3.name Canvas 3
 type Sketches
-expect editing Sketches
+expect editing-in sidebar.canvas.3.name Sketches
 click 900 600
 expect canvas Sketches
 key r
@@ -72,9 +77,9 @@ tool select
 # selected
 control sidebar.canvas.2
 control sidebar.canvas.2.name
-expect editing Plans
+expect editing-in sidebar.canvas.2.name Plans
 type Drafts
-expect editing Drafts
+expect editing-in sidebar.canvas.2.name Drafts
 key enter
 expect canvas Drafts
 key r
