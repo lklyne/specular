@@ -216,7 +216,12 @@ square under `radius: 0`, as every shipped panel mod does.
 throws when the name is unknown, the arguments are wrong or the command
 can't run now (`enabled` in `commands()`), and returns `{ok: true}` once the
 command is accepted: it takes effect just after the call returns, so read
-the state on the next render to see it (after `edit.select`, `selection`). A
+the state on the next render to see it (after `edit.select`, `selection`).
+A command whose work goes on outside the app is done only when a key says
+so: `share.generate` sets `busy` in `panels/share` until the link is made
+or the publish fails, and a `chat.send` thread's `running` stays true until
+the agent's run ends. Nothing tells a mod that an accepted command did
+nothing, so read the key that shows its result. A
 command that changes the canvas is one undo step. A control in a panel model
 is pressed with `run("control.press", { id })`, by the `id` beside it in the
 state, from the models: nothing is clicked, even where a mod marks the same
@@ -629,6 +634,22 @@ warning. A clean check says the `api` covers what it saw, not all the mod
 uses.
 A mod loads on an app of the same generation whose
 revision is at least its own.
+
+**Breaking changes and retirement.** Within a generation the surface only
+grows (ADR 0055): the command names and their arguments, the state keys
+and the fields of their values, the `specular` module's functions and host
+components, and the keys of `mod.json`. Growth is a new revision: a new
+name, a new optional argument, a new field in a value, a new kind in
+`canvas/items` (so give a `switch` over `kind` a default branch). A break
+is anything that makes a mod written for an older revision fail or do
+something else: a name removed or renamed, an argument or a field removed,
+an optional argument made required, a value's type or meaning changed,
+something accepted now refused. A break is a new generation, decided on
+purpose, and an app refuses a mod of another generation with a
+`<name>.error` saying so. So within a generation no name is retired: every
+name stays for as long as the generation does. There is one generation so
+far. How long a generation lasts once a second exists, and whether an app
+would run mods of two generations at once, are not decided.
 
 ## Shapes (API 1.4)
 
