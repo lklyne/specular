@@ -197,11 +197,12 @@ pub use page_state::{PageState, ScreenFit};
 pub use palette::{PaletteItem, PaletteMatch, PaletteRun, palette, search};
 pub use panel::PanelUi;
 pub use panel::{
-    Button, Caller, Choices, Control, ControlId, ControlsModel, Dropdown, DropdownOption,
-    DropdownSection, Entries, Face, Field, FieldSubmit, FieldWidth, Icon, Label, MenuTarget,
-    OptionLayout, PaintRole, Palette, ShareButton, SidebarButton, Stepper, Swatch, Swatches,
-    ThemeButton, Toggle, ToolButton, ToolbarModel, ToolbarSection, UnknownControl, ViewStrip,
-    ViewTab, context_menu, control_named, dock, tool_options, toolbar, view_strip,
+    Button, Caller, Choices, Control, ControlId, ControlsModel, DrawnControls, Dropdown,
+    DropdownOption, DropdownSection, Entries, Face, Field, FieldSubmit, FieldWidth, Icon, Label,
+    MAX_WAITING_CLICKS, MarkClick, MenuTarget, OptionLayout, PaintRole, Palette, ShareButton,
+    SidebarButton, Stepper, Swatch, Swatches, ThemeButton, Toggle, ToolButton, ToolbarModel,
+    ToolbarSection, UnknownControl, ViewStrip, ViewTab, context_menu, control_named, dock,
+    tool_options, toolbar, view_strip,
 };
 pub use physical_key::{PhysicalKey, mac_key_input};
 pub use place::{PlaceDrag, PlacePreview};

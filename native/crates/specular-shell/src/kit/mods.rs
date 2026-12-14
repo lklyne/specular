@@ -19,6 +19,7 @@
 
 mod composer;
 mod host;
+mod owner;
 mod press;
 mod text_field;
 
@@ -35,6 +36,7 @@ use specular_interact::mods::{SectionPlace, StandIn};
 use specular_interact::{Event, Layout, Overlay, Region};
 use specular_mods::{Hosting, ModCopy, ModSet, Placed};
 
+pub(crate) use self::owner::owner;
 pub(crate) use self::press::{click as click_control, publish as publish_drawn};
 use crate::{canvas, theme};
 
@@ -230,7 +232,10 @@ impl Mods {
 
     fn slot(&self, id: &str, cx: &App) -> Option<Slot> {
         Some(match self.set.as_ref()?.placed(id, cx)? {
-            Placed::View(view) => Slot::View(view),
+            Placed::View(view) => Slot::View {
+                copy: id.to_owned(),
+                view,
+            },
             Placed::Failed { name, error } => Slot::Failed {
                 name: name.to_owned(),
                 error: error.to_owned(),
@@ -272,8 +277,8 @@ enum Slot {
     Native,
     /// Nothing: the layout or a toggle hides it.
     Hidden,
-    /// A mod's view.
-    View(AnyView),
+    /// A mod's view, and the copy it is.
+    View { copy: String, view: AnyView },
     /// Why a mod did not load.
     Failed {
         /// The mod's name.
@@ -289,7 +294,7 @@ enum Slot {
 impl Slot {
     fn element(self) -> AnyElement {
         match self {
-            Self::View(view) => view.into_any_element(),
+            Self::View { copy, view } => owner::owned(&copy, view.into_any_element()),
             Self::Failed {
                 name,
                 error,

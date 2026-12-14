@@ -9,6 +9,11 @@
 //! reached, the window is not brought forward and the system pointer does
 //! not move. While the click is handled a mod may not run the window's own
 //! commands (`app.quit`, `window.close`, ...), which `POST /run` refuses.
+//!
+//! A click is bound to the marks drawn when its press was taken
+//! ([`MarkClick::generation`]): it is delivered only while the window
+//! still draws exactly those marks, so a mark that moved, went, or is now
+//! drawn by another copy is not clicked in its place.
 
 use std::cell::{Cell, RefCell};
 
@@ -16,30 +21,43 @@ use gpui_kit::{
     App, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PlatformInput,
     Window, point, px,
 };
-use specular_interact::{ControlId, Event};
+use specular_interact::{DrawnControls, Event, MarkClick};
 
+use crate::view::DrawnMark;
 use crate::{canvas, view};
 
+#[cfg(test)]
+mod tests;
+
+/// The marks the app was last told of, and their generation.
+#[derive(Default)]
+struct Told {
+    generation: u64,
+    marks: Vec<DrawnMark>,
+}
+
 thread_local! {
-    /// The mod controls the app was last told of.
-    static TOLD: RefCell<Vec<ControlId>> = const { RefCell::new(Vec::new()) };
+    static TOLD: RefCell<Told> = RefCell::new(Told::default());
     /// Set while a click `control.press` delivered is being handled.
     static PRESSING: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Tells the app which mod controls the frame GPUI last drew shows, when
-/// that changed since it was last told.
+/// they changed since it was last told.
 pub(crate) fn publish(window: &Window) {
-    let drawn = view::mod_controls(window);
-    let changed = TOLD.with(|told| {
-        let mut told = told.borrow_mut();
-        let changed = *told != drawn;
-        if changed {
-            told.clone_from(&drawn);
+    let marks = view::mod_controls(window);
+    let drawn = TOLD.with_borrow_mut(|told| {
+        if told.marks == marks {
+            return None;
         }
-        changed
+        told.generation += 1;
+        told.marks = marks;
+        Some(DrawnControls {
+            generation: told.generation,
+            controls: told.marks.iter().map(|mark| mark.id.clone()).collect(),
+        })
     });
-    if changed {
+    if let Some(drawn) = drawn {
         canvas::dispatch(Event::ControlsDrawn(drawn));
     }
 }
@@ -49,17 +67,35 @@ pub(crate) fn pressing() -> bool {
     PRESSING.get()
 }
 
-/// Clicks the mod control `control` at the middle of its mark, then puts
-/// GPUI's pointer back where it was. One that is gone or covered since the
-/// command was taken is not clicked, and the log says why.
-pub(crate) fn click(control: &ControlId, window: &mut Window, cx: &mut App) {
-    let at = match view::mod_control_at(control.as_str(), window) {
-        Ok(at) => at,
-        Err(why) => {
-            tracing::warn!("control.press: {why}; not clicked");
-            return;
+/// Clicks the mark `click` names at its middle, then puts GPUI's pointer
+/// back where it was, and tells the app the click is done. One whose
+/// marks changed since its press was taken is not clicked, and the log
+/// says why.
+pub(crate) fn click(click: &MarkClick, window: &mut Window, cx: &mut App) {
+    match target(click, window) {
+        Ok(at) => deliver(at, window, cx),
+        Err(why) => tracing::warn!("control.press `{}`: {why}; not clicked", click.id),
+    }
+    canvas::dispatch(Event::MarkClickDone(click.ticket));
+}
+
+/// Where `click` lands, if the window still draws the marks its press was
+/// taken against.
+fn target(click: &MarkClick, window: &Window) -> Result<glam::Vec2, String> {
+    publish(window);
+    TOLD.with_borrow(|told| {
+        if told.generation != click.generation {
+            return Err("the marks the window draws changed since the press was taken".to_owned());
         }
-    };
+        (told.marks.iter())
+            .find(|mark| mark.id == click.id)
+            .map(DrawnMark::at)
+            .ok_or_else(|| "no mod draws it now".to_owned())
+    })
+}
+
+/// A left click at `at` handed to GPUI, then GPUI's pointer put back.
+fn deliver(at: glam::Vec2, window: &mut Window, cx: &mut App) {
     let position = point(px(at.x), px(at.y));
     let back = window.mouse_position();
     let modifiers = Modifiers::default();

@@ -78,7 +78,7 @@ impl<W: ShellWindow> Runtime<W> {
             Effect::SetCursor(cursor) => gpu.set_cursor(cursor),
             Effect::EditField(field) => gpu.edit_field(&field),
             Effect::RunShell(command) => gpu.run_shell(command),
-            Effect::ClickControl(control) => gpu.click_control(&control),
+            Effect::ClickControl(click) => gpu.click_control(&click),
             _ => {}
         }
     }

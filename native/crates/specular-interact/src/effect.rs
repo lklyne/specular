@@ -17,8 +17,9 @@ pub enum Effect {
     RunShell(crate::ShellCommand),
     /// Click the control a mod marked with this name where the window drew
     /// it, as a person's click does: `control.press` for a name no model
-    /// has. Only a window that draws mods does anything.
-    ClickControl(crate::ControlId),
+    /// has. Only a window that draws mods does anything; it answers with
+    /// [`Event::MarkClickDone`](crate::Event::MarkClickDone).
+    ClickControl(crate::MarkClick),
     /// Copy each mod from the space folder (its `from`, relative to the
     /// space folder) into the app home's `mods/`, then answer with
     /// [`Event::ModCatalog`](crate::Event::ModCatalog). The person asked

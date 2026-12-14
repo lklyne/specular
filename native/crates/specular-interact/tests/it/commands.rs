@@ -6,8 +6,8 @@ use std::collections::HashSet;
 
 use serde_json::{Value, json};
 use specular_interact::{
-    Action, Caller, ControlId, Effect, Event, Run, RunError, Tool, commands, run_named,
-    run_named_by,
+    Action, Caller, ControlId, DrawnControls, Effect, Event, MAX_WAITING_CLICKS, MarkClick, Run,
+    RunError, Tool, commands, run_named, run_named_by,
 };
 use specular_testkit::TestApp;
 
@@ -85,6 +85,16 @@ fn running_by_name_builds_with_args_and_refuses_what_it_cannot_run() {
     }
 }
 
+/// The window's word that it draws the marks `names`, as of `generation`.
+fn drawn(generation: u64, names: &[&str]) -> Event {
+    Event::ControlsDrawn(DrawnControls {
+        generation,
+        controls: (names.iter())
+            .map(|id| ControlId::from((*id).to_owned()))
+            .collect(),
+    })
+}
+
 #[test]
 fn control_press_clicks_a_mod_mark_only_while_drawn_and_a_model_control_comes_first() {
     let mut app = TestApp::empty();
@@ -98,8 +108,7 @@ fn control_press_clicks_a_mod_mark_only_while_drawn_and_a_model_control_comes_fi
     assert!(headless.starts_with("no control `probe.go` is shown; these are: "));
     assert!(!headless.contains("mods draw"), "{headless}");
 
-    let drawn = ["probe.go", "tool.select"].map(|id| ControlId::from(id.to_owned()));
-    app.send(Event::ControlsDrawn(drawn.to_vec()));
+    app.send(drawn(1, &["probe.go", "tool.select"]));
     let go = ControlId::from("probe.go".to_owned());
     assert_eq!(
         run_named(app.app(), "control.press", &press("probe.go")),
@@ -110,7 +119,12 @@ fn control_press_clicks_a_mod_mark_only_while_drawn_and_a_model_control_comes_fi
 
     app.take_effects();
     app.act(Action::ClickMark(go.clone()));
-    assert_eq!(app.take_effects(), vec![Effect::ClickControl(go)]);
+    let click = MarkClick {
+        id: go,
+        generation: 1,
+        ticket: 1,
+    };
+    assert_eq!(app.take_effects(), vec![Effect::ClickControl(click)]);
 
     // A model's control a mod also marks is pressed from the models.
     app.act(Action::SetTool(Tool::Draw));
@@ -123,7 +137,7 @@ fn control_press_clicks_a_mod_mark_only_while_drawn_and_a_model_control_comes_fi
     assert_eq!(app.session().tool, Tool::Select);
     assert!(!(app.take_effects().iter()).any(|effect| matches!(effect, Effect::ClickControl(_))));
 
-    app.send(Event::ControlsDrawn(Vec::new()));
+    app.send(drawn(2, &[]));
     assert!(refusal(&app, "probe.go").starts_with("no control `probe.go`"));
 }
 
@@ -133,8 +147,7 @@ fn control_press_clicks_a_mod_mark_only_while_drawn_and_a_model_control_comes_fi
 #[test]
 fn a_mods_press_never_clicks_a_mark() {
     let mut app = TestApp::empty();
-    let drawn = ["probe.self", "probe.other"].map(|id| ControlId::from(id.to_owned()));
-    app.send(Event::ControlsDrawn(drawn.to_vec()));
+    app.send(drawn(1, &["probe.self", "probe.other"]));
     let by_mod = |app: &TestApp, id: &str| {
         run_named_by(
             app.app(),
@@ -166,4 +179,39 @@ fn a_mods_press_never_clicks_a_mark() {
         by_mod(&app, "tool.select"),
         Ok(Run::Action(Action::PressControl(_)))
     ));
+}
+
+/// Presses taken before the window draws are each clicked, in order, bound
+/// to the marks drawn then; past what the window holds a press is refused,
+/// not lost, until the window answers one.
+#[test]
+fn clicks_on_marks_wait_in_order_and_a_press_past_the_queue_is_refused() {
+    let mut app = TestApp::empty();
+    app.send(drawn(7, &["probe.go"]));
+    let press = |app: &TestApp| run_named(app.app(), "control.press", &json!({ "id": "probe.go" }));
+    let mut tickets = Vec::new();
+    for _ in 0..MAX_WAITING_CLICKS {
+        let Ok(Run::Action(action)) = press(&app) else {
+            panic!("a press while there is room: {:?}", press(&app));
+        };
+        app.act(action);
+        for effect in app.take_effects() {
+            if let Effect::ClickControl(click) = effect {
+                assert_eq!((click.id.as_str(), click.generation), ("probe.go", 7));
+                tickets.push(click.ticket);
+            }
+        }
+    }
+    assert!(
+        tickets.is_sorted() && tickets.len() == MAX_WAITING_CLICKS,
+        "{tickets:?}"
+    );
+    let full = press(&app).map(|_| ()).map_err(|error| error.to_string());
+    assert!(
+        matches!(&full, Err(why) if why.contains("clicks waiting")),
+        "{full:?}"
+    );
+    app.send(Event::MarkClickDone(tickets[0]));
+    assert!(matches!(press(&app), Ok(Run::Action(Action::ClickMark(_)))));
+    app.assert_undo_returns_to_start();
 }

@@ -35,6 +35,7 @@ pub(crate) fn run(app: &App, request: &Request) -> Result<Step, Response> {
             RunError::Unknown { .. } | RunError::Control(_) => 404,
             RunError::Args(_) => 400,
             RunError::Disabled(_) => 409,
+            RunError::Busy(_) => 429,
         };
         Response::error(status, error.to_string())
     })?;

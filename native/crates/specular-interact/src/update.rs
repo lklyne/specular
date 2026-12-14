@@ -113,6 +113,7 @@ pub fn update(app: &mut App, event: Event) -> Vec<Effect> {
         Event::ModStandIns(stand_ins) => crate::mods::on_stand_ins(app, stand_ins),
         Event::MenuClosed => app.session.panel.menu = None,
         Event::ControlsDrawn(drawn) => app.session.panel.drawn = drawn,
+        Event::MarkClickDone(ticket) => crate::panel::mark_clicked(app, ticket),
         Event::FieldClosed(id) => edit::field_closed(app, &id, &mut effects),
         Event::ChatPanel(available) => app.session.chat.set_available(available),
         Event::Motion(on) => app.session.motion.enable(on),

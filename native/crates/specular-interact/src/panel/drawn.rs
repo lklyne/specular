@@ -15,7 +15,34 @@
 //! only ([`Caller::Mod`]).
 
 use super::{ControlId, UnknownControl, control_named};
-use crate::{Action, App, Effect};
+use crate::{Action, App, Effect, RunError};
+
+/// The most clicks on marks the window holds unanswered. A press past it
+/// is refused rather than dropped.
+pub const MAX_WAITING_CLICKS: usize = 8;
+
+/// The marks the window drew in a frame ([`Event::ControlsDrawn`](crate::Event)).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct DrawnControls {
+    /// Moves each time the marks the window draws change: a name, where
+    /// one is, or which mod copy drew it.
+    pub generation: u64,
+    /// Their names, each once.
+    pub controls: Vec<ControlId>,
+}
+
+/// A click on a mark the window is asked for ([`Effect::ClickControl`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MarkClick {
+    /// The mark's name.
+    pub id: ControlId,
+    /// The [`DrawnControls::generation`] the press was taken against: the
+    /// window clicks only while it still draws exactly those marks.
+    pub generation: u64,
+    /// What the window answers with ([`Event::MarkClickDone`](crate::Event)),
+    /// clicked or dropped.
+    pub ticket: u64,
+}
 
 /// Who asks `control.press`, which decides what it may reach.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,37 +57,62 @@ pub enum Caller {
 
 /// What `control.press` on `name` does now for `caller`: a model's
 /// control is pressed ([`Action::PressControl`]); a mark only a mod drew is
-/// clicked ([`Action::ClickMark`]) for a caller outside the mods. The
-/// error lists what there is.
-pub(crate) fn pressable(app: &App, name: &str, caller: Caller) -> Result<Action, UnknownControl> {
+/// clicked ([`Action::ClickMark`]) for a caller outside the mods, while
+/// the window has room for another click. The error lists what there is.
+pub(crate) fn pressable(app: &App, name: &str, caller: Caller) -> Result<Action, RunError> {
     let unknown = match control_named(app, name) {
         Ok(id) => return Ok(Action::PressControl(id)),
         Err(unknown) => unknown,
     };
-    let drawn = &app.session.panel.drawn;
+    let ui = &app.session.panel;
+    let drawn = &ui.drawn.controls;
     let marked = drawn.iter().find(|id| id.as_str() == name);
     match (marked, caller) {
+        (Some(_), Caller::Outside) if ui.clicks.len() >= MAX_WAITING_CLICKS => {
+            Err(RunError::Busy(format!(
+                "the window has {MAX_WAITING_CLICKS} clicks waiting to be drawn; \
+                 press `{name}` again once they are"
+            )))
+        }
         (Some(id), Caller::Outside) => Ok(Action::ClickMark(id.clone())),
         (Some(_), Caller::Mod) => Err(UnknownControl {
             mark_from_mod: true,
             ..unknown
-        }),
+        }
+        .into()),
         (None, Caller::Outside) => {
             let drawn = (drawn.iter())
                 .map(|id| id.as_str().to_owned())
                 .filter(|id| !unknown.shown.contains(id))
                 .collect();
-            Err(UnknownControl { drawn, ..unknown })
+            Err(UnknownControl { drawn, ..unknown }.into())
         }
-        (None, Caller::Mod) => Err(unknown),
+        (None, Caller::Mod) => Err(unknown.into()),
     }
 }
 
-/// Clicks the mark `id` a mod drew, in the window, if it is still drawn.
-pub(crate) fn click(app: &App, id: &ControlId, effects: &mut Vec<Effect>) {
-    if app.session.panel.drawn.contains(id) {
-        effects.push(Effect::ClickControl(id.clone()));
+/// Asks the window to click the mark `id` a mod drew, if it draws it now
+/// and has room for another click, bound to the marks drawn now.
+pub(crate) fn click(app: &mut App, id: &ControlId, effects: &mut Vec<Effect>) {
+    let ui = &mut app.session.panel;
+    if !ui.drawn.controls.contains(id) || ui.clicks.len() >= MAX_WAITING_CLICKS {
+        return;
     }
+    ui.ticket += 1;
+    ui.clicks.push(ui.ticket);
+    effects.push(Effect::ClickControl(MarkClick {
+        id: id.clone(),
+        generation: ui.drawn.generation,
+        ticket: ui.ticket,
+    }));
+}
+
+/// The window answered the click `ticket`.
+pub(crate) fn clicked(app: &mut App, ticket: u64) {
+    app.session
+        .panel
+        .clicks
+        .retain(|waiting| *waiting != ticket);
 }
 
 /// The end of an [`UnknownControl`]'s message: the names mods draw, or

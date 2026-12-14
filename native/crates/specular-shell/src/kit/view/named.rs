@@ -14,10 +14,12 @@
 //! else.
 
 use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
 
 use glam::Vec2;
 use gpui_kit::{
-    Bounds, Hitbox, HitboxBehavior, IntoElement, Pixels, Styled as _, Window, canvas, point, px,
+    Bounds, Hitbox, HitboxBehavior, IntoElement, Pixels, SharedString, Styled as _, Window, canvas,
+    point, px,
 };
 use specular_interact::ControlId;
 
@@ -25,8 +27,31 @@ use specular_interact::ControlId;
 struct Marked {
     name: String,
     centre: Vec2,
-    /// A mod's mark keeps the hitbox of its bounds, which takes no input.
-    by_mod: Option<Hitbox>,
+    /// A mod's mark keeps the hitbox of its bounds, which takes no input,
+    /// and the mod copy that drew it.
+    by_mod: Option<(Hitbox, Option<SharedString>)>,
+}
+
+/// A mod's mark a press at its middle reaches, as the window drew it:
+/// what `control.press` clicks, and what tells it apart from another mark
+/// of the same name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct DrawnMark {
+    /// The control name.
+    pub(crate) id: ControlId,
+    /// The mod copy whose view drew it, if it was drawn inside one.
+    copy: Option<SharedString>,
+    /// Which of the marks of this name it is, in paint order from 0.
+    occurrence: usize,
+    /// Its middle, in whole points from the window's content corner.
+    at: (i32, i32),
+}
+
+impl DrawnMark {
+    /// Where a press on it lands.
+    pub(crate) fn at(&self) -> Vec2 {
+        Vec2::new(self.at.0 as f32, self.at.1 as f32)
+    }
 }
 
 thread_local! {
@@ -35,7 +60,7 @@ thread_local! {
 }
 
 /// Forgets the last frame's controls. The root view calls it as it renders.
-pub(super) fn begin_frame() {
+pub(crate) fn begin_frame() {
     SHOWN.with(|shown| shown.borrow_mut().clear());
 }
 
@@ -51,7 +76,10 @@ fn marking(id: &ControlId, by_mod: bool) -> impl IntoElement + use<> {
         move |bounds, window, _| {
             // What an enclosing scroll list cuts off cannot be clicked.
             if window.content_mask().bounds.contains(&bounds.center()) {
-                let by_mod = by_mod.then(|| window.insert_hitbox(bounds, HitboxBehavior::Normal));
+                let by_mod = by_mod.then(|| {
+                    let hitbox = window.insert_hitbox(bounds, HitboxBehavior::Normal);
+                    (hitbox, crate::mods::owner())
+                });
                 let centre = centre(bounds);
                 SHOWN.with(|shown| {
                     (shown.borrow_mut()).push(Marked {
@@ -99,33 +127,43 @@ fn reached(hitbox: &Hitbox, at: Vec2, window: &Window) -> bool {
 
 /// The controls mods marked in the frame GPUI last drew that a press at
 /// their middle reaches: in view, and under nothing that takes the press
-/// (a dialog's scrim, an open list, a drag held). In paint order, each name
-/// once.
-pub(crate) fn mod_controls(window: &Window) -> Vec<ControlId> {
-    SHOWN.with(|shown| {
-        let mut names: Vec<ControlId> = Vec::new();
-        for marked in shown.borrow().iter() {
-            let pressable = (marked.by_mod.as_ref())
-                .is_some_and(|hitbox| reached(hitbox, marked.centre, window));
-            if pressable && !names.iter().any(|name| name.as_str() == marked.name) {
-                names.push(ControlId::from(marked.name.clone()));
-            }
-        }
-        names
-    })
-}
-
-/// Where a press on the mod's control `name` lands: the middle of its
-/// frontmost mark, if a press there reaches it.
-pub(crate) fn mod_control_at(name: &str, window: &Window) -> Result<Vec2, String> {
+/// (a dialog's scrim, an open list, a drag held). A name marked more than
+/// once is its frontmost such mark, as a scripted `control NAME` clicks
+/// the frontmost. In the order their marks were painted.
+pub(crate) fn mod_controls(window: &Window) -> Vec<DrawnMark> {
     SHOWN.with(|shown| {
         let shown = shown.borrow();
-        let marked = (shown.iter().rev())
-            .find(|marked| marked.name == name && marked.by_mod.is_some())
-            .ok_or_else(|| format!("no mod draws `{name}` now"))?;
-        match &marked.by_mod {
-            Some(hitbox) if reached(hitbox, marked.centre, window) => Ok(marked.centre),
-            _ => Err(format!("something in front of `{name}` takes the press")),
+        let mut seen: HashMap<&str, usize> = HashMap::new();
+        let marks: Vec<(&Marked, usize)> = (shown.iter())
+            .filter(|marked| marked.by_mod.is_some())
+            .map(|marked| {
+                let count = seen.entry(marked.name.as_str()).or_default();
+                *count += 1;
+                (marked, *count - 1)
+            })
+            .collect();
+        // Front to back, one press test a mark until each name has one.
+        let mut found: HashSet<&str> = HashSet::new();
+        let mut drawn: Vec<DrawnMark> = Vec::new();
+        for (marked, occurrence) in marks.into_iter().rev() {
+            let Some((hitbox, copy)) = &marked.by_mod else {
+                continue;
+            };
+            if found.contains(marked.name.as_str()) || !reached(hitbox, marked.centre, window) {
+                continue;
+            }
+            found.insert(marked.name.as_str());
+            drawn.push(DrawnMark {
+                id: ControlId::from(marked.name.clone()),
+                copy: copy.clone(),
+                occurrence,
+                at: (
+                    marked.centre.x.round() as i32,
+                    marked.centre.y.round() as i32,
+                ),
+            });
         }
+        drawn.reverse();
+        drawn
     })
 }

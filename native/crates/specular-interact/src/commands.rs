@@ -105,6 +105,9 @@ pub enum RunError {
     /// `control.press` named a control there is not.
     #[error(transparent)]
     Control(#[from] UnknownControl),
+    /// The window has as many clicks waiting as it holds.
+    #[error("{0}")]
+    Busy(String),
 }
 
 fn suggest(closest: &[&str]) -> String {
@@ -183,11 +186,7 @@ pub fn run_named_by(app: &App, name: &str, args: &Value, caller: Caller) -> Resu
         return Err(RunError::Disabled(spec.name));
     }
     if let Run::Action(Action::PressControl(id)) = &run {
-        return Ok(Run::Action(crate::panel::pressable(
-            app,
-            id.as_str(),
-            caller,
-        )?));
+        return crate::panel::pressable(app, id.as_str(), caller).map(Run::Action);
     }
     Ok(run)
 }

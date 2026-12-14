@@ -27,7 +27,12 @@ pub struct PanelUi {
     /// with nothing in front of them ([`Event::ControlsDrawn`](crate::Event)):
     /// what `control.press` clicks for a name no model has. Empty where
     /// nothing is drawn.
-    pub(crate) drawn: Vec<ControlId>,
+    pub(crate) drawn: super::DrawnControls,
+    /// The tickets of the clicks on marks the window has been asked for
+    /// and not yet answered, oldest first.
+    pub(crate) clicks: Vec<u64>,
+    /// The last ticket given to a click.
+    pub(crate) ticket: u64,
 }
 
 impl PanelUi {

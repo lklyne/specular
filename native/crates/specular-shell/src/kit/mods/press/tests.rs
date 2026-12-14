@@ -1,0 +1,196 @@
+//! A click `control.press` delivers lands on the mark its press was taken
+//! against, or on nothing.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use gpui_kit::test::TestWindowExt as _;
+use gpui_kit::{
+    AnyElement, AppContext as _, Context, InteractiveElement as _, IntoElement, ParentElement as _,
+    Render, StatefulInteractiveElement as _, Styled as _, TestAppContext, Window, WindowHandle,
+    base::Root, div, px,
+};
+use specular_interact::{ControlId, MarkClick};
+
+use super::{TOLD, click, publish};
+use crate::mods::owner::owned;
+use crate::view::{begin_marks, mod_mark};
+
+thread_local! {
+    /// The buttons clicked, by label, in order.
+    static CLICKED: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
+}
+
+/// No button clicked.
+pub(super) const NOTHING: [&str; 0] = [];
+
+type Draw = Rc<dyn Fn() -> AnyElement>;
+
+/// A window drawing whatever `draw` holds now.
+struct Host {
+    draw: Rc<RefCell<Draw>>,
+}
+
+impl Render for Host {
+    fn render(&mut self, _: &mut Window, _: &mut Context<'_, Self>) -> impl IntoElement {
+        begin_marks();
+        let draw = self.draw.borrow().clone();
+        div().size_full().relative().child(draw())
+    }
+}
+
+/// A 40-point button at `x`, marked `mark`, noting its clicks as `label`.
+pub(super) fn button(label: &'static str, mark: &str, x: f32) -> gpui_kit::Stateful<gpui_kit::Div> {
+    div()
+        .id(label)
+        .absolute()
+        .left(px(x))
+        .top_0()
+        .size(px(40.0))
+        .on_click(move |_, _, _| CLICKED.with_borrow_mut(|clicked| clicked.push(label)))
+        .child(mod_mark(&ControlId::from(mark.to_owned())))
+}
+
+pub(super) struct Opened {
+    pub(super) window: WindowHandle<Root>,
+    draw: Rc<RefCell<Draw>>,
+}
+
+pub(super) fn open(cx: &mut TestAppContext, draw: impl Fn() -> AnyElement + 'static) -> Opened {
+    cx.update(gpui_kit::init);
+    let draw: Rc<RefCell<Draw>> = Rc::new(RefCell::new(Rc::new(draw)));
+    let held = Rc::clone(&draw);
+    let window = cx.update(|cx| {
+        let (window, _) = gpui_kit::open_window(gpui_kit::WindowOptions::default(), cx, |_, cx| {
+            cx.new(|_| Host { draw: held })
+        })
+        .expect("a test window");
+        window.downcast::<Root>().expect("the Kit's root")
+    });
+    let opened = Opened { window, draw };
+    opened.frame(cx);
+    opened
+}
+
+impl Opened {
+    /// Draws a frame of what the window holds now.
+    pub(super) fn frame(&self, cx: &mut TestAppContext) {
+        cx.update_window(self.window.into(), |_, window, cx| {
+            window.refresh();
+            window.render_frame(cx);
+        })
+        .expect("the window");
+    }
+
+    /// Draws `draw` from now on, and a frame of it.
+    pub(super) fn redraw(&self, cx: &mut TestAppContext, draw: impl Fn() -> AnyElement + 'static) {
+        *self.draw.borrow_mut() = Rc::new(draw);
+        self.frame(cx);
+    }
+
+    /// Tells the app of the marks drawn, and their generation now.
+    pub(super) fn publish(&self, cx: &mut TestAppContext) -> (u64, Vec<String>) {
+        cx.update_window(self.window.into(), |_, window, _| publish(window))
+            .expect("the window");
+        TOLD.with_borrow(|told| {
+            let names = told.marks.iter().map(|mark| mark.id.to_string()).collect();
+            (told.generation, names)
+        })
+    }
+
+    /// Delivers a click on `id` taken against `generation`; the labels it
+    /// reached.
+    pub(super) fn click(
+        &self,
+        cx: &mut TestAppContext,
+        id: &str,
+        generation: u64,
+    ) -> Vec<&'static str> {
+        CLICKED.with_borrow_mut(Vec::clear);
+        let asked = MarkClick {
+            id: ControlId::from(id.to_owned()),
+            generation,
+            ticket: 1,
+        };
+        cx.update_window(self.window.into(), |_, window, cx| {
+            click(&asked, window, cx);
+        })
+        .expect("the window");
+        cx.run_until_parked();
+        CLICKED.with_borrow(Clone::clone)
+    }
+}
+
+#[gpui_kit::test]
+fn a_click_lands_on_the_mark_its_press_was_taken_against_or_on_nothing(cx: &mut TestAppContext) {
+    let opened = open(cx, || {
+        owned(
+            "one",
+            div()
+                .size_full()
+                .child(button("go", "a.go", 0.0))
+                .child(button("stop", "a.stop", 60.0))
+                .into_any_element(),
+        )
+    });
+    let (first, names) = opened.publish(cx);
+    assert_eq!(names, ["a.go", "a.stop"]);
+    assert_eq!(opened.click(cx, "a.go", first), ["go"]);
+
+    // The same names, in the same places, now drawn by another copy: the
+    // press taken before is not delivered to it.
+    opened.redraw(cx, || {
+        owned(
+            "two",
+            div()
+                .size_full()
+                .child(button("other go", "a.go", 0.0))
+                .child(button("other stop", "a.stop", 60.0))
+                .into_any_element(),
+        )
+    });
+    assert_eq!(opened.click(cx, "a.go", first), NOTHING);
+    let (second, _) = opened.publish(cx);
+    assert_ne!(second, first);
+    assert_eq!(opened.click(cx, "a.go", second), ["other go"]);
+    // A name the window no longer draws is not clicked.
+    opened.redraw(cx, || button("other go", "a.go", 0.0).into_any_element());
+    let (third, _) = opened.publish(cx);
+    assert_eq!(opened.click(cx, "a.stop", third), NOTHING);
+}
+
+/// A name marked twice is its frontmost mark a press reaches, in what the
+/// app is told and where the click lands.
+#[gpui_kit::test]
+fn a_name_drawn_twice_is_its_frontmost_reachable_mark(cx: &mut TestAppContext) {
+    let opened = open(cx, || {
+        div()
+            .size_full()
+            .child(button("back", "dup", 0.0))
+            .child(button("front", "dup", 60.0))
+            .into_any_element()
+    });
+    let (generation, names) = opened.publish(cx);
+    assert_eq!(names, ["dup"]);
+    assert_eq!(opened.click(cx, "dup", generation), ["front"]);
+
+    // Covered, the front one is not reached: the one behind is.
+    opened.redraw(cx, || {
+        div()
+            .size_full()
+            .child(button("back", "dup", 0.0))
+            .child(button("front", "dup", 60.0))
+            .child(
+                div()
+                    .absolute()
+                    .left(px(50.0))
+                    .top_0()
+                    .size(px(60.0))
+                    .occlude(),
+            )
+            .into_any_element()
+    });
+    let (generation, names) = opened.publish(cx);
+    assert_eq!(names, ["dup"]);
+    assert_eq!(opened.click(cx, "dup", generation), ["back"]);
+}
