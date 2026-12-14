@@ -1608,3 +1608,80 @@ passed 58 of 65.
 With these, the three builds the sidebar decisions asked for are done.
 The deletion gate still waits on the checks a person must make (hover,
 scrolling, VoiceOver, a 1x display) and on a release.
+
+## Round three after the fourth review (2026-12-13)
+
+The fourth review (`native/runs/agent-tasks/astra-third-review.md`, the
+third run by Astra) asked for changes: five high and nine medium defects
+in the features rounds one and two added, found by reading code. It kept
+13 of 33 boxes and found no forbidden scope. Every claim it made that an
+agent checked was accurate.
+
+| Finding | Commits | What changed |
+|---|---|---|
+| H1, 6: a clone could still reach the real install | `d819a47f` | a discovery file named by `SPECULAR_DISCOVERY_FILE` with no app behind it refuses unless `SPECULAR_NATIVE_CONFIG_DIR` names the home; the app's folder must be a real `mods` directory; the probe makes no session file |
+| M1: `--use` checked the wrong thing | `1a9e0bb7` | the app's layout must bind the clone at each block or overlay the CLI pointed at it |
+| M8: wrappers | `cc668798` | fail closed when the run folder cannot be made; `TMPDIR` inside the run; CEF scripts set the error log (by reading, not run) |
+| A4: type comparison | `451426d9` | `crates/specular-mods/tests/types/shipped.sh`, baseline 99 diagnostics; not in CI, it needs a build |
+| M9: headless pixels | `fa15c7e8` | documented, not changed: headless matches the window on camera and geometry, not on pixels past the slot |
+| H5: recovery folder | `e16087b8` | `.pristine/<name>` is removed, rewritten and read back each time; links refused |
+| M4: stale recovery | `a397fd9c` | slot identity includes the stand-in; the source stamp hashes path, size and time; a save inside the throttle is kept |
+| M5: stand-in before a usable sidebar | `71621234` | shipped props for the stand-in; a mod replaces it only after a first render out of sight that does not throw |
+| M6: rename routes | `062eabf5` | the name control, the menu and double click run one operation; a focus request for a field that never draws expires |
+| M7: api check | `0d58e4ff`, `50edde88` | scripts read as code through a small lexer, from `main.js` by import; table audited against history (`item.add` 1.0, bare `chat.new-thread` 1.2, about 15 entries added); raw `mod.json` keys; shipped test exact; `share` 1.14 to 1.15 |
+| low: icons, `.error`, help | `316928eb`, `4a883ef9`, `ec2eee03` | malformed icons reported; a problem leaves an app-written `.error`; docs and help say when `mod check` exits 1 |
+| weak tests, guidance | `70daf4cb`, `e67380eb` | stand-in scenarios fail when a row is not drawn; rename scenarios assert editing began; `.pristine/` and the set-aside rule stated |
+| H2: a row pressing itself | `b69a8a67` | a mod's own `control.press` reaches model controls only; canvas rows stay named when the Canvases head is folded in a project layout |
+| H3: lost or misdirected clicks | `33f769ac` | a queue of 8, then HTTP 429; each click bound to name, mod copy, occurrence and place; dropped and logged when the drawn marks changed |
+| H4: guard | `457f4b9f` | a scoped guard held through the move back out |
+| M2: reachability | `fe8fffb7` | a mark counts when painted, inside every clip and under nothing that blocks the mouse |
+| M3: real drags | `a6d58b33` | no click while a button, a GPUI drag, a panel edge or a canvas press is held |
+| finding 8, low | `11a46df5`, `9d736059`, `355470f6` | the manual states the limits; undo check added; a CLI case for an unknown name |
+| intermittent Kit scenarios | `d4f33d02` | see below |
+
+`ec2eee03` also carries another agent's `kit/view/field.rs` hunk and a
+trace line, staged in the shared index when it was committed; `062eabf5`
+removes the trace line. One agent amended its own commit once.
+
+`control.press` on a name no panel model has, as it stands. It clicks a
+mod's mark where the window draws it, by GPUI's own dispatch. A mark
+counts while it is painted, its middle is inside every clip and nothing
+that blocks the mouse covers it. GPUI cannot say which element takes a
+click at a point, so a later sibling that takes clicks without blocking
+the mouse, or a glyph with no clickable button, is listed though its
+click lands elsewhere or nowhere. A name drawn twice is its frontmost
+such mark. The reply returns when the press is taken; the click follows
+after the next frame, one a frame, in order, and only while the window
+draws exactly the marks the press was taken against and nothing is held.
+Otherwise it is dropped and logged, and the caller is not told. A mod's
+own `control.press` never clicks a mark. This replaces the wording under
+"Round one after the third review".
+
+The intermittent Kit scenarios. Measured on this branch before the fix:
+`tabs` failed 5 of 10, `page-properties` 3 of 10, the app active at every
+step of every failing run. Cause: each scripted step waited a fixed
+160 ms and the next ran whether or not the window had drawn; the wait
+predates this branch. A step now also waits for its input to leave the
+queue and for a draw. A second cause is not fixed: when another app
+becomes active mid-run, a posted click sometimes does nothing; a failing
+run now prints how many steps ran that way. A Kit run needs the app to
+stay active. The base revision was not built to compare (disk).
+
+Verification at `355470f6`, one agent alone in the checkout:
+
+| Check | Result |
+|---|---|
+| fmt, clippy | clean |
+| `cargo test --workspace` | pass |
+| `fixtures/scenarios/run.sh` | 65 passed |
+| `run.sh --cli` | 20 passed; the real error log not newer than the marker |
+| tsc on the type fixtures | exit 0 |
+| any `run.sh --kit` scenario | not run: the screen was locked from about 13:58 |
+
+Unverified until a window run: the timing fix (10 runs each of `tabs`
+and `page-properties`), the click delivery in `kit/mod-press`, the
+wrapper around every mod view, the held-input checks other than a GPUI
+drag, and the changed sidebar scenarios. Tests named in the agents'
+reports that were not run against the old code:
+`the_stand_in_stays_until_the_mod_draws`, the queue and binding tests
+(new API), the CLI case.
