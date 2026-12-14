@@ -18,8 +18,10 @@ use specular_shell::{Report, ScenarioFailed, run_scenario_cpu};
 
 use super::{Plan, announce, discover, name_of, plan, selection};
 
-/// Names the folder under `target/tmp` a CPU lane run writes in.
-const OUT: &str = "CPU_LANE_OUT";
+/// Set to `1` on the sandboxed child run, which writes in a folder of its
+/// own so it does not clear the parent's. It is a marker, not a path: the
+/// lane deletes what it writes in, so the folders are named here only.
+const NO_ADAPTER_RUN: &str = "CPU_LANE_NO_ADAPTER";
 
 const RERUN: &str = "cargo test -p specular-shell --test scenarios cpu_lane -- --nocapture";
 
@@ -123,8 +125,11 @@ fn every_scenario_on_the_cpu_lane() {
         Err(error) => panic!("{error}\nSCENARIO=<part of a name> {RERUN}"),
     };
     announce(&format!("cpu lane: {}", selection(&selected)));
-    // The sandboxed run below writes beside this one, not over it.
-    let folder = std::env::var(OUT).unwrap_or_else(|_| "scenarios-cpu".to_owned());
+    let folder = if std::env::var(NO_ADAPTER_RUN).is_ok_and(|marker| marker == "1") {
+        "scenarios-cpu-no-adapter"
+    } else {
+        "scenarios-cpu"
+    };
     let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join(folder);
     let queue = Mutex::new(selected.clone());
     let ended_all = Mutex::new(Vec::new());
@@ -282,7 +287,7 @@ fn the_cpu_lane_passes_with_no_adapter_to_be_had() {
     );
     let (passed, text) = in_no_gpu_sandbox(
         "cpu::every_scenario_on_the_cpu_lane",
-        &[(OUT, "scenarios-cpu-no-adapter")],
+        &[(NO_ADAPTER_RUN, "1")],
     );
     let summary: Vec<&str> = (text.lines())
         .filter(|line| line.starts_with("cpu lane: ") && !line.contains("selected "))
