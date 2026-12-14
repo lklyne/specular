@@ -144,6 +144,11 @@ impl Step {
         // A headless run drops files itself.
         matches!(self, Self::Window(step) if !matches!(step, WindowStep::Drop(..)))
     }
+
+    /// Whether the step's point is pixels, which only a GPU draws.
+    pub(crate) fn needs_pixels(&self) -> bool {
+        matches!(self, Self::Snapshot(_))
+    }
 }
 
 /// The step `line` names. `line` is not blank and not a comment.

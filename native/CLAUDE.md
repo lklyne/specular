@@ -245,11 +245,16 @@ cargo run -p specular-shell -- --script steps.txt FILE.canvas
   and `fixtures/scenarios/run.sh` runs them (`--kit` in the window, `--cef`
   on real pages, `--cli` the CLI end to end) into
   `runs/scenarios/<mode>/`. `cargo test --workspace` runs every headless
-  scenario too (`specular-shell/tests/scenarios.rs`; `SCENARIO=name` for
+  scenario too (`specular-shell/tests/scenarios/`; `SCENARIO=name` for
   the ones whose name holds it, failing when none does). It prints a
   `scenarios:` summary on every run, and a script that runs no step fails
   it. With no GPU adapter it runs none and says so; `SCENARIOS_REQUIRED=1`
-  makes that a failure.
+  makes that a failure. The CPU lane runs the same scripts with no
+  adapter (`cpu_lane` in the same test target), says which need a GPU
+  (`unavailable: cpu lane: ...`), and must agree with the GPU lane on every
+  step's state and every saved file. A suite a machine cannot run is
+  reported `unavailable:`, never passed; `fixtures/scenarios/README.md`
+  ("Which suites need what") says which suite needs what.
   Add to them when a bug only showed up in use.
 - `fixtures/kitchen-sink.canvas` has every kind in every style. It and the
   scenario scripts are lasting reference fixtures: keep them loading as the
@@ -440,7 +445,14 @@ Per change, `cargo check` the crates you touched. Before a PR, run from
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
+fixtures/scenarios/run.sh
 ```
+
+`cargo test --workspace` includes the CPU scenario lane. With no GPU
+adapter the rest of the scenarios and the compositor's readbacks print
+`unavailable:` and are not run; the CPU lane alone is
+`cargo test -p specular-shell --test scenarios cpu_lane -- --nocapture`.
+`run.sh` exits 3 when a suite was unavailable, which is not a pass.
 
 The workspace lints are the contract: no `unwrap`/`expect` outside tests,
 `#[expect(lint, reason = "...")]` instead of `#[allow]`, docs on public

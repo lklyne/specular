@@ -1,5 +1,5 @@
 //! Shared helpers for GPU integration tests. Every test calls [`gpu_or_skip`]
-//! first so machines without an adapter (CI, the dev container) pass.
+//! first: on a machine without an adapter each test says it is unavailable.
 
 #![expect(
     clippy::unwrap_used,
@@ -7,17 +7,27 @@
     reason = "test helpers fail the calling test loudly"
 )]
 
+use std::io::Write as _;
+
 use specular_compositor::{CompositorError, GpuContext};
 
 /// Side length of the square render target used by these tests.
 pub(crate) const TARGET_SIZE: u32 = 64;
 
-/// A GPU context, or `None` (after printing why) when no adapter exists.
+/// A GPU context, or `None` when no adapter exists. The test is then
+/// unavailable, not passed: it says so past libtest's capture, and with
+/// `SCENARIOS_REQUIRED` set, as on CI, it fails.
 pub(crate) fn gpu_or_skip() -> Option<GpuContext> {
     match pollster::block_on(GpuContext::headless()) {
         Ok(gpu) => Some(gpu),
         Err(CompositorError::NoAdapter(reason)) => {
-            eprintln!("skipping: no GPU adapter ({reason})");
+            let test = std::thread::current().name().unwrap_or("?").to_owned();
+            let line =
+                format!("unavailable: compositor GPU tests: {test}: no GPU adapter ({reason})");
+            let required = std::env::var("SCENARIOS_REQUIRED")
+                .is_ok_and(|value| !value.is_empty() && value != "0");
+            assert!(!required, "SCENARIOS_REQUIRED is set: {line}");
+            let _ = writeln!(std::io::stderr(), "{line}");
             None
         }
         Err(other) => panic!("GPU setup failed: {other}"),

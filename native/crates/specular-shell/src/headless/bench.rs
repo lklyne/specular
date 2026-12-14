@@ -20,7 +20,7 @@ use specular_core::{Camera, PageSource};
 use specular_doc::Document;
 use specular_interact::{Action, Event, ZOOM_SETTLE_MS};
 
-use super::{Headless, HeadlessArgs};
+use super::{Headless, HeadlessArgs, HeadlessWindow};
 
 /// The app's clock when the first profile starts.
 const START_MS: u64 = 1_700_000_000_000;
@@ -46,7 +46,7 @@ pub(crate) fn run(
     args: &HeadlessArgs,
     plan: &BenchPlan,
 ) -> anyhow::Result<()> {
-    let mut run = Headless::new(source, canvas, args, std::path::Path::new(""))?;
+    let mut run = Headless::<HeadlessWindow>::new(source, canvas, args, std::path::Path::new(""))?;
     run.runtime().options.chrome = plan.chrome;
     run.drive(|app| app.send(Event::DocumentOpened(Box::new(document))))?;
     let live = run.live;

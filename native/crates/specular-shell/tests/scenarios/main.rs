@@ -12,125 +12,19 @@
 
 #![expect(clippy::unwrap_used, clippy::panic, reason = "a test fails loudly")]
 
-use std::collections::BTreeMap;
-use std::fmt;
+mod cpu;
+mod tally;
+mod unavailable;
+
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use specular_compositor::{CompositorError, GpuContext};
 
+use self::tally::{Outcome, Ran, Summary, tally};
+
 const RERUN: &str = "cargo test -p specular-shell --test scenarios -- --nocapture";
-
-/// What a run found, chose and did, counted.
-#[derive(Debug, Default, PartialEq, Eq)]
-struct Summary {
-    discovered: usize,
-    selected: usize,
-    attempted: usize,
-    passed: usize,
-    failed: usize,
-    /// Scripts that passed without running a step.
-    ran_nothing: usize,
-    skipped: usize,
-    /// Why the skipped scripts were not attempted.
-    skip_reason: Option<String>,
-    /// Steps the attempted scripts skipped, by step word, the failed ones'
-    /// included. Every one is a step only a window can do.
-    window_only_steps: BTreeMap<String, usize>,
-}
-
-impl fmt::Display for Summary {
-    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            out,
-            "scenarios: {} discovered, {} selected, {} attempted, {} passed, {} failed, \
-             {} ran nothing, {} skipped",
-            self.discovered,
-            self.selected,
-            self.attempted,
-            self.passed,
-            self.failed,
-            self.ran_nothing,
-            self.skipped
-        )?;
-        if let Some(reason) = &self.skip_reason {
-            write!(
-                out,
-                "\nSKIPPED: {} selected scripts not attempted, {reason}",
-                self.skipped
-            )?;
-        }
-        let steps: usize = self.window_only_steps.values().sum();
-        write!(out, "\nskipped steps: {steps}")?;
-        if steps > 0 {
-            let words: Vec<String> = (self.window_only_steps.iter())
-                .map(|(word, count)| format!("{word} {count}"))
-                .collect();
-            write!(out, " window-only ({})", words.join(", "))?;
-        }
-        Ok(())
-    }
-}
-
-/// How one attempted script ended.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Outcome {
-    Passed,
-    Failed,
-    /// It passed without running a step, so it checked nothing.
-    RanNothing,
-}
-
-/// One attempted script: how it ended and the steps it skipped, as the
-/// runner's report writes them (`line N: text`).
-struct Ran {
-    outcome: Outcome,
-    skipped: Vec<String>,
-}
-
-impl Ran {
-    fn of(result: &Result<specular_shell::Report, specular_shell::ScenarioFailed>) -> Self {
-        match result {
-            Ok(report) => Self {
-                outcome: if report.executed == 0 {
-                    Outcome::RanNothing
-                } else {
-                    Outcome::Passed
-                },
-                skipped: report.skipped.clone(),
-            },
-            Err(failed) => Self {
-                outcome: Outcome::Failed,
-                skipped: failed.report.skipped.clone(),
-            },
-        }
-    }
-}
-
-/// Counts the attempted scripts' outcomes and their skipped steps.
-fn tally(discovered: usize, selected: usize, ran: &[Ran]) -> Summary {
-    let mut summary = Summary {
-        discovered,
-        selected,
-        attempted: ran.len(),
-        ..Summary::default()
-    };
-    for script in ran {
-        match script.outcome {
-            Outcome::Passed => summary.passed += 1,
-            Outcome::Failed => summary.failed += 1,
-            Outcome::RanNothing => summary.ran_nothing += 1,
-        }
-        for step in &script.skipped {
-            *summary
-                .window_only_steps
-                .entry(step_word(step))
-                .or_default() += 1;
-        }
-    }
-    summary
-}
 
 /// What the run does once the scripts are chosen.
 #[derive(Debug)]
@@ -223,13 +117,6 @@ fn name_of(path: &Path) -> String {
     path.file_stem().unwrap().to_string_lossy().into_owned()
 }
 
-/// The step word of a skipped step, which the report writes as
-/// `line N: text`.
-fn step_word(skipped: &str) -> String {
-    let text = skipped.split_once(": ").map_or(skipped, |(_, text)| text);
-    text.split_whitespace().next().unwrap_or("").to_owned()
-}
-
 fn adapter() -> Result<(), String> {
     match pollster::block_on(GpuContext::headless()) {
         Ok(_) => Ok(()),
@@ -272,6 +159,7 @@ fn every_headless_scenario_passes() {
     let ran = Mutex::new(Vec::new());
     let failed = Mutex::new(Vec::new());
     let empty = Mutex::new(Vec::new());
+    let lanes = Mutex::new((0, 0));
     let workers = std::thread::available_parallelism().map_or(2, |count| count.get().min(4));
     std::thread::scope(|scope| {
         for _ in 0..workers {
@@ -285,6 +173,16 @@ fn every_headless_scenario_passes() {
                     let _ = std::fs::remove_dir_all(&folder);
                     std::fs::create_dir_all(&folder).unwrap();
                     let result = specular_shell::run_scenario(script, &folder);
+                    if let Ok(gpu) = &result {
+                        match cpu::compare(script, gpu, &folder) {
+                            Ok(cpu::Agreed::Whole) => lanes.lock().unwrap().0 += 1,
+                            Ok(cpu::Agreed::UpTo(_)) => lanes.lock().unwrap().1 += 1,
+                            Err(why) => {
+                                eprintln!("FAIL {name}: the CPU lane disagrees: {why}");
+                                failed.lock().unwrap().push(name.clone());
+                            }
+                        }
+                    }
                     let script = Ran::of(&result);
                     let skipped = script.skipped.len();
                     match (&result, script.outcome) {
@@ -315,6 +213,10 @@ fn every_headless_scenario_passes() {
     let mut empty = empty.into_inner().unwrap();
     empty.sort();
     announce(&summary.to_string());
+    let (whole, up_to) = lanes.into_inner().unwrap();
+    announce(&format!(
+        "cpu lane: agrees on {whole} scripts to the end, on {up_to} up to a step that needs a GPU"
+    ));
     for name in &failed {
         announce(&format!(
             "rerun: SCENARIO={name} {RERUN}  (output in {})",
@@ -373,6 +275,7 @@ fn selection_and_a_missing_adapter_decide_the_run_before_any_script() {
         let report = specular_shell::Report {
             executed,
             skipped: skipped.iter().map(|step| (*step).to_owned()).collect(),
+            ..specular_shell::Report::default()
         };
         Ran::of(&if failed {
             Err(specular_shell::ScenarioFailed {
@@ -409,7 +312,7 @@ fn selection_and_a_missing_adapter_decide_the_run_before_any_script() {
             "selected 2: sidebar sidebar-rows\n\
              scenarios: 3 discovered, 2 selected, 0 attempted, 0 passed, 0 failed, \
              0 ran nothing, 2 skipped\n\
-             SKIPPED: 2 selected scripts not attempted, no GPU adapter (none found)\n\
+             unavailable: headless scenarios: 2 selected scripts not attempted, no GPU adapter (none found)\n\
              skipped steps: 0\n\
              error: SCENARIOS_REQUIRED is set and there is no GPU adapter (none found): \
              2 selected scripts not attempted",
@@ -419,7 +322,7 @@ fn selection_and_a_missing_adapter_decide_the_run_before_any_script() {
             "selected 2: sidebar sidebar-rows\n\
              scenarios: 3 discovered, 2 selected, 0 attempted, 0 passed, 0 failed, \
              0 ran nothing, 2 skipped\n\
-             SKIPPED: 2 selected scripts not attempted, no GPU adapter (none found); \
+             unavailable: headless scenarios: 2 selected scripts not attempted, no GPU adapter (none found); \
              SCENARIOS_REQUIRED=1 makes this a failure\n\
              skipped steps: 0",
         ),

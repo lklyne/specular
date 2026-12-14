@@ -9,7 +9,7 @@ use specular_core::Camera;
 use specular_interact::{ControlId, Cursor};
 use specular_scene::Scene;
 
-use crate::app::{PageOf, ShellWindow};
+use crate::app::{PageOf, Runtime, ShellWindow};
 use crate::offscreen::{self, Target};
 
 /// An offscreen texture and the compositor that draws into it.
@@ -41,11 +41,6 @@ impl HeadlessWindow {
         })
     }
 
-    /// Writes the last frame drawn to `path` as a PNG.
-    pub(crate) fn save(&self, path: &std::path::Path) -> anyhow::Result<()> {
-        self.target.save(&self.gpu, path)
-    }
-
     fn capture_sized(
         &mut self,
         camera: Camera,
@@ -65,6 +60,28 @@ impl HeadlessWindow {
         self.compositor
             .render_scene(&target.view(), &frame, scene, page_of);
         Ok((target.rgba(&self.gpu)?, width, height))
+    }
+}
+
+/// What a headless run draws into, per lane: [`HeadlessWindow`] on the
+/// adapter, or nothing ([`super::no_gpu::NoGpu`]).
+pub(crate) trait Surface: ShellWindow + Sized {
+    /// Gives `runtime` its window of `size` logical pixels at `scale`, or
+    /// for a lane with none, what attaching one would set up.
+    fn attach(runtime: &mut Runtime<Self>, size: (u32, u32), scale: f32) -> anyhow::Result<()>;
+
+    /// Writes the last frame drawn to `path` as a PNG.
+    fn save(&self, path: &std::path::Path) -> anyhow::Result<()>;
+}
+
+impl Surface for HeadlessWindow {
+    fn attach(runtime: &mut Runtime<Self>, size: (u32, u32), scale: f32) -> anyhow::Result<()> {
+        runtime.attach_window(Self::new(size, scale)?);
+        Ok(())
+    }
+
+    fn save(&self, path: &std::path::Path) -> anyhow::Result<()> {
+        self.target.save(&self.gpu, path)
     }
 }
 
