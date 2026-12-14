@@ -3,7 +3,10 @@
 //! `main.js` and each script it imports by a relative path, the names it
 //! imports from `specular` and its `run` and `state` calls whose first
 //! argument is a literal. The scripts are read as tokens, so a comment, a
-//! string or a script nothing imports is never taken for a use.
+//! string or a script nothing imports is never taken for a use. A use in a
+//! script is a problem only when the reading is sure of it; one through a
+//! name the script also writes anywhere but a use (`script`), or where it
+//! may be text, is a warning, which never fails the check.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -32,7 +35,7 @@ struct Uses {
 }
 
 /// Why a use may be none.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 enum Unsure {
     /// The script has a comment or literal the checker could not find the
     /// end of, so it lost its place: any code in it may be text.
@@ -42,21 +45,24 @@ enum Unsure {
 }
 
 impl Unsure {
-    fn why(self) -> &'static str {
+    fn why(&self) -> String {
         match self {
-            Self::Unclosed => {
-                "after a comment or literal the checker could not find the end of, so it may be text"
-            }
+            Self::Unclosed => "after a comment or literal the checker could not find the end of, \
+                               so it may be text"
+                .to_owned(),
             Self::Seen(Doubt::Slash) => {
-                "where a `/` may start a regular expression, so it may be text"
+                "where a `/` may start a regular expression, so it may be text".to_owned()
             }
-            Self::Seen(Doubt::Scope) => "where a name of the script's own may hide the import",
+            Self::Seen(Doubt::Rebound(name)) => format!(
+                "through `{name}`, which is also bound or passed around there, so it may not be \
+                 the import"
+            ),
         }
     }
 }
 
 /// Where a use may be none: the script, and why.
-type UnsureIn<'a> = Option<(&'a str, Unsure)>;
+type UnsureIn<'a> = Option<(&'a str, &'a Unsure)>;
 
 impl Uses {
     fn note(&mut self, feature: Feature<'_>, unsure_in: UnsureIn<'_>) {
@@ -75,7 +81,7 @@ impl Uses {
         match unsure_in {
             None => self.sure.push((added, feature.to_string())),
             Some((file, why)) => {
-                (self.unsure).push((added, feature.to_string(), file.to_owned(), why));
+                (self.unsure).push((added, feature.to_string(), file.to_owned(), why.clone()));
             }
         }
     }
@@ -165,16 +171,18 @@ fn uses(dir: &Path) -> Uses {
 /// What the script `file` uses, as `reading` says; none of it sure when
 /// the script was not read `whole`.
 fn script_uses(uses: &mut Uses, reading: &Reading, file: &str, whole: bool) {
-    let unsure_in = |doubt: Option<Doubt>| match (whole, doubt) {
-        (false, _) => Some((file, Unsure::Unclosed)),
-        (true, Some(doubt)) => Some((file, Unsure::Seen(doubt))),
+    let unsure = |doubt: &Option<Doubt>| match (whole, doubt) {
+        (false, _) => Some(Unsure::Unclosed),
+        (true, Some(doubt)) => Some(Unsure::Seen(doubt.clone())),
         (true, None) => None,
     };
     for (name, doubt) in &reading.imports {
-        uses.note(Feature::Import(name), unsure_in(*doubt));
+        let why = unsure(doubt);
+        uses.note(Feature::Import(name), why.as_ref().map(|why| (file, why)));
     }
     for call in &reading.calls {
-        let unsure_in = unsure_in(call.doubt);
+        let why = unsure(&call.doubt);
+        let unsure_in = why.as_ref().map(|why| (file, why));
         // A template's text before its `${}` is the start of a name: only
         // the part up to its last separator is sure.
         let sep = if call.function == "run" { '.' } else { '/' };

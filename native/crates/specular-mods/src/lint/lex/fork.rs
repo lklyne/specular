@@ -9,7 +9,8 @@ pub(super) enum Slash {
     Division,
     Regex,
     /// After `)`, `}`, `++` or `--`: a division, or a regular expression
-    /// after `if (…)`, a block or a statement.
+    /// after `if (…)`, a block or a statement. After a seam: a division
+    /// when the template ended there, else a `${}`'s first token.
     Either,
 }
 
@@ -22,16 +23,15 @@ impl Lexer<'_> {
             .checked_sub(2)
             .and_then(|at| self.out.get(at));
         match self.out.last() {
-            Some(Token::Punct(')' | '}')) => Slash::Either,
+            Some(Token::Punct(')' | '}') | Token::Seam) => Slash::Either,
             Some(Token::Punct(c @ ('+' | '-'))) if before == Some(&Token::Punct(*c)) => {
                 Slash::Either
             }
             Some(Token::Punct(']')) => Slash::Division,
-            None | Some(Token::Punct(_)) => Slash::Regex,
+            // A template's head goes on with its first `${}`'s code.
+            None | Some(Token::Punct(_) | Token::Template(_)) => Slash::Regex,
             Some(Token::Name(name)) if BEFORE_REGEX.contains(&name.as_str()) => Slash::Regex,
-            Some(Token::Name(_) | Token::Text(_) | Token::Template(_) | Token::Other) => {
-                Slash::Division
-            }
+            Some(Token::Name(_) | Token::Text(_) | Token::Other) => Slash::Division,
         }
     }
 
@@ -43,8 +43,6 @@ impl Lexer<'_> {
             at: self.at,
             out: self.out.last().cloned().into_iter().collect(),
             marks: Vec::new(),
-            breaks: self.out.last().map(|_| false).into_iter().collect(),
-            newline: self.newline,
             holes: self.holes.clone(),
             depth: self.depth,
             whole: true,
@@ -85,22 +83,16 @@ impl Lexer<'_> {
             }
             behind.step();
         };
-        let division_breaks = division.breaks.into_iter().skip(1);
-        for (token, line) in division.out.into_iter().skip(1).zip(division_breaks) {
+        for token in division.out.into_iter().skip(1) {
             self.out.push(token);
             self.marks.push(Mark::Division);
-            self.breaks.push(line);
         }
         self.out.push(Token::Punct(';'));
         self.marks.push(Mark::Regex);
-        self.breaks.push(false);
-        let regex_breaks = regex.breaks.into_iter().skip(1);
-        for (token, line) in regex.out.into_iter().skip(1).zip(regex_breaks) {
+        for token in regex.out.into_iter().skip(1) {
             self.out.push(token);
             self.marks.push(Mark::Regex);
-            self.breaks.push(line);
         }
-        self.newline = division.newline;
         self.at = division.at;
         self.depth = division.depth;
         // Readings that never meet leave nothing open: what they read is

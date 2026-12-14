@@ -227,8 +227,10 @@ handler that presses its own id cannot set off another click.
 From outside the mods (`specular run`, `POST /run`, a script's `run`),
 `control.press` also reaches a button a mod draws once it carries a
 `control` mark (see `Icon`). An id a model has is still pressed from the
-models; for an id no model has, the window clicks the mark and the
-button's own `on_click` runs:
+models; for an id no model has, the window clicks the mark. The press is
+a request: the click may be dropped, and when it is made it runs the
+`on_click` of whatever takes a click there: the button's own when the
+mark is on its glyph and nothing over it takes clicks (below):
 
 - A mark counts while it is drawn now: painted (not inside an `.invisible()`
   box), its middle inside every clip, and under nothing that blocks the
@@ -589,30 +591,34 @@ do, so a clone starts with a true `api`.
 `specular mod check` fails a mod whose `api` is lower than what it is sure
 it sees the mod use. It reads `mod.json` for the keys present, however
 empty or false (`"starts_off": false` is a 1.8 key: an older app refuses
-the file for having it), and the commands its `palette` runs. It reads
-`main.js` and every script `main.js` reaches by a relative `import` (`.js`
-or `.mjs`) as tokens, so a comment, a string or a script nothing imports
-counts for nothing. In them it sees the names imported from `specular`
-(`import { run as go }` and `import * as s` included), and each `run` or
-`state` call, plain or `?.(`, whose first argument is a literal, with the
-keys of an object literal passed as the second (`chat.new-thread {id}` is
-1.3 though `chat.new-thread` is 1.2). A call where a parameter or a
-`let`, `const`, `function` or `class` of the same name hides the import is
-not counted, a later declarator or pattern in `const n = 1, { state } = o`
-included; an arrow's parameter hides it to the end of an expression body,
-which a line end can close. Some uses are a `warning:` line that does not
-fail the check: one where a name of the mod's own may hide the import (a
-`var`, a declarator after a comma when a block that is no function's body
-comes between it and its `const`), one in the stretch after a `/` that
-may start a regular expression (after `)` or `}`), everything in a
-script with a comment or literal it cannot find the end of, and an import
-it cannot follow (a computed path, a file outside the mod's folder). It
-reads tokens, not the language, so it cannot see a name built at run time (`run(name)`,
-`state(key)`), what a version added to a value or a key's fields
-(`hoverColor`, `draft`), or a `run` passed around under another name, and
-a shadowing it reads too widely (a `with`, an `eval`, a name a `for` head
-binds, which it reads as hiding the import over the whole enclosing block)
-can make it miss a use. A clean check says the `api` covers what it saw,
+the file for having it), and the commands its `palette` runs; those are
+always sure. It reads `main.js` and every script `main.js` reaches by a
+relative `import` (`.js` or `.mjs`) as tokens, so a comment, a string or a
+script nothing imports counts for nothing; the code inside a template's
+`${}` counts. In them it sees the names imported from `specular` (`import
+{ run as go }` and `import * as s` included; importing a name is itself a
+use of it), and each `run` or `state` call, plain or `?.(`, whose first
+argument is a literal, with the keys of an object literal passed as the
+second (`chat.new-thread {id}` is 1.3 though `chat.new-thread` is 1.2).
+
+It follows no scopes. A use through an imported name (`state`, `go`, `s`)
+fails the check only when every other place that script writes the name,
+outside its `import` and `export … from` clauses and not as a member after
+`.` (`this.state`), is a use too: called (`state(`, `state?.(`) or read
+through (`Icon.new`, `s.state`, `s?.state`; for a namespace only these).
+Anywhere else, as a parameter, a declaration (`function state`), a pattern
+or an object's key (`{ state }`, `{ state: x }`), an argument (`f(state)`),
+an export (`export { state }`) or alone in a `${}`, the name may stand for
+something of the mod's own there, so every use through it in that script is
+a `warning:` line instead, even one that surely is the import's. The
+other warnings: a use in the stretch after a `/` that may start a regular
+expression (after `)`, `}` or a `${}`), everything in a script with a
+comment or literal it cannot find the end of, and an import it cannot
+follow (a computed path, a file outside the mod's folder). A warning
+never fails the check. It cannot see a name built at run time
+(`run(name)`, `state(key)`), what a version added to a value or a key's
+fields (`hoverColor`, `draft`), or a call through another name
+(`const get = state`). A clean check says the `api` covers what it saw,
 not all the mod uses.
 A mod loads on an app of the same generation whose
 revision is at least its own.

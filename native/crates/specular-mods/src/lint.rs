@@ -5,7 +5,6 @@
 
 mod api;
 mod lex;
-mod scope;
 mod script;
 
 use std::cell::RefCell;

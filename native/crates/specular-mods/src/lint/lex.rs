@@ -1,6 +1,7 @@
 //! Enough of a JavaScript lexer to read a mod's imports and calls as code.
-//! A comment is skipped, and a string, template or regular expression is
-//! one token, so a name written inside one is never read as a call. A `/`
+//! A comment is skipped, and a string or regular expression is one token,
+//! so a name written inside one is never read as a call; a template is its
+//! text before its first `${}`, then each `${}`'s code, ended by a seam. A `/`
 //! the token before leaves open, a division or a regular expression, is
 //! read both ways and what lies between it and where the readings meet is
 //! marked (`fork`).
@@ -13,8 +14,12 @@ pub(crate) enum Token {
     /// A string literal's value, or a template's with no `${}` in it.
     Text(String),
     /// A template literal with a `${}`: its text before the first one. The
-    /// code inside each `${}` follows as tokens of its own.
+    /// code inside each `${}` follows as tokens of its own, each run ended
+    /// by a [`Token::Seam`].
     Template(String),
+    /// Where a template's `${}` closes: the template's text up to its next
+    /// `${` or its end lies here, so the code on either side is apart.
+    Seam,
     /// One character of punctuation: `...` is three `.`.
     Punct(char),
     /// A number or a regular expression.
@@ -42,9 +47,6 @@ pub(crate) struct Lexed {
     pub tokens: Vec<Token>,
     /// Each token's mark, by index.
     pub marks: Vec<Mark>,
-    /// Whether a line ends between each token and the one before, by
-    /// index: where a statement may end with no `;`.
-    pub breaks: Vec<bool>,
     /// Whether every comment, literal and `${}` it opened, read the one
     /// way it can be, was closed: when not, the lexer lost its place, and
     /// any of it may have been read wrongly.
@@ -79,9 +81,6 @@ struct Lexer<'s> {
     at: usize,
     out: Vec<Token>,
     marks: Vec<Mark>,
-    breaks: Vec<bool>,
-    /// Whether a line ended since the last token.
-    newline: bool,
     /// The `{` depth each open `${` was opened at.
     holes: Vec<usize>,
     depth: usize,
@@ -99,8 +98,6 @@ pub(crate) fn lex(source: &str) -> Lexed {
         at: 0,
         out: Vec::new(),
         marks: Vec::new(),
-        breaks: Vec::new(),
-        newline: false,
         holes: Vec::new(),
         depth: 0,
         whole: true,
@@ -111,17 +108,12 @@ pub(crate) fn lex(source: &str) -> Lexed {
     Lexed {
         tokens: lexer.out,
         marks: lexer.marks,
-        breaks: lexer.breaks,
         whole,
     }
 }
 
 fn starts_name(c: char) -> bool {
     c.is_alphabetic() || c == '_' || c == '$' || c == '#'
-}
-
-fn ends_line(c: char) -> bool {
-    matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}')
 }
 
 fn in_name(c: char) -> bool {
@@ -136,7 +128,6 @@ impl Lexer<'_> {
     fn emit(&mut self, token: Token) {
         self.out.push(token);
         self.marks.push(Mark::Sure);
-        self.breaks.push(std::mem::take(&mut self.newline));
     }
 
     fn run(&mut self) {
@@ -156,10 +147,7 @@ impl Lexer<'_> {
     fn skip_space(&mut self) {
         loop {
             match (self.peek(0), self.peek(1)) {
-                (Some(c), _) if c.is_whitespace() => {
-                    self.newline |= ends_line(c);
-                    self.at += 1;
-                }
+                (Some(c), _) if c.is_whitespace() => self.at += 1,
                 (Some('/'), Some('/')) => self.skip_line(),
                 (Some('/'), Some('*')) => self.skip_block(),
                 _ => return,
@@ -194,6 +182,7 @@ impl Lexer<'_> {
             '}' if self.holes.last() == Some(&self.depth) => {
                 self.holes.pop();
                 self.at += 1;
+                self.emit(Token::Seam);
                 self.template(false);
             }
             '}' => {
@@ -244,10 +233,7 @@ impl Lexer<'_> {
                     self.at += 2;
                     return;
                 }
-                Some(c) => {
-                    self.newline |= ends_line(c);
-                    self.at += 1;
-                }
+                Some(_) => self.at += 1,
             }
         }
     }
@@ -382,6 +368,8 @@ mod tests {
         assert_eq!(lexed.tokens[2], Token::Template("chat/thread/".to_owned()));
         assert!(lexed.tokens.contains(&Token::Name("map".to_owned())));
         assert_eq!(lexed.tokens.last(), Some(&Token::Punct(')')));
+        let seams = lex("`${a}${(b)}`").tokens;
+        assert_eq!(seams[2], Token::Seam, "{seams:?}");
         assert_eq!(lex("`plain`").tokens, [Token::Text("plain".to_owned())]);
     }
 
