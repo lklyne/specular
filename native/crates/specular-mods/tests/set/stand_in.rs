@@ -297,13 +297,24 @@ fn the_stand_in_stays_until_the_mod_draws(cx: &mut TestAppContext) {
 
 /// A sidebar that throws on its first render because of its props, the
 /// shipped sidebar handed `hidden: 5`, draws once the layout hands it good
-/// ones, its source unchanged. A trial shown in its block, with no stand-in
-/// yet, says it has rendered once a frame has drawn it, so the window
-/// knows to bring the set in step again.
+/// ones, its source unchanged: whether the fix comes after a sync that
+/// settled the throw, or on the very sync that settles it. A trial shown in
+/// its block, with no stand-in yet, says it has rendered once a frame has
+/// drawn it, so the window knows to bring the set in step again.
 #[gpui::test]
 fn a_sidebar_failed_by_its_props_draws_once_they_are_fixed(cx: &mut TestAppContext) {
     cx.update(gpui_shell::init);
-    let home = std::env::temp_dir().join(format!("specular-set-props-{}", std::process::id()));
+    for settled_first in [true, false] {
+        failed_by_props_then_fixed(settled_first, cx);
+    }
+}
+
+#[expect(clippy::expect_used, reason = "a test fails by panicking")]
+fn failed_by_props_then_fixed(settled_first: bool, cx: &mut TestAppContext) {
+    let home = std::env::temp_dir().join(format!(
+        "specular-set-props-{settled_first}-{}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&home);
     let mods = home.join("mods");
     shipped::install(&mods).expect("installed");
@@ -329,14 +340,16 @@ fn a_sidebar_failed_by_its_props_draws_once_they_are_fixed(cx: &mut TestAppConte
     vcx.update(|_, cx| assert!(!trials.rendered(cx), "not drawn yet"));
     draw(&set, "sidebar", &mut vcx);
     vcx.update(|_, cx| assert!(trials.rendered(cx), "drawn: a sync settles it"));
-    vcx.update(|window, cx| set.sync(&broken, window, cx));
-    assert_eq!(set.stand_ins().len(), 1, "it threw: the stand-in");
-    let why = std::fs::read_to_string(&error_file).expect("sidebar.error");
-    assert!(why.contains("rendering mod `sidebar`"), "{why}");
-    assert!(vcx.update(|_, cx| set.on_trial(cx)).is_none());
+    if settled_first {
+        vcx.update(|window, cx| set.sync(&broken, window, cx));
+        assert_eq!(set.stand_ins().len(), 1, "it threw: the stand-in");
+        assert!(vcx.update(|_, cx| set.on_trial(cx)).is_none());
+    }
 
     let fixed = hidden("[]");
     vcx.update(|window, cx| set.sync(&fixed, window, cx));
+    let why = std::fs::read_to_string(&error_file).expect("sidebar.error");
+    assert!(why.contains("rendering mod `sidebar`"), "{why}");
     assert!(
         vcx.update(|_, cx| set.on_trial(cx)).is_some(),
         "the new props load it on trial"

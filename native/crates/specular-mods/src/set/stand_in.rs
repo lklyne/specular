@@ -127,14 +127,22 @@ impl ModSet {
 
     /// Settles `copy` if it is on trial and has rendered: one that built
     /// takes its block, its `.error` taken away; one that threw is let go,
-    /// why written to its `.error`, and the stand-in is drawn again (loaded
-    /// now if it had none). Returns whether the copy changed.
+    /// why written to its `.error` with the props it rendered with, and the
+    /// stand-in is drawn again (loaded now if it had none). One not yet
+    /// rendered takes the props just published, which its render will be
+    /// handed. Returns whether the copy changed.
     pub(super) fn settle(&mut self, copy: &ModCopy, window: &mut Window, cx: &mut App) -> bool {
-        let rendered = match self.slots.get(&copy.id) {
+        let rendered = match self.slots.get_mut(&copy.id) {
             Some(Held {
-                slot: Slot::Trial { loaded, .. },
+                slot: Slot::Trial { loaded, props, .. },
                 ..
-            }) => loaded.first_render(cx),
+            }) => {
+                let rendered = loaded.first_render(cx);
+                if rendered.is_none() {
+                    props.clone_from(&copy.props);
+                }
+                rendered
+            }
             Some(_) | None => None,
         };
         let Some(rendered) = rendered else {
@@ -147,6 +155,7 @@ impl ModSet {
                 Slot::Trial {
                     loaded,
                     stamp,
+                    props,
                     stand_in,
                 },
         }) = self.slots.remove(&copy.id)
@@ -169,7 +178,7 @@ impl ModSet {
                 Slot::Failed {
                     error,
                     stamp,
-                    props: copy.props.clone(),
+                    props,
                     stand_in,
                 }
             }

@@ -49,10 +49,12 @@ enum Slot {
     },
     /// Loaded, in a block with a stand-in, and not yet drawn: the stand-in
     /// it had stays in its place, and it is drawn out of sight, until its
-    /// first render says whether it draws ([`stand_in`]).
+    /// first render says whether it draws ([`stand_in`]). `props` are the
+    /// ones its next render is handed, the last published.
     Trial {
         loaded: Box<Mod>,
         stamp: SourceStamp,
+        props: Value,
         stand_in: Option<Box<Mod>>,
     },
 }
@@ -253,6 +255,7 @@ impl ModSet {
                     Slot::Trial {
                         loaded: Box::new(loaded),
                         stamp: now,
+                        props: copy.props.clone(),
                         stand_in: old.and_then(Slot::into_stand_in),
                     }
                 }
