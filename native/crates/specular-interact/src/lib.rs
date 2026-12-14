@@ -150,7 +150,7 @@ pub use chrome::{Corners, Radius, canvas_clip, corners};
 pub use chrome::{LIGHTS_INSET, traffic_lights_at};
 pub use chrome::{private_mod, split_private};
 pub use clipboard::{ClipboardContent, ClipboardImage, Paste};
-pub use commands::{CommandSpec, Run, RunError, command, commands, run_named};
+pub use commands::{CommandSpec, Run, RunError, command, commands, run_named, run_named_by};
 pub use comment::{
     CommentDrag, CommentMark, FOCUS_RING_OUTSET, FOCUS_RING_STROKE, MarkShape, PILL_HEIGHT,
     PageGrab, PageRegion, element_on_canvas, left_its_page, page_clip, region_annotation,
@@ -197,11 +197,12 @@ pub use page_state::{PageState, ScreenFit};
 pub use palette::{PaletteItem, PaletteMatch, PaletteRun, palette, search};
 pub use panel::PanelUi;
 pub use panel::{
-    Button, Choices, Control, ControlId, ControlsModel, Dropdown, DropdownOption, DropdownSection,
-    Entries, Face, Field, FieldSubmit, FieldWidth, Icon, Label, MenuTarget, OptionLayout,
-    PaintRole, Palette, ShareButton, SidebarButton, Stepper, Swatch, Swatches, ThemeButton, Toggle,
-    ToolButton, ToolbarModel, ToolbarSection, UnknownControl, ViewStrip, ViewTab, context_menu,
-    control_named, dock, tool_options, toolbar, view_strip,
+    Button, Caller, Choices, Control, ControlId, ControlsModel, DrawnControls, Dropdown,
+    DropdownOption, DropdownSection, Entries, Face, Field, FieldSubmit, FieldWidth, Icon, Label,
+    MAX_WAITING_CLICKS, MarkClick, MenuTarget, OptionLayout, PaintRole, Palette, ShareButton,
+    SidebarButton, Stepper, Swatch, Swatches, ThemeButton, Toggle, ToolButton, ToolbarModel,
+    ToolbarSection, UnknownControl, ViewStrip, ViewTab, context_menu, control_named, dock,
+    tool_options, toolbar, view_strip,
 };
 pub use physical_key::{PhysicalKey, mac_key_input};
 pub use place::{PlaceDrag, PlacePreview};
@@ -227,7 +228,7 @@ pub use showing::turn::Turning;
 pub use showing::{Lens, SavedTab, Showing};
 pub use sidebar::{
     CanvasRow, OriginRow, ProjectSection, RowKind, RowTarget, SectionHead, SidebarAction,
-    SidebarModel, SidebarRow, SidebarSection, SidebarView, sidebar,
+    SidebarModel, SidebarRow, SidebarSection, SidebarView, renaming_field, sidebar,
 };
 pub use space::{
     Canvas, CanvasId, GitChoice, OpenedCanvas, OpenedSpace, Project, ProjectId, SavedCanvas, Space,

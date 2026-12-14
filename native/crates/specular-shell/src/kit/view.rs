@@ -30,14 +30,17 @@
 //! beside the slot, so opening it or dragging its edge makes the app's
 //! viewport narrower.
 
+mod asks;
 mod canvas_menu;
 mod chat;
+mod control_run;
 mod controls;
 mod dock;
 mod dropdown;
 mod field;
 mod frame;
 mod glyphs;
+mod held;
 mod ime;
 mod material;
 mod menu;
@@ -64,16 +67,26 @@ use glam::Vec2;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Context, Entity, ExternalPaths, FocusHandle, Global,
+    AnyElement, App, AppContext as _, Context, Entity, ExternalPaths, FocusHandle,
     InteractiveElement as _, IntoElement, ParentElement as _, Render, Styled as _, Window, div, px,
     size,
 };
-use specular_interact::{Action, CanvasAction, Event, Region, SidebarAction, ToolsPlace};
+use specular_interact::ToolsPlace;
 
+#[cfg(test)]
+pub(crate) use self::asks::deliver_next;
 pub(crate) use self::chat::{composer_box, paste};
-pub(crate) use self::field::{FieldStyle, field_styled as model_field, typed as typed_field};
+pub(crate) use self::control_run::{CanvasFocus, focus_canvas, give_back_keys, in_text_field, run};
+pub(crate) use self::field::{
+    FieldStyle, field_styled as model_field, inline_styled as model_inline_field,
+    typed as typed_field,
+};
+#[cfg(test)]
+pub(crate) use self::held::held as pointer_held;
 pub(crate) use self::material::{make as make_material, material};
-pub(crate) use self::named::{mark, shown as shown_controls};
+#[cfg(test)]
+pub(crate) use self::named::begin_frame as begin_marks;
+pub(crate) use self::named::{DrawnMark, mod_controls, mod_mark, shown as shown_controls};
 pub(crate) use self::palette::toggle as toggle_palette;
 pub(crate) use self::share::share_slot;
 use self::slot::Pointer;
@@ -83,66 +96,6 @@ use crate::canvas::{self, Models};
 use crate::shell;
 use crate::surface::WindowAsks;
 use crate::theme;
-
-/// The canvas slot's focus, so a click on a Kit control can hand the keys
-/// back to the canvas.
-pub(crate) struct CanvasFocus(pub(crate) FocusHandle);
-
-impl Global for CanvasFocus {}
-
-/// Runs `action` through `update` and gives the keys back to the canvas,
-/// unless a list it was chosen in is still open and has them.
-///
-/// Renaming a canvas is the one action a renderer answers itself while the
-/// Kit's own sidebar is drawn: the model asks for the row's name field to
-/// be typed in, and there that field is the Kit's.
-pub(crate) fn run(action: &Action, window: &mut Window, cx: &mut App) {
-    if let Action::Canvas(CanvasAction::BeginRename(canvas)) = action {
-        begin_rename(canvas.as_ref(), window, cx);
-        return;
-    }
-    canvas::dispatch(Event::Action(action.clone()));
-    give_back_keys(window, cx);
-}
-
-/// Gives the keys back to the canvas after a control ran, unless a list it
-/// was chosen in is still open and has them, or a text field does: a mod's
-/// field that ran a command on Return keeps them for the next line.
-pub(crate) fn give_back_keys(window: &mut Window, cx: &mut App) {
-    if !dropdown::list_open(window, cx) && !in_text_field(window) {
-        focus_canvas(window, cx);
-    }
-}
-
-/// Whether the keys are in a text field, the Kit's own or a mod's: every
-/// one is under the `Input` key context.
-pub(crate) fn in_text_field(window: &Window) -> bool {
-    (window.context_stack().iter()).any(|context| context.contains("Input"))
-}
-
-/// Opens the name field on the row of `canvas`, or of the canvas showing,
-/// with the sidebar shown first if it was hidden.
-fn begin_rename(canvas: Option<&specular_interact::CanvasId>, window: &mut Window, cx: &mut App) {
-    if canvas::models().is_some_and(|models| !models.sidebar.visible) {
-        canvas::dispatch(Event::Action(Action::Sidebar(SidebarAction::Toggle)));
-    }
-    let Some(models) = canvas::models() else {
-        return;
-    };
-    // A mod's sidebar draws the row's field from the app's own rename.
-    if models.layout.fill(Region::Sidebar).is_some() {
-        let begin = CanvasAction::BeginRename(canvas.cloned());
-        canvas::dispatch(Event::Action(Action::Canvas(begin)));
-        return;
-    }
-    let row = (models.sidebar.canvases.iter()).find(|row| match canvas {
-        Some(canvas) => row.id == *canvas,
-        None => row.active,
-    });
-    if let Some(row) = row {
-        field::begin_inline(&row.rename, window, cx);
-    }
-}
 
 /// Files dropped on the window at `at`, in points from the content's
 /// corner: the end of a drag from Finder, and a script's `drop` step.
@@ -198,13 +151,6 @@ fn over_sliding_canvas(mut models: Models, canvas: Option<specular_interact::Fra
         models.insets.left = canvas.x;
     }
     models
-}
-
-/// Gives the keys back to the canvas.
-pub(crate) fn focus_canvas(window: &mut Window, cx: &mut App) {
-    if let Some(focus) = cx.try_global::<CanvasFocus>().map(|focus| focus.0.clone()) {
-        window.focus(&focus, cx);
-    }
 }
 
 /// A space opened from the first-run view: the window, still at its
@@ -322,23 +268,12 @@ impl ShellView {
 }
 
 impl ShellView {
-    /// Applies what effects asked of the window since the last render.
-    fn apply_asks(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.asks.changed.set(false);
-        if let Some(wanted) = self.asks.field.take() {
-            field::want(wanted, cx);
-        }
-        if let Some(command) = self.asks.shell.take() {
-            window.defer(cx, move |_, cx| crate::menus::run_shell(command, cx));
-        }
-    }
-}
-
-impl ShellView {
-    /// The models, with the sidebar's block where its slide has it now.
-    /// While one runs GPUI is asked for the next frame.
+    /// The models the frame GPUI is drawing shows, with the sidebar's
+    /// block where its slide has it now. While one runs GPUI is asked for
+    /// the next frame.
     fn models_now(&mut self, window: &Window) -> Option<Models> {
         let mut models = canvas::models()?;
+        canvas::with(canvas::Canvas::drawing);
         let still = crate::motion::reduced() || crate::debug_input::scripted();
         let now = std::time::Instant::now();
         models.shown.sidebar_slide = self.slide.step(models.shown.sidebar, still, now);
@@ -349,10 +284,20 @@ impl ShellView {
     }
 }
 
+/// Once the frame being drawn is painted: the app is told which mod marks
+/// it shows, and the frame is counted as painted.
+fn after_paint(window: &mut Window, cx: &mut App) {
+    window.defer(cx, |window, _| {
+        crate::mods::publish_drawn(window);
+        canvas::with(canvas::Canvas::painted);
+    });
+}
+
 impl Render for ShellView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         self.apply_asks(window, cx);
         named::begin_frame();
+        after_paint(window, cx);
         let models = self.models_now(window);
         let size = window.viewport_size();
         let size = (f32::from(size.width), f32::from(size.height));

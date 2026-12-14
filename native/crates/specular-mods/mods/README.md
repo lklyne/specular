@@ -42,13 +42,29 @@ DOM: the script describes, Rust draws. Canvas items are display lists the
 app draws, or an HTML file (`items.web`). **The type files here are the
 truth**: `gpui-kit.d.ts` (written into a mod's folder when it loads) for
 elements and `specular.d.ts` for the app's state and commands. They're
-rewritten on every start to match this version.
+rewritten on every start to match this version. The usual script globals
+are there too, such as `URL` (`new URL(text).hostname`).
 
 ## Changing things safely
 
-- Edits apply at once. If a mod is invalid, the app keeps the last good
-  build running and writes why to `mods/<name>.error`. Check after every
-  edit.
+- Edits apply at once. A save that does not load (a syntax error, say)
+  leaves the build that last loaded running and writes why to
+  `mods/<name>.error`. A save
+  that loads takes over at once, even if its `render` then throws: the
+  block shows that error, and no `.error` is written for it. Check after
+  every edit.
+- A mod that never loaded shows why in its block, except in the block
+  with id `sidebar`, and is tried again when its files or the props the
+  layout gives it change. There, if your mod fails to load or its first
+  `render` throws, the shipped sidebar is drawn instead, with the shipped
+  layout's props (not yours) and a notice naming your mod and its
+  `.error` file. A save that loads is first rendered out of sight: only
+  when that render returns without throwing does your mod replace the
+  shipped sidebar and the notice and `.error` go. If it throws, the
+  shipped sidebar stays and `.error` says why. Once your mod has drawn
+  there, it has no stand-in: a save that fails to load keeps the build
+  that last loaded, as above, and one that loads but throws in `render`
+  shows that error in the block.
 - `specular mod check <mod folder>` loads a mod once with no window and
   renders it. Never call a mod done without a passing check; also try it in
   the app.
@@ -77,7 +93,7 @@ Space makes `--whole` fail and say so.
 `mods/hello/mod.json`:
 
 ```json
-{ "api": 1, "title": "Hello", "place": "toolbar",
+{ "api": "1.14", "title": "Hello", "place": "toolbar",
   "palette": [{ "title": "Fit the canvas", "run": "view.zoom-to-fit" }] }
 ```
 
@@ -86,7 +102,7 @@ Space makes `--whole` fail and say so.
 ```js
 import { View, div } from "gpui-kit";
 import { h_flex, Button } from "gpui-base";
-import { state, run, colors } from "specular";
+import { state, run, colors, corner } from "specular";
 
 export default class Hello extends View {
   render() {
@@ -95,7 +111,7 @@ export default class Hello extends View {
     const k = colors();
     return h_flex().size_full().gap(8).p(8).items_center().bg(k.toolbar)
       .child(div().text_color(k.text).child(`Tool: ${tool ? tool.label : "none"}`))
-      .child(Button.new("hello.select").px(8).py(4).rounded(6).bg(k.hover)
+      .child(Button.new("hello.select").px(8).py(4).rounded(corner(6)).bg(k.hover)
         .on_click(() => run("control.press", { id: "tool.select" }))
         .child("Select"));
   }
@@ -113,9 +129,18 @@ block's content):
 
 `layout.switch {name: "custom"}` (or the palette's "Layout: …") shows it.
 
-Then check it with no window: `specular mod check ~/path/to/mods/hello`.
+Its `api` is `"1.14"` because `corner` (the look's corner radius) came in
+1.14: a mod declares the newest version whose features it uses (see
+"Versions"). Then check it with no window, from this folder: `specular mod
+check hello`. It also says when the `api` is lower than what the mod uses.
 
 ## Where things are
+
+This guide is in the app's mods folder, `<app home>/mods`: work from the
+folder this file is in. The app home is
+`~/Library/Application Support/Specular` on macOS unless the app was
+started with `SPECULAR_NATIVE_CONFIG_DIR` naming another folder;
+`specular mod stats` gives the running app's mods folder as `folder`.
 
 - `mods/<name>/`: a mod. `mods/<name>.error` says why it did not load, and
   goes away on the next good load.
@@ -157,6 +182,18 @@ for canvas items, tools and commands `canvas/mod_items`, `tool` and `call`
 canvas").
 `specular state [key]` prints them from the running app.
 
+**Typed payloads.** `specular.d.ts` types `canvas/items` (`CanvasItem`, told
+apart by `kind`: check `item.kind === "page"` before reading `item.url`),
+`selection` (`Selection`) and the arguments of `edit.select`; the other keys
+read as `any` and the other commands take any object. Your editor reads
+the `jsconfig.json` (`checkJs`) and `gpui-kit.d.ts` written into the mod's
+folder, and so does `npx -p typescript@5.8.3 tsc -p jsconfig.json` run
+there; `mod check` only renders. The types mark a wrong read of these keys
+or a wrong argument to this command. The shipped mods are not clean under
+that config's `strict` (untyped callback parameters are implicit `any`), so
+read the errors on your own lines, not the exit code. A key reads `null`
+before the app first publishes it, so keep the `|| []` guards.
+
 `props()` is what the layout hands the mod. By convention `props().hidden`
 lists the ids of controls to leave out, and a shipped mod honours it:
 `{ "mod": "toolbar", "props": { "hidden": ["tool.inspect", "zoom"] } }`.
@@ -175,11 +212,60 @@ square under `radius: 0`, as every shipped panel mod does.
 
 ## What a mod does
 
-`run(name, args)` runs a command, as the palette, a key or the CLI would. A
+`run(name, args)` runs a command, as the palette, a key or the CLI would. It
+throws when the name is unknown, the arguments are wrong or the command
+can't run now (`enabled` in `commands()`), and returns `{ok: true}` once the
+command is accepted: it takes effect just after the call returns, so read
+the state on the next render to see it (after `edit.select`, `selection`). A
 command that changes the canvas is one undo step. A control in a panel model
 is pressed with `run("control.press", { id })`, by the `id` beside it in the
-state. `commands()` lists them all; `notify(text, level)` writes a line to the
-app's log. The commands:
+state, from the models: nothing is clicked, even where a mod marks the same
+id. A mod's own `control.press` reaches only those: an id that only a mod's
+mark has is refused with `reaches the panels' controls only`, so a click
+handler that presses its own id cannot set off another click.
+
+From outside the mods (`specular run`, `POST /run`, a script's `run`),
+`control.press` also reaches a button a mod draws once it carries a
+`control` mark (see `Icon`). An id a model has is still pressed from the
+models; for an id no model has, the window clicks the mark. The press is
+a request: the click may be dropped, and when it is made it runs the
+`on_click` of whatever takes a click there: the button's own when the
+mark is on its glyph and nothing over it takes clicks (below):
+
+- A mark counts while it is drawn now: painted (not inside an `.invisible()`
+  box), its middle inside every clip, and under nothing that blocks the
+  mouse (a dialog's scrim, an open list, a drag held). With no window there
+  are none.
+- An id marked twice is its frontmost mark that counts, in what
+  `control.press` accepts and where the click lands.
+- The reply (`{ok: true}`) comes when the press is taken, before the
+  click. The window clicks after its next frame, one click a frame, in the
+  order taken, and only while it still draws exactly the marks the press
+  was taken against (by id, place, occurrence and the mod copy that drew
+  each) and nobody holds the pointer (a button down, a drag, a panel's edge
+  dragged). Otherwise the click is dropped and the app's log says why; the
+  caller is not told. Read the key the handler changes to know it ran.
+- At most 8 clicks wait; another press is refused until one is done.
+- The click is a move onto the mark's middle, a press, a release and a
+  move back, with nothing held: what shows only under a resting pointer is
+  not drawn before it, and nothing is held down.
+- The window cannot tell which element a click reaches, only that nothing
+  blocking the mouse covers the mark. Put the mark on the glyph inside the
+  button whose `on_click` you mean: a later sibling over it that takes
+  clicks, or a glyph whose button has no `on_click`, is still listed and
+  its click goes elsewhere or nowhere.
+- While the click and the hover it sets off are handled, the handler may
+  not run the window's own commands (`app.quit`, `window.close`, …), as
+  `specular run` may not. Work it defers (a timer, a promise) runs after,
+  outside that check.
+
+Any other id fails with `no control … is shown`, the ids there are and,
+after `mods draw:`, the marked buttons. To check a button, give it
+`control: "<mod>.<name>"`, run
+`specular run control.press '{"id":"<mod>.<name>"}'` and read the key its
+handler changes with `specular state <key>`. `commands()` lists
+every command; `notify(text, level)` writes a line to the app's log. The
+commands:
 
 - **app**: `app.quit`, `app.open-space`, `app.open`, `app.save`, `app.settings`, `app.hide`, `app.hide-others`, `app.minimize`, `app.command-palette`
 - **window**: `window.close`, `window.zoom`
@@ -263,20 +349,20 @@ the window keeps an even margin of glass round its corners, full screen
 too. The shipped `default` layout is this look: the root's sidebar
 material under everything, the sidebar on it with no fill (its props name
 the material), and the rest in a `card` column 4 points in from the window
-(`"padding": 4` on `main`), with `"radius": "concentric"`:
+(`"padding": 4` on the root), with `"radius": "concentric"`:
 
 ```json
-{ "id": "root", "type": "row", "material": "sidebar", "children": [
+{ "id": "root", "type": "row", "material": "sidebar", "padding": 4, "gap": 2, "children": [
   { "id": "sidebar", "type": "block", "size": { "px": 256 },
     "content": { "mod": "sidebar", "props": { "material": "sidebar" } } },
-  { "id": "main", "type": "column", "padding": 4, "children": [
+  { "id": "main", "type": "column", "children": [
     { "id": "card", "type": "column", "radius": "concentric", "children": [
       { "id": "tabs", "type": "block", "size": { "px": 38 }, "background": "toolbar",
         "content": { "mod": "tabs" } },
       { "id": "body", "type": "row", "children": [ ".." ] } ] } ] } ] }
 ```
 
-Leave out the root's material, `main`'s padding and the card's radius
+Leave out the root's material and padding and the card's radius
 for a look that runs to the window's edges.
 
 ```json
@@ -395,8 +481,9 @@ can open (see their `main.js`).
 text the window holds: the keys stay in it while a person types, what is
 typed is `shared("field/<id>")`, and each Return moves
 `shared("field/<id>/submit")` on. A field is made once for its id and
-`autofocus` takes the keys when it is made, so a field that should start
-empty and focused each time (a palette's) takes a new id in `init()`. With `{ control }` it is a model field of
+`autofocus` takes the keys the first time it is drawn in sight (never in
+a copy on trial behind a stand-in), so a field that should start empty
+and focused each time (a palette's) takes a new id in `init()`. With `{ control }` it is a model field of
 the dock (an address, a size) or a sidebar canvas's name (its `rename`). `radius`, `background`, `border` and
 `focusRing` restyle its box to match the layout; a styled field shows its
 focus by turning its own edge `focusRing`, with no rounded ring outside it.
@@ -480,12 +567,68 @@ palette with its key, run by its key on the canvas, by
 items are selected (run with `{ids}`, the selected items). Running one
 publishes the `call` key, `{command, number, args}`: act once per `number`.
 `key` is modifiers and one character joined by `+` (`cmd`, `shift`, `alt`).
-`icon` is one of the app's glyphs by its kebab-case name.
+`icon` is one of the app's glyphs by its kebab-case name (the list is
+under `Icon` in "Host components").
 
-**Versions.** `api` is `1` (1.0), `"1.1"`, `"1.2"` (the whole window,
-above), `"1.3"` (chat threads anywhere, below) `"1.4"` (shapes, below), `"1.5"` (agents) or `"1.6"` (a tool's `stroke`,
-`tool.stroke`, brush paths). A mod loads on an app of the same generation whose revision is at
-least its own.
+**Versions.** `api` is `1` (1.0), `"1.1"` (mod items, tools and
+commands), `"1.2"` (the whole window, above; also `window.close`,
+`window.zoom`, `look()`, `Pattern`, `Swatch`, and `item.add` with no `x`
+or `y`), `"1.3"` (chat threads anywhere, below; also `Popover`), `"1.4"`
+(shapes, below), `"1.5"` (agents; also `Material`), `"1.6"` (a tool's
+`stroke`, `tool.stroke`, brush paths), `"1.7"` (projects, below), `"1.8"`
+(sidebar sections, below), `"1.9"` (sidebar menus: `menu.open`, a canvas
+row's `renaming`, `Field {control}`), `"1.10"` (hover cards:
+`overlay.hover`, `overlay.unhover`), `"1.11"` (the `Tip` component,
+`hoverColor` and `group` on `Icon`), `"1.12"` (the `sidebar` material, a
+block's `material` in its props), `"1.13"` (rounded boxes: a row, column
+or stack's `radius`, `"radius": "concentric"`, a block's `background` in
+its props), `"1.14"` (themes: `corner(points)`, a theme folder's own mods)
+or `"1.15"` (comment drafts: `draft` in `chat/context`, `chat.drop-draft`,
+`dismiss: outside` on `overlay.open`; `share.generate`, `Spinner`).
+Declare the highest version whose features the mod uses. The shipped mods
+do, so a clone starts with a true `api`.
+
+`specular mod check` fails a mod whose `api` is lower than what it is sure
+it sees the mod use. It reads `mod.json` for the keys present, however
+empty or false (`"starts_off": false` is a 1.8 key: an older app refuses
+the file for having it), and the commands its `palette` runs; those are
+always sure. It reads `main.js` and every script `main.js` reaches by a
+relative `import` (`.js` or `.mjs`) as tokens, so a comment, a string or a
+script nothing imports counts for nothing; the code inside a template's
+`${}` counts. In them it sees the names imported from `specular` (`import
+{ run as go }` and `import * as s` included; importing a name is itself a
+use of it), and each `run` or `state` call, plain or `?.(`, whose whole
+first argument is a literal (`state("projects")`, `state("projects", x)`;
+not `state("projects" + x)` or `state("projects" in o ? a : b)`), with the
+keys of an object literal passed as the whole second (`chat.new-thread
+{id}` is 1.3 though `chat.new-thread` is 1.2).
+
+It follows no scopes. A use through an imported name (`state`, `go`, `s`)
+fails the check only when every other place that script writes the name,
+outside its `import` and `export … from` clauses and not as a member after
+`.` (`this.state`), is a use too: called (`state(`, `state?.(`, with the
+`(` on the name's line) or read through (`Icon.new`, `s.state`,
+`s?.state`; for a namespace only these). Anywhere else, as a parameter, a
+declaration (`function state`, `let state`, `class state`), a pattern or an
+object's key (`{ state }`, `{ state: x }`), an argument (`f(state)`), an
+export (`export { state }`), a label or alone in a `${}`, the name may
+stand for something of the mod's own there, so every use through it in
+that script is a `warning:` line instead, even one that surely is the
+import's. So is a call whose `(` starts a later line (`let state` then
+`(…)` on the next line is a declaration and a statement). The other
+warnings: every use in a script that writes a name with a `\` escape
+(`st\u0061te`), a use in the stretch after a `/` that may start a
+regular expression (after `)`, `}`, `of` or a `${}`), everything in a
+script with a comment or literal it cannot find the end of, and an import
+it cannot follow (a computed path, a file outside the mod's folder). A
+warning never fails the check. It cannot see a name built at run time
+(`run(name)`, `state(key)`, `state("chat/" + id)`), what a version added
+to a value or a key's fields (`hoverColor`, `draft`), or a call through
+another name (`const get = state`); none of these is a problem or a
+warning. A clean check says the `api` covers what it saw, not all the mod
+uses.
+A mod loads on an app of the same generation whose
+revision is at least its own.
 
 ## Shapes (API 1.4)
 
@@ -647,7 +790,12 @@ their comments to the agent working in its folder.
   project's head opens the `project` mod as a popup beside it, a card of
   the project's details.
 - A canvas row's `renaming` (1.9) is true while its name is being typed:
-  draw `Field.new(id, { control: row.rename })` in place of its label.
+  draw `Field.new(id, { control: row.rename })` in place of its label. It
+  is the app's own name field, as wide as the row leaves it, its name
+  selected and the keys in it. Return and a press elsewhere keep what was
+  typed, Escape puts the old name back, and an empty name or one another
+  canvas of the project has is refused. `canvas.begin-rename {canvas}`
+  starts it, as the app's sidebar does on a double click.
 - `project.*` acts on them by id, and `canvas.new {project}` makes a canvas
   in one.
 
@@ -677,12 +825,33 @@ Elements a mod places but cannot draw itself, imported from `specular`:
 
 - `Icon`, `Icon.new(id, { name, size, color, hoverColor, group, tint,
   active, control })`: a panel glyph by its name in the state
-  (`tools[].icon`). `control` names the control it sits on, so the window's
-  scripted runs find the button. With `hoverColor` (1.11) the glyph is
-  drawn in that colour while the pointer is on the element given
-  `.group(group)`, its button (on the glyph itself with no `group`). A
-  host glyph does not take a `.hover()` colour from its button; this swap
-  is done by the window and renders no script.
+  (`tools[].icon`) or one of: `close`, `plus`, `check`, `chevron-down`,
+  `chevron-right`, `chevron-left`, `trash`, `canvas`, `file`, `file-text`,
+  `folder`, `folder-open`, `image`, `video`, `code`, `eye`, `eye-off`,
+  `expand`, `minimize`, `reload`, `stop`, `command`, `circle-plus`,
+  `panel-left`, `panel-right`, `message-square`, `sticky-note`,
+  `pen-line`, `star`, `sync`, `device`, `tablet`, `laptop`, `rotate`,
+  `proportions`, `annotate`, `ban`, `bold`, `strikethrough`,
+  `bullet-list`, `align-left`, `align-center`, `align-right`,
+  `arrange-row`, `arrange-column`, `arrange-grid`, `arrow-start`,
+  `arrow-end`, `border`, `line-solid`, `line-dashed`, `stroke-thin`,
+  `stroke-thick`, `brush-pen`, `brush-highlighter`, `scheme-system`,
+  `scheme-light`, `scheme-dark`, the tools' `select-tool`, `page-tool`,
+  `text-tool`, `sticky-tool`, `document-tool`, `shape-tool`,
+  `draw-pen-tool`, `draw-highlight-tool`, `comment-tool`,
+  `inspect-tool`, or `{ shape: "ellipse" }` for a shape. Any other name
+  draws an empty box: `specular mod check` reports it with the closest
+  names, and the app's log warns once. `control` names the control it sits
+  on. `control.press` from outside the mods clicks it where it is drawn
+  when no panel model has the name ("What a mod does" says when). The app's
+  own test scripts (`control NAME` in a window run) click the frontmost
+  mark of the name wherever it was laid out, covered or not; a name
+  starting `settings.`, and one with no mark, are pressed from the models,
+  and one the models lack either fails. With
+  `hoverColor` (1.11) the glyph is drawn in that colour while the pointer
+  is on the element given `.group(group)`, its button (on the glyph itself
+  with no `group`). A host glyph does not take a `.hover()` colour from its
+  button; this swap is done by the window and renders no script.
 - `Zoom`, `Zoom.new(id, { compact })`: the zoom readout and its levels.
 - `ToolOptions`, `ToolOptions.new(id, { place })`: the options of the tool
   in hand, inside its button's `relative()` box.
@@ -722,7 +891,9 @@ Elements a mod places but cannot draw itself, imported from `specular`:
   context pill, the folder, the send mode, the model and Send. Return or
   Send sends to `thread` (started under that id if it is not made yet), or
   to the thread the panel has open when there is none. The window keeps it
-  by `id`, so it redraws as a person types without the mod rendering.
+  by `id`, so it redraws as a person types without the mod rendering;
+  `autofocus` takes the keys the first time it is drawn in sight, as a
+  `Field`'s does.
 - `Material`, `Material.new(id, { kind, radius, id })`: glass (`kind:
   "glass"`, the default), a blur (`"blur"`) or the sidebar vibrancy that
   shows what is behind the window (`"sidebar"`, 1.12) filling its parent, as a
@@ -739,8 +910,13 @@ Elements a mod places but cannot draw itself, imported from `specular`:
   window, renders it once against the running app's state (or a fresh
   app's when none answers, or `--state fixture.json` from `specular state >
   fixture.json`), and prints its element tree with
-  ids and its `console.log` lines. It exits non-zero and writes
-  `<name>.error` when the mod fails.
+  ids and its `console.log` lines. It fails, exiting 1, in one of two
+  ways. A mod that does not load or render prints the error and gets it in
+  `<name>.error`, as the app writes when the mod fails there. A mod that
+  renders but names an icon with no glyph or declares too low an `api`
+  prints a `problem:` line for each and leaves `<name>.error` as it was:
+  the app loads such a mod. Only a clean pass, exit 0, takes `<name>.error`
+  away. `warning:` lines never fail it.
 - `specular mod clone <name> [new-name] [--use]` copies a mod to a folder
   you own (`my-<name>` by default) and prints where it is. `--use` names
   the copy wherever your own layout, `layouts/custom.json` (started from the
@@ -769,7 +945,7 @@ Elements a mod places but cannot draw itself, imported from `specular`:
 | `notes`, `pages` | the canvas's Notes and Pages, as sidebar sections | `panels/sidebar` | off until turned on (`starts_off`) |
 | `dock` | the selection's or the tool's controls, and the lens | `panels/dock`, `panels/tool_options`, `panels/toolbar` | yes |
 | `palette` | the command palette, in an overlay | `panels/palette` | yes |
-| `chat` | the agent threads, transcript and composer | `panels/chat` | yes |
+| `chat` | the agent threads, transcript and composer | `panels/chat` | no: the shipped layouts place the app's own panel, `{ "panel": "chat" }` |
 | `status` | a status line: canvas, counts, selection, layout | `canvas/info`, `selection`, `layouts` | `retro` |
 | `confirm`, `prompt` | dialogs a mod or agent opens with `openOverlay` | `props()` | opened when asked |
 | `project` | a project's details as a card: folder, git choice, bound sites | `panels/sidebar`, `props()` | opened by the sidebar's right press |
@@ -790,24 +966,49 @@ and each save reloads it. Without `--use`, set a block's
 `"content": {"mod": "my-tabs"}` yourself.
 If you edit a shipped mod in place anyway, the next start moves its
 folder to `<name>-edited` (a number is added if taken), marks it a clone,
-writes Specular's version back, and says so in a notice. Point a layout
+writes Specular's version back, and says so in a notice. That move needs
+the `.shipped` file the app keeps in each shipped mod's folder, a list of
+the files it wrote. Only a change to a file on that list counts as an
+edit: a file you added stays in the folder beside Specular's version,
+and a deleted one is written back. A folder without `.shipped` (from a
+release before it, or with the file deleted) is rewritten with no copy
+kept. Clone first. Point a layout
 at the copy to use it. A copy that adds canvas items, tools, commands,
 shapes or a section starts turned off, so it does not run beside the
 shipped one: turn it on in Settings > Mods.
 When a release stops shipping a mod, its folder goes on the next start,
 unless you changed or added a file there; then it stays, as yours.
+The app also writes into the mods folder on every start: this guide,
+`specular.d.ts` and the shared library in `lib/`, so don't name a mod
+`lib` or edit those files. It keeps its own copy of the shipped sidebar in
+`.pristine/`, removed and written again each time the sidebar stands in
+for a mod that did not load, and each mod's data in `.data/<name>`: leave
+both alone. Into each mod folder it loads it writes
+`gpui-kit.d.ts`, replaced whenever it is out of date (don't edit it), and
+`jsconfig.json` once, only when the folder has no `jsconfig.json` or
+`tsconfig.json`; after that it is yours. Beyond those, a mod you write
+from scratch is never touched, as long as its folder's name is not one a
+shipped mod has: the app writes its own mod into that folder on every
+start.
 Mods are trusted code: a mod has your files, network and processes, like a
 shell script you run.
 
 ## Check before you finish
 
+From this folder (see "Where things are"):
+
 ```sh
-specular mod check ~/Library/Application\ Support/Specular/mods/<name>
+specular mod check <name>
 specular mod stats
-specular shot /tmp/mod.png
+specular shot <name>.png   # --whole for a panel; or a path the person picks
 ```
 
-`check` loads and renders the mod. It exits nonzero with the exact error.
+`check` loads and renders the mod. It exits 1 with the exact error when
+the mod does not load or render (and writes `<name>.error`), or with a
+`problem:` line for each icon the app has no glyph for and for an `api`
+lower than a feature the mod uses (``declares api 1.2, uses `corner` from
+1.14``). The app still loads a mod with problems; fix them anyway. A
+`warning:` line is a use the checker is not sure of, and does not fail it.
 Run it after every change. `stats` must show no renders while nothing
 changes. Then look at the picture.
 
@@ -888,9 +1089,10 @@ guide nor the types, assume a mod can't do it.
 app's: a mod can't draw into it, change selection outlines, handles,
 snapping or hit-testing. The settings window, the macOS menu bar, the page
 inspector and the page tools' own popups stay the app's. The shipped panel
-mods cover the common paths; the app's own panels still do more (dragging
-rows, a canvas row's menu, images and comment chips in the composer,
-markdown in the transcript), so `default` keeps them until the mods catch up.
+mods cover the common paths. The app's own chat panel still does more
+(markdown, tool rows and artifact cards in the transcript), so `default`
+places it, not the chat mod, until the mod catches up; every other panel
+in `default` is a mod.
 Threads are read for the active canvas only: a thread of another canvas
 reads `null` until that canvas shows, and a thread is sent the panel's
 context (the canvas and the selection) whichever view sent to it.

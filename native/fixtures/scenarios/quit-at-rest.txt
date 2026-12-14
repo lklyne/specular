@@ -1,0 +1,9 @@
+# A window quits while nothing on its canvas moves. A second at rest
+# pauses the display link, and `quit` must still end the run with status
+# 0: under --kit a window that never exits fails at the run's alarm.
+camera 0,0,1
+run edit.select {}
+expect selection none
+undo-to-start
+wait 1500
+quit

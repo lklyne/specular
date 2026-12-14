@@ -2,13 +2,22 @@
 //! mods, replacing an older copy but never a person's clone, and a guide
 //! and declarations that name the whole surface. And `specular mod check`'s
 //! library half, over the shipped toolbar and over a mod that fails. A mod
-//! the app stops shipping goes too, unless someone changed its folder.
+//! the app stops shipping goes too, unless someone changed its folder. The
+//! payloads the declarations type are the ones the app publishes: the
+//! fixture `tests/types/payloads.js` is checked against `specular.d.ts` by
+//! `tsc -p tests/types` and against the app here.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use gpui::{TestAppContext, VisualTestContext};
-use specular_interact::{STATE_KEYS, commands};
-use specular_mods::{HOST_COMPONENTS, check, fresh_state, shipped};
+use serde_json::{Map, Value, json};
+use specular_doc::{CustomShape, Entity, Kind, ModItem, Rect, Shape};
+use specular_interact::{Icon, STATE_KEYS, command, commands, run_named, state_key};
+use specular_mods::{HOST_COMPONENTS, check, fresh_state, least_api, shipped};
+use specular_testkit::{
+    TestApp, connected, document, drawing, file, group, inside, labelled, page, sticky, text,
+};
 
 fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("specular-mods-{name}-{}", std::process::id()));
@@ -31,6 +40,131 @@ fn the_guide_and_the_declarations_name_every_command_key_and_component() {
             })
             .collect();
         assert!(missing.is_empty(), "{file} does not name {missing:?}");
+    }
+}
+
+/// The payloads `tests/types/payloads.js` holds: the JSON after
+/// the line `const payloads = `, up to the `};` that starts a line.
+fn typed_payloads() -> Option<Value> {
+    let source = include_str!("types/payloads.js");
+    let (_, json) = source.split_once("\nconst payloads = ")?;
+    let (json, _) = json.split_once("\n};")?;
+    serde_json::from_str(&format!("{json}\n}}")).ok()
+}
+
+/// The document the fixture describes: an item of every kind, a group
+/// member, the mod shape `star` and an edge.
+fn typed_document(star: CustomShape) -> TestApp {
+    let at = |x: f64| Rect::new(x, 0.0, 100.0, 100.0);
+    let props = Map::from_iter([("title".to_owned(), json!("Refs"))]);
+    let entities = [
+        Entity {
+            label: Some("Home".to_owned()),
+            ..page("p1", at(0.0))
+        },
+        sticky("s1", at(200.0), "Ship it"),
+        labelled("r1", at(400.0), "Box"),
+        Entity::new("c1", at(600.0), Kind::Shape(Shape::custom(star))),
+        Entity::new("m1", at(800.0), Kind::Mod(ModItem::new("feed", props))),
+        file("f1", at(1000.0)),
+        drawing("d1", at(1200.0)),
+        group("g1", at(1400.0)),
+        inside("g1", text("t1", at(1400.0))),
+    ];
+    TestApp::from_document(connected(document(entities), "e1", "p1", "s1"))
+}
+
+/// Runs `edit.select` with `args` as a mod's `run` does: refused, or sent.
+fn run_select(app: &mut TestApp, args: &Value) -> Result<(), String> {
+    let run = run_named(app.app(), "edit.select", args).map_err(|error| error.to_string())?;
+    app.send(
+        run.into_event()
+            .map_err(|_| "a window command".to_owned())?,
+    );
+    Ok(())
+}
+
+#[test]
+fn the_typed_payloads_are_what_the_app_publishes() {
+    let fixture = typed_payloads().expect("tests/types/payloads.js holds JSON");
+    let params = Map::from_iter([("points".to_owned(), json!(5))]);
+    let star = CustomShape::new("star/star", params, "M50 0 L100 100 L0 100 Z").expect("outline");
+    let mut app = typed_document(star);
+    let read = |app: &TestApp, key| state_key(app.app(), key).expect("a state key");
+    run_select(&mut app, &fixture["edit.select"]).expect("the typed arguments run");
+    for key in ["canvas/items", "selection"] {
+        assert_eq!(
+            read(&app, key),
+            fixture[key],
+            "`{key}` drifted from tests/types/payloads.js"
+        );
+    }
+    // What the runtime does with the arguments the declarations refuse.
+    for (args, refused) in [
+        (json!({ "ids": "p1" }), Some("`ids` is a list of ids")),
+        (json!({ "ids": [1] }), Some("`ids` is a list of ids")),
+        (json!({ "id": "p1" }), None),
+        (json!({ "ids": ["nothing"] }), None),
+    ] {
+        run_select(&mut app, &fixture["edit.select"]).expect("selected again");
+        match (run_select(&mut app, &args), refused) {
+            (Err(error), Some(reason)) => assert!(error.contains(reason), "{args}: {error}"),
+            (Ok(()), None) => assert_eq!(
+                read(&app, "selection"),
+                json!({ "ids": [], "edges": [] }),
+                "{args} empties the selection"
+            ),
+            (outcome, _) => panic!("{args}: {outcome:?}"),
+        }
+    }
+}
+
+/// The keys a command's `args` help names: `{ids?: [entity id], edges?:
+/// [edge id]}` names `ids` and `edges`.
+fn help_keys(help: &str) -> Vec<String> {
+    let inner = help.trim().trim_start_matches('{').trim_end_matches('}');
+    let mut keys = Vec::new();
+    let mut depth = 0;
+    let mut start = 0;
+    for (at, c) in inner.char_indices() {
+        match c {
+            '[' | '{' => depth += 1,
+            ']' | '}' => depth -= 1,
+            ',' if depth == 0 => start = at + 1,
+            ':' if depth == 0 => {
+                keys.push(inner[start..at].trim().trim_end_matches('?').to_owned());
+            }
+            _ => {}
+        }
+    }
+    keys
+}
+
+#[test]
+fn the_edit_select_help_names_the_keys_its_parser_reads() {
+    let spec = command("edit.select").expect("edit.select is a command");
+    let mut named = help_keys(spec.args);
+    named.sort();
+    let fixture = typed_payloads().expect("tests/types/payloads.js holds JSON");
+    let mut typed: Vec<String> = (fixture["edit.select"].as_object())
+        .expect("typed arguments")
+        .keys()
+        .cloned()
+        .collect();
+    typed.sort();
+    assert_eq!(
+        named, typed,
+        "the help `{}` and CommandArgs[\"edit.select\"] name different keys",
+        spec.args
+    );
+    let mut app =
+        typed_document(CustomShape::new("star/star", Map::new(), "M0 0 L1 1 Z").expect("outline"));
+    for key in &named {
+        let refused = run_select(&mut app, &json!({ key: "not a list" }));
+        assert!(
+            refused.is_err_and(|error| error.contains(&format!("`{key}`"))),
+            "the parser does not read `{key}`, which the help names"
+        );
     }
 }
 
@@ -161,5 +295,99 @@ fn a_check_prints_the_tree_or_fails_with_the_reason(cx: &mut TestAppContext) {
         .update(|window, cx| check(&broken, &data, &fixture, window, cx))
         .expect_err("a mod whose render throws fails its check");
     assert!(format!("{error:#}").contains("nothing"), "{error:#}");
+
     let _ = std::fs::remove_dir_all(&mods);
+}
+
+/// Every shipped mod, the themes' own too, names only icons the app has
+/// and declares exactly the api of the newest feature `mod check` sees it
+/// use, with no warning. Exact with respect to this detector only: it
+/// cannot see what the manual says it cannot (a name built at run time, a
+/// version's new fields), so a mod could use more than it finds.
+#[gpui::test]
+fn every_shipped_mod_names_real_icons_and_the_api_mod_check_sees(cx: &mut TestAppContext) {
+    let mods = scratch("honest");
+    shipped::install(&mods).expect("installed");
+    let mut dirs: Vec<PathBuf> = (shipped::MODS.iter())
+        .map(|shipped| mods.join(shipped.name))
+        .collect();
+    for theme in specular_interact::SHIPPED_THEMES {
+        let own: Vec<_> = (theme.mods.iter())
+            .map(|own| {
+                let files = (own.files.iter())
+                    .map(|&(name, text)| shipped::File { name, text })
+                    .collect();
+                (own.name, files)
+            })
+            .collect();
+        let folder = mods.join("themes").join(theme.name);
+        shipped::install_theme_mods(&folder, &own).expect("theme mods");
+        dirs.extend(theme.mods.iter().map(|own| folder.join(own.name)));
+    }
+    let fixture = fresh_state();
+    let window = cx.add_window(|_, _| gpui::Empty);
+    let mut vcx = VisualTestContext::from_window(*window, cx);
+    let data = mods.join(".data");
+    let mut problems = Vec::new();
+    for dir in dirs {
+        let name = dir.display();
+        match vcx.update(|window, cx| check(&dir, &data, &fixture, window, cx)) {
+            Ok(report) => problems.extend(
+                (report.problems.into_iter().chain(report.warnings))
+                    .map(|problem| format!("{name}: {problem}")),
+            ),
+            Err(error) => problems.push(format!("{name}: {error:#}")),
+        }
+        let least = least_api(&dir);
+        match specular_mods::read_manifest(&dir) {
+            Ok(manifest) if manifest.api != least => problems.push(format!(
+                "{name}: declares api {}, and the newest feature it uses is from {least}",
+                manifest.api
+            )),
+            Ok(_) => {}
+            Err(error) => problems.push(format!("{name}: {error}")),
+        }
+    }
+    assert!(problems.is_empty(), "{problems:#?}");
+    let _ = std::fs::remove_dir_all(&mods);
+}
+
+/// The manual's list of icon names under `Icon` is the glyphs a mod can
+/// name, and those are every glyph but a shape's: a new icon fails here
+/// until it is listed and named.
+#[test]
+fn the_guide_lists_every_icon_by_name() {
+    let source = include_str!("../../specular-interact/src/panel/icon.rs");
+    let body = source
+        .split_once("pub enum Icon {")
+        .map_or("", |(_, body)| body);
+    let body = body.split_once("\n}").map_or("", |(body, _)| body);
+    let kebab = |name: &str| {
+        name.chars()
+            .enumerate()
+            .fold(String::new(), |mut out, (i, c)| {
+                if c.is_uppercase() && i > 0 {
+                    out.push('-');
+                }
+                out.push(c.to_ascii_lowercase());
+                out
+            })
+    };
+    let variants: BTreeSet<String> = (body.lines().map(str::trim))
+        .filter(|line| !line.is_empty() && !line.starts_with("//") && !line.contains('('))
+        .map(|line| kebab(line.trim_end_matches(',')))
+        .collect();
+    let named: BTreeSet<String> = (Icon::NAMED.iter())
+        .filter_map(|icon| serde_json::to_value(icon).ok()?.as_str().map(str::to_owned))
+        .collect();
+    assert_eq!(named, variants, "`Icon::NAMED` against the enum");
+    let list = (shipped::GUIDE.split_once("- `Icon`, "))
+        .and_then(|(_, rest)| rest.split_once("one of:"))
+        .and_then(|(_, rest)| rest.split_once("{ shape"))
+        .map_or("", |(list, _)| list);
+    let listed: BTreeSet<String> = (list.split('`').skip(1).step_by(2))
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(listed, named, "the guide's icon names against the app's");
 }

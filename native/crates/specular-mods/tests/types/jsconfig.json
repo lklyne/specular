@@ -1,0 +1,28 @@
+{
+  "// why": [
+    "The compilerOptions gpui-shell writes into each mod folder as",
+    "jsconfig.json, so these files are checked as a mod's main.js is, but",
+    "for one: `strictNullChecks` is on here and off in what the host writes.",
+    "With it off, `string | null` reads as `string`, so exact.js could not",
+    "tell a dropped `| null` from the declared type. check.js passes either",
+    "way, as a mod's guarded reads do.",
+    "A mod folder finds `specular` in the gpui-kit.d.ts written beside it,",
+    "inside `declare module \"specular\" { .. }`; here `paths` maps it to",
+    "the checked-in specular.d.ts instead. Run: npx -p typescript@5.8.3",
+    "tsc -p crates/specular-mods/tests/types (from native/).",
+    "shipped.sh beside this checks the shipped mods star, status and dock",
+    "against specular.d.ts the same way, held to a recorded diagnostic count."
+  ],
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ES2022",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022"],
+    "checkJs": true,
+    "strict": true,
+    "strictNullChecks": true,
+    "noEmit": true,
+    "paths": { "specular": ["../../specular.d.ts"] }
+  },
+  "include": ["*.js"]
+}

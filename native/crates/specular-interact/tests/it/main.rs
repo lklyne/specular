@@ -21,6 +21,7 @@ mod overlays;
 mod palette;
 mod physical_key;
 mod presence;
+mod rename;
 mod resizes;
 mod self_anchor;
 mod shared;

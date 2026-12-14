@@ -98,8 +98,11 @@ impl Mod {
         let runtime = ShellRuntime::new_isolated()?;
         let policy = policy_for(id, dir, data_dir, hosting)?;
         hosting.reads.borrow_mut().begin(id);
+        // Named by its folder, not the copy's id: a block's id names the
+        // block, and the person fixes the mod.
+        let name = dir.file_name().map(|name| name.to_string_lossy());
         let root = under(policy, || runtime.try_load(dir, window, cx))
-            .with_context(|| format!("loading mod `{id}`"))?;
+            .with_context(|| format!("loading mod `{}`", name.unwrap_or_default()))?;
         Ok(Self {
             id: id.to_owned(),
             dir: dir.to_path_buf(),
@@ -168,6 +171,13 @@ impl Mod {
             .ok_or_else(|| "the mod has not rendered yet".to_owned())
     }
 
+    /// How its first render went: `None` until it has rendered, then `Err`
+    /// with why if the script threw. A load turns a mod's source into a
+    /// view; only a render runs its `render`.
+    pub fn first_render(&self, cx: &App) -> Option<Result<(), String>> {
+        first_render(self.view(cx), cx)
+    }
+
     /// Renders the mod again if a key it read has moved. Returns whether it
     /// will.
     pub fn refresh_if_stale(&self, hosting: &Hosting, cx: &mut App) -> bool {
@@ -186,4 +196,16 @@ impl Mod {
     pub fn stats(&self) -> ModStats {
         self.runtime.read_metrics().into()
     }
+}
+
+/// How the first render of a mod's `view` went, as [`Mod::first_render`].
+pub(crate) fn first_render(view: AnyView, cx: &App) -> Option<Result<(), String>> {
+    let Ok(view) = view.downcast::<ScriptView>() else {
+        return Some(Err("the mod failed to load".to_owned()));
+    };
+    let view = view.read(cx);
+    if let Some(error) = view.build_error() {
+        return Some(Err(error.to_owned()));
+    }
+    view.snapshot().map(|_| Ok(()))
 }

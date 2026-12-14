@@ -1,0 +1,379 @@
+//! Enough of a JavaScript lexer to read a mod's imports and calls as code.
+//! A comment is skipped, and a string or regular expression is one token,
+//! so a name written inside one is never read as a call; a template is its
+//! text before its first `${}`, then each `${}`'s code, ended by a seam. Any
+//! character past ASCII that is no space is part of a name, as in a script
+//! it can be nothing else. A `/` the token before leaves open, a division
+//! or a regular expression, is read both ways and what lies between it and
+//! where the readings meet is marked (`fork`).
+
+/// One token of a script.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Token {
+    /// A name or a keyword.
+    Name(String),
+    /// A string literal's value, or a template's with no `${}` in it.
+    Text(String),
+    /// A template literal with a `${}`: its text before the first one. The
+    /// code inside each `${}` follows as tokens of its own, each run ended
+    /// by a [`Token::Seam`].
+    Template(String),
+    /// Where a template's `${}` closes: the template's text up to its next
+    /// `${` or its end lies here, so the code on either side is apart.
+    /// `last` when the template ends here.
+    Seam {
+        /// Whether the template ends here.
+        last: bool,
+    },
+    /// One character of punctuation: `...` is three `.`.
+    Punct(char),
+    /// A number or a regular expression.
+    Other,
+}
+
+/// How sure the lexer is that a token is code as read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Mark {
+    /// Read the one way the script can be read.
+    Sure,
+    /// Read past a `/` that may be a division or start a regular
+    /// expression, as a division, until both readings meet again.
+    Division,
+    /// The same stretch read as a regular expression. These tokens follow
+    /// the division reading's, after a `;` of their own, and are no part
+    /// of the script's structure.
+    Regex,
+}
+
+/// A script as tokens.
+#[derive(Debug, Default)]
+pub(crate) struct Lexed {
+    /// Its tokens, in order.
+    pub tokens: Vec<Token>,
+    /// Each token's mark, by index.
+    pub marks: Vec<Mark>,
+    /// Whether a line break, or a comment with one, lies just before each
+    /// token, by index.
+    pub breaks: Vec<bool>,
+    /// Whether every comment, literal and `${}` it opened, read the one
+    /// way it can be, was closed: when not, the lexer lost its place, and
+    /// any of it may have been read wrongly.
+    pub whole: bool,
+}
+
+mod fork;
+
+use self::fork::Slash;
+
+/// Keywords after which a `/` starts a regular expression, not a division:
+/// the reserved ones that take an operand after them. As a member's name
+/// (`o.in`) each is a value, which a division follows.
+pub(super) const BEFORE_REGEX: [&str; 15] = [
+    "return",
+    "typeof",
+    "instanceof",
+    "in",
+    "default",
+    "extends",
+    "new",
+    "delete",
+    "void",
+    "throw",
+    "case",
+    "do",
+    "else",
+    "yield",
+    "await",
+];
+
+struct Lexer<'s> {
+    chars: &'s [char],
+    at: usize,
+    out: Vec<Token>,
+    marks: Vec<Mark>,
+    breaks: Vec<bool>,
+    /// Whether a line break lies between the last token and the next.
+    broken: bool,
+    /// The `{` depth each open `${` was opened at.
+    holes: Vec<usize>,
+    depth: usize,
+    whole: bool,
+    /// Whether an ambiguous `/` is read both ways; a reading of one is not
+    /// read both ways again.
+    forks: bool,
+}
+
+/// The tokens of `source`.
+pub(crate) fn lex(source: &str) -> Lexed {
+    let chars: Vec<char> = source.chars().collect();
+    let mut lexer = Lexer {
+        chars: &chars,
+        at: 0,
+        out: Vec::new(),
+        marks: Vec::new(),
+        breaks: Vec::new(),
+        broken: false,
+        holes: Vec::new(),
+        depth: 0,
+        whole: true,
+        forks: true,
+    };
+    lexer.run();
+    let whole = lexer.whole && lexer.holes.is_empty();
+    Lexed {
+        tokens: lexer.out,
+        marks: lexer.marks,
+        breaks: lexer.breaks,
+        whole,
+    }
+}
+
+fn starts_name(c: char) -> bool {
+    c.is_ascii_alphabetic() || c == '_' || c == '$' || c == '#' || past_ascii(c)
+}
+
+fn in_name(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_' || c == '$' || past_ascii(c)
+}
+
+/// A character past ASCII that is no space: in a script's code it can
+/// only be part of a name (a letter, a mark, a joiner).
+fn past_ascii(c: char) -> bool {
+    !c.is_ascii() && !space(c)
+}
+
+fn space(c: char) -> bool {
+    c.is_whitespace() || c == '\u{feff}'
+}
+
+fn line_break(c: char) -> bool {
+    matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}')
+}
+
+impl Lexer<'_> {
+    fn peek(&self, ahead: usize) -> Option<char> {
+        self.chars.get(self.at + ahead).copied()
+    }
+
+    fn emit(&mut self, token: Token) {
+        self.out.push(token);
+        self.marks.push(Mark::Sure);
+        self.breaks.push(std::mem::take(&mut self.broken));
+    }
+
+    fn run(&mut self) {
+        if self.peek(0) == Some('#') && self.peek(1) == Some('!') {
+            self.skip_line();
+        }
+        loop {
+            self.skip_space();
+            if self.peek(0).is_none() {
+                return;
+            }
+            self.step();
+        }
+    }
+
+    /// Past whitespace and comments.
+    fn skip_space(&mut self) {
+        let start = self.at;
+        loop {
+            match (self.peek(0), self.peek(1)) {
+                (Some(c), _) if space(c) => self.at += 1,
+                (Some('/'), Some('/')) => self.skip_line(),
+                (Some('/'), Some('*')) => self.skip_block(),
+                _ => break,
+            }
+        }
+        let skipped = self.chars.get(start..self.at).unwrap_or_default();
+        self.broken |= skipped.iter().copied().any(line_break);
+    }
+
+    /// Reads one token, from a character that starts one.
+    fn step(&mut self) {
+        let Some(c) = self.peek(0) else {
+            return;
+        };
+        match c {
+            '/' => match self.slash() {
+                Slash::Regex => self.regex(),
+                Slash::Either if self.forks => self.fork(),
+                Slash::Division | Slash::Either => self.punct('/'),
+            },
+            '"' | '\'' => {
+                self.at += 1;
+                let text = self.string(c);
+                self.emit(Token::Text(text));
+            }
+            '`' => {
+                self.at += 1;
+                self.template(true);
+            }
+            '{' => {
+                self.depth += 1;
+                self.punct(c);
+            }
+            '}' if self.holes.last() == Some(&self.depth) => {
+                self.holes.pop();
+                self.at += 1;
+                let last = self.template(false);
+                self.emit(Token::Seam { last });
+            }
+            '}' => {
+                self.depth = self.depth.saturating_sub(1);
+                self.punct(c);
+            }
+            _ if c.is_ascii_digit()
+                || (c == '.' && self.peek(1).is_some_and(|d| d.is_ascii_digit())) =>
+            {
+                while self.peek(0).is_some_and(|d| in_name(d) || d == '.') {
+                    self.at += 1;
+                }
+                self.emit(Token::Other);
+            }
+            _ if starts_name(c) => {
+                let start = self.at;
+                self.at += 1;
+                while self.peek(0).is_some_and(in_name) {
+                    self.at += 1;
+                }
+                let name = self.chars[start..self.at].iter().collect();
+                self.emit(Token::Name(name));
+            }
+            _ => self.punct(c),
+        }
+    }
+
+    fn punct(&mut self, c: char) {
+        self.at += 1;
+        self.emit(Token::Punct(c));
+    }
+
+    fn skip_line(&mut self) {
+        while self.peek(0).is_some_and(|c| c != '\n') {
+            self.at += 1;
+        }
+    }
+
+    fn skip_block(&mut self) {
+        self.at += 2;
+        loop {
+            match self.peek(0) {
+                None => {
+                    self.whole = false;
+                    return;
+                }
+                Some('*') if self.peek(1) == Some('/') => {
+                    self.at += 2;
+                    return;
+                }
+                Some(_) => self.at += 1,
+            }
+        }
+    }
+
+    /// A regular expression; a `/` with none closed on its line is a
+    /// division after all.
+    fn regex(&mut self) {
+        let start = self.at;
+        self.at += 1;
+        let mut class = false;
+        loop {
+            match self.peek(0) {
+                None | Some('\n') => {
+                    self.at = start;
+                    self.punct('/');
+                    return;
+                }
+                Some('\\') => self.at += 2,
+                Some('[') => {
+                    class = true;
+                    self.at += 1;
+                }
+                Some(']') => {
+                    class = false;
+                    self.at += 1;
+                }
+                Some('/') if !class => {
+                    self.at += 1;
+                    break;
+                }
+                Some(_) => self.at += 1,
+            }
+        }
+        while self.peek(0).is_some_and(in_name) {
+            self.at += 1;
+        }
+        self.emit(Token::Other);
+    }
+
+    /// A string's value, from just past its opening `quote`.
+    fn string(&mut self, quote: char) -> String {
+        let mut text = String::new();
+        loop {
+            match self.peek(0) {
+                None | Some('\n') => {
+                    self.whole = false;
+                    return text;
+                }
+                Some('\\') => {
+                    if let Some(next) = self.peek(1) {
+                        text.push(next);
+                    }
+                    self.at += 2;
+                }
+                Some(c) if c == quote => {
+                    self.at += 1;
+                    return text;
+                }
+                Some(c) => {
+                    text.push(c);
+                    self.at += 1;
+                }
+            }
+        }
+    }
+
+    /// A template's text up to its end or its next `${`, from just past
+    /// its opening backtick (`head`) or the `}` that closed a `${`; whether
+    /// it ended.
+    fn template(&mut self, head: bool) -> bool {
+        let mut text = String::new();
+        loop {
+            match self.peek(0) {
+                None => {
+                    self.whole = false;
+                    return false;
+                }
+                Some('\\') => {
+                    if let Some(next) = self.peek(1) {
+                        text.push(next);
+                    }
+                    self.at += 2;
+                }
+                Some('`') => {
+                    self.at += 1;
+                    if head {
+                        self.emit(Token::Text(text));
+                    }
+                    return true;
+                }
+                Some('$') if self.peek(1) == Some('{') => {
+                    self.at += 2;
+                    if head {
+                        self.emit(Token::Template(text));
+                    }
+                    self.holes.push(self.depth);
+                    return false;
+                }
+                Some(c) => {
+                    text.push(c);
+                    self.at += 1;
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -199,6 +199,11 @@ pub enum Action {
     /// how a caller that cannot name an [`Action`] presses a control the
     /// models show. A name no control has now does nothing.
     PressControl(crate::ControlId),
+    /// Click the button a mod marked with this name where the window drew
+    /// it, as a person's click does, so the mod's own handler runs:
+    /// `control.press` for a name no model has, from a caller outside the
+    /// mods. A mark the window does not draw now is not clicked.
+    ClickMark(crate::ControlId),
     /// Hide or show a region of the window or a control, over what the
     /// layout file says, or go back to the shipped layout.
     Layout(crate::LayoutAction),

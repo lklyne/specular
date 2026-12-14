@@ -214,7 +214,7 @@ pub(crate) fn tab_hover() -> u32 {
 /// The faint shadow round the canvas's card, in light mode only: on a dark
 /// window it would read as a smudge.
 pub(crate) fn card_shadow() -> u32 {
-    crate::look::over("cardShadow").unwrap_or_else(|| pick(0x0000_001f, 0x0000_0000))
+    crate::look::over("cardShadow").unwrap_or_else(|| pick(0x0000_000f, 0x0000_0000))
 }
 
 /// The rim of a raised control, from its top to its bottom: lit above and

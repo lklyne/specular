@@ -10,7 +10,9 @@
 //! followed by a number is `keycode`.
 //!
 //! Pointer and key steps are posted to the application's own event queue,
-//! so they take the path a hardware event takes from `sendEvent:` on. Steps
+//! so they take the path a hardware event takes from `sendEvent:` on. While
+//! another app is the active one some of them do not take effect (a click
+//! on a tab), so a failing run says how many steps ran while it was. Steps
 //! that are an app `Action` go through `update`. Positions are in points
 //! from the content's top-left corner, which is the app's screen. A step
 //! that fails, or a fact that does not hold, ends the run with its text and
@@ -36,13 +38,14 @@ mod control;
 mod events;
 mod menu;
 mod run;
+mod settle;
 mod steps;
 mod us_keys;
+mod wait;
 mod window;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
 
 use gpui_kit::{AnyWindowHandle, App};
 use specular_interact::Event;
@@ -51,26 +54,6 @@ use specular_shell::script::{Checks, Script};
 use self::steps::Do;
 use crate::canvas;
 use crate::shell;
-
-/// How long the window is given after a step: the events it posted are
-/// handled, the models are read again (ten times a second at most) and GPUI
-/// lays the next frame out.
-const SETTLE: Duration = Duration::from_millis(160);
-
-/// How long a step's images and Documents are waited for.
-const LOAD_WAIT: Duration = Duration::from_secs(3);
-const LOAD_POLL: Duration = Duration::from_millis(20);
-
-/// Waits until what the step asked to load is in, as a headless run
-/// settles: an image dropped is sized once it is decoded.
-async fn files_loaded(cx: &gpui_kit::AsyncApp) {
-    let deadline = std::time::Instant::now() + LOAD_WAIT;
-    while canvas::with(|canvas| canvas.runtime.files_loaded()) == Some(false)
-        && std::time::Instant::now() < deadline
-    {
-        cx.background_executor().timer(LOAD_POLL).await;
-    }
-}
 
 /// Set when a step failed, so the run ends with a failing status.
 static FAILED: AtomicBool = AtomicBool::new(false);
@@ -174,6 +157,37 @@ fn dropped(paths: Vec<PathBuf>, canvas_folder: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
+/// The steps waited on until the window showed them, and how many of those
+/// waits ran out.
+#[derive(Default)]
+struct Settles {
+    waited: usize,
+    missed: usize,
+}
+
+impl Settles {
+    /// Notes a step's wait, and says so when it ran out. A wait that ran
+    /// out does not fail the step: a window the system stops drawing (one
+    /// covered, a display asleep) or a machine too busy to draw in time
+    /// would fail a step whose work was done. What the step should have
+    /// shown is checked by the `expect` after it, which fails with the
+    /// fact itself.
+    fn waited(&mut self, step: &str, settled: Result<(), String>) {
+        self.waited += 1;
+        if let Err(missed) = settled {
+            self.missed += 1;
+            eprintln!(
+                "specular: script step `{step}`: the wait for the window timed out: {missed}"
+            );
+        }
+    }
+
+    /// The end of the run's summary line for the waits.
+    fn report(&self) {
+        eprintln!("settle timeouts: {} of {} steps", self.missed, self.waited);
+    }
+}
+
 /// Reports a failed run and makes its exit status say so.
 fn fail(what: &str) {
     eprintln!("specular: {what}");
@@ -204,6 +218,7 @@ pub(crate) fn run_from_env(window: AnyWindowHandle, cx: &mut App) {
             }
         };
         window::script_owns_pointer();
+        settle::watch();
         // The camera lands at once unless the script turns the spring on,
         // as headless.
         canvas::dispatch(Event::Motion(false));
@@ -220,6 +235,9 @@ pub(crate) fn run_from_env(window: AnyWindowHandle, cx: &mut App) {
             }
             None => Checks::default(),
         };
+        // Steps that ran while another app was active.
+        let mut away = 0;
+        let mut settles = Settles::default();
         for (at, (text, step)) in script.steps.into_iter().enumerate() {
             let step = match step {
                 Do::Drop(paths, at) => Do::Drop(dropped(paths, &script.canvas_folder), at),
@@ -231,26 +249,39 @@ pub(crate) fn run_from_env(window: AnyWindowHandle, cx: &mut App) {
             let quiet = waits
                 || matches!(
                     step,
-                    Do::Expect(_) | Do::Mark(_) | Do::State(_) | Do::Save(_)
+                    Do::Expect(_) | Do::EditingIn(..) | Do::Mark(_) | Do::State(_) | Do::Save(_)
                 );
             if !waits {
                 specular_core::ledger::record(specular_core::ledger::Entry::Step(at as u32));
             }
+            if !quiet && !window::app_active() {
+                away += 1;
+            }
             if let Err(error) = run::step(step, &mut checks, window, cx).await {
                 fail(&format!("script step `{text}`: {error}"));
-                specular_core::ledger::flush();
+                settles.report();
+                if away > 0 {
+                    eprintln!(
+                        "specular: {away} steps ran while another app was active, where \
+                         a posted click or key may not take effect"
+                    );
+                }
+                crate::resize_trace::flush();
                 cx.update(shell::begin_exit);
                 return;
             }
             if quits {
+                settles.report();
+                crate::resize_trace::flush();
                 return;
             }
             if !quiet {
-                cx.background_executor().timer(SETTLE).await;
-                files_loaded(cx).await;
+                settle::post_sentinel();
+                settles.waited(&text, settle::settle(window, cx).await);
             }
         }
-        specular_core::ledger::flush();
+        settles.report();
+        crate::resize_trace::flush();
         if script.ends {
             cx.update(shell::begin_exit);
         }

@@ -6,8 +6,10 @@
 //! which sections are folded and which rows are open, each row's glyph and
 //! far-end text, and the `Action` a click sends. The view keeps only what a
 //! renderer must: the scroll offset and the Kit text field of a canvas
-//! being renamed. A row is pressed by name, so the app keeps the row a
-//! shift-click runs from.
+//! being renamed. A rename, by a double click or the menu, is the app's
+//! one rename, which unfolds what hides the row and asks for its field. A
+//! row is pressed by name, so the app keeps the row a shift-click runs
+//! from.
 //!
 //! The sizes are `left-sidebar/App.tsx`'s.
 
@@ -20,8 +22,8 @@ use gpui_kit::{
     px,
 };
 use specular_interact::{
-    Action, CanvasRow, ControlId, Icon, MenuTarget, ProjectAction, ProjectSection, SectionHead,
-    SidebarButton, SidebarModel, context_menu,
+    Action, CanvasAction, CanvasRow, ControlId, Icon, MenuTarget, ProjectAction, ProjectSection,
+    SectionHead, SidebarButton, SidebarModel, context_menu,
 };
 
 use super::glyphs::{glyph, ink};
@@ -129,17 +131,19 @@ impl ShellView {
         } else {
             label(&row.label).into_any_element()
         };
-        let (action, rename) = (row.action.clone(), row.rename.clone());
+        let (action, field_id) = (row.action.clone(), row.rename.id.clone());
+        let rename = Action::Canvas(CanvasAction::BeginRename(Some(row.id.clone())));
         let item = row_shell(&row.control)
             .on_click(move |event: &ClickEvent, window, cx| {
-                if field::is_inline(&rename.id, cx) {
+                if field::is_inline(&field_id, cx) {
                     return;
                 }
-                if event.click_count() >= 2 {
-                    field::begin_inline(&rename, window, cx);
+                let chosen = if event.click_count() >= 2 {
+                    &rename
                 } else {
-                    run(&action, window, cx);
-                }
+                    &action
+                };
+                run(chosen, window, cx);
             })
             .child(small(Icon::Canvas, theme::glyph_muted(), ICON))
             .child(name)

@@ -19,6 +19,8 @@
 //!   reach the mod as the `call` key ([`commands`]).
 //! - A shipped mod edited in place is moved aside at start, and the
 //!   `notices` key says where ([`set_aside`]).
+//! - A sidebar block whose mod did not load shows the shipped sidebar, and
+//!   the `notices` key names the broken mod ([`stand_in`]).
 
 mod action;
 mod catalog;
@@ -29,8 +31,10 @@ pub mod manifest;
 mod pane;
 mod set_aside;
 mod shape;
+mod stand_in;
 mod state;
 mod tool;
+mod versions;
 
 pub use self::action::ModAction;
 pub(crate) use self::action::run;
@@ -54,6 +58,11 @@ pub(crate) use self::set_aside::{
 };
 pub use self::shape::ShapeChange;
 pub(crate) use self::shape::set_shapes;
+pub use self::stand_in::StandIn;
+pub(crate) use self::stand_in::{
+    dismiss as dismiss_stand_in, notices as stand_in_notices, on_stand_ins,
+};
 pub(crate) use self::state::{mod_items_json, tool_json};
 pub use self::tool::{ModStroke, ModToolId, StrokePhase, tool_is_live};
 pub(crate) use self::tool::{begin_stroke, cancel_stroke, drag_stroke, finish_stroke};
+pub use self::versions::{ADDED, ArgKeys, Feature, added_in, manifest_keys, palette_runs};

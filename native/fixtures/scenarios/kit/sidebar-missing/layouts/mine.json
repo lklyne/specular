@@ -1,0 +1,23 @@
+{
+  "title": "Missing sidebar",
+  "id": "root",
+  "type": "row",
+  "material": "sidebar",
+  "traffic_lights": { "x": 18, "y": 17 },
+  "padding": 4,
+  "gap": 2,
+  "toast": { "mod": "toast", "props": { "hidden": [] } },
+  "children": [
+    { "id": "sidebar", "type": "block", "size": { "px": 256 },
+      "content": { "mod": "mine", "props": { "material": "sidebar" } } },
+    {
+      "id": "main",
+      "type": "column",
+      "children": [
+        { "id": "tabs", "type": "block", "size": { "px": 38 }, "background": "toolbar",
+          "content": { "mod": "tabs", "props": { "hidden": [] } } },
+        { "id": "canvas", "type": "block", "content": "canvas" }
+      ]
+    }
+  ]
+}

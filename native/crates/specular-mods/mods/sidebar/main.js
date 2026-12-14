@@ -6,9 +6,10 @@
 // right, its fold chevron. The title row ends in the command palette and a
 // circled + that opens a folder or a repo as a project. A click presses a
 // row by its id, as the app's own sidebar does; a double click on a canvas
-// asks for its new name in the `prompt` dialog.
-// A right press on a canvas opens its menu at the pointer (`menu.open`),
-// whose Rename types the name in place. Resting the pointer on a project's
+// types its new name in place, as the menu's Rename does. Each row and
+// button marks its glyph with that id (`control`), so a scripted window
+// clicks it by name. A right press on a canvas opens its menu at the
+// pointer (`menu.open`). Resting the pointer on a project's
 // head shows the project's card (the `project` mod) beside the sidebar as a
 // hover card; a right press there opens the same card at once, to stay until
 // a press outside.
@@ -27,6 +28,19 @@ const ROW_LEFT = 12;
 const ROW_RIGHT = 16;
 const PILL_INSET = 4;
 const CLEAR = "#00000000";
+// The active row's rim, at half the divider's strength.
+const RIM = 1;
+// How far a field's text sits in from its edge: the app's small input's
+// padding and its border.
+const FIELD_INSET = 9;
+// A look's colour may be `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`: its
+// digits as `rrggbb` or `rrggbbaa`.
+const digitsOf = (hex) => (hex.length <= 5 ? [...hex.slice(1)].map((d) => d + d).join("") : hex.slice(1));
+const faint = (hex) => {
+  const digits = digitsOf(hex);
+  const alpha = digits.length === 8 ? parseInt(digits.slice(6), 16) : 255;
+  return `#${digits.slice(0, 6)}${Math.round(alpha / 2).toString(16).padStart(2, "0")}`;
+};
 const HEAD = 36;
 const HEAD_PAD = 12;
 const HEAD_BUTTON = 22;
@@ -46,7 +60,7 @@ const HEAD_TEXT = 11;
 // A canvas row at rest: darker than a project head (`textMuted`), lighter
 // than the row shown (`text`). `text` at this alpha, in both themes.
 const ROW_ALPHA = "c8";
-const rowText = (k) => k.text.slice(0, 7) + ROW_ALPHA;
+const rowText = (k) => `#${digitsOf(k.text).slice(0, 6)}${ROW_ALPHA}`;
 
 const label = (text) => div().min_w(0).truncate().line_height(LABEL_LINE).child(text);
 
@@ -127,41 +141,36 @@ function titleButton(id, icon, text, keys, k, onPress, hoverColor = undefined) {
     .child(tip(id, text, keys));
 }
 
-function rename(row) {
-  openOverlay("prompt", {
-    id: "sidebar.rename",
-    props: {
-      title: "Rename canvas",
-      value: row.label,
-      confirm: "Rename",
-      command: "canvas.rename",
-      args: { canvas: row.canvas },
-      key: "name",
-    },
-  });
-}
+// Types a new name for a canvas in its own row: the app opens the row's
+// name field (`row.rename`), which this sidebar draws while `row.renaming`.
+const rename = (row) => run("canvas.begin-rename", { canvas: row.canvas });
 
 // A canvas: its glyph and its name, muted until the pointer is on it or it
 // is the one shown, which sits in a filled pill. The rim is there on every
 // row, clear until active, so the pill does not shift the row by its width.
+//
+// While it is renamed the row is the name field's box: the pill, rimmed in
+// the focus colour, round a field with no box of its own, set back by its
+// inset so the name stays where the label was.
 function canvasRow(row, k) {
   const active = row.active && !row.renaming;
+  const pill = active || row.renaming;
   return Button.new(row.id)
     .group(row.id)
     .h(ROW)
     .flex_shrink_0()
     .mx(PILL_INSET)
-    .pl(ROW_LEFT - PILL_INSET - 1)
+    .pl(ROW_LEFT - PILL_INSET - RIM)
     .pr(ROW_RIGHT - PILL_INSET)
     .flex()
     .items_center()
     .gap(8)
     .rounded(corner(ROW / 2))
     .font_weight(500)
-    .border_1()
-    .border_color(active ? k.divider : CLEAR)
-    .text_color(active ? k.text : rowText(k))
-    .when(active, (el) => el.bg(k.on))
+    .border(RIM)
+    .border_color(row.renaming ? k.focusRing : active ? faint(k.divider) : CLEAR)
+    .text_color(pill ? k.text : rowText(k))
+    .when(pill, (el) => el.bg(k.on))
     .when(!active, (el) => el.hover((el) => el.text_color(k.text)))
     .on_click((event) => {
       if (row.renaming) return;
@@ -170,18 +179,23 @@ function canvasRow(row, k) {
     })
     .on_mouse_down("right", canvasMenu(row))
     .child(
-      Icon.new(`${row.id}.glyph`, { name: "canvas", size: CANVAS_ICON, color: active ? k.text : rowText(k), hoverColor: k.text, group: row.id }),
+      Icon.new(`${row.id}.glyph`, { control: row.id, name: "canvas", size: CANVAS_ICON, color: pill ? k.text : rowText(k), hoverColor: k.text, group: row.id }),
     )
     .child(
       row.renaming
-        ? div().flex_1().min_w(0).child(Field.new(row.rename, { control: row.rename }))
+        ? div()
+            .flex_1()
+            .min_w(0)
+            .ml(-FIELD_INSET)
+            .child(Field.new(row.rename, { control: row.rename, background: CLEAR, border: CLEAR, focusRing: CLEAR }))
         : label(row.label).flex_1(),
     );
 }
 
 // A button on a project's head: a glyph in a box filled under the pointer.
-// With no `onPress` (the chevron) a press on it is the head's, which folds.
-function headButton(id, icon, size, text, k, onPress) {
+// With no `onPress` (the chevron) a press on it is the head's, which folds,
+// so its glyph carries the head's `control` mark.
+function headButton(id, icon, size, text, k, onPress, control = id) {
   const button = Button.new(id)
     .relative()
     .size(HEAD_BUTTON)
@@ -191,7 +205,7 @@ function headButton(id, icon, size, text, k, onPress) {
     .justify_center()
     .rounded(corner(6))
     .hover((el) => el.bg(k.interactive))
-    .child(Icon.new(`${id}.glyph`, { name: icon, size, color: k.textMuted }))
+    .child(Icon.new(`${id}.glyph`, { control, name: icon, size, color: k.textMuted }))
     .child(tip(id, text));
   if (onPress == null) return button;
   return button.on_click((event, cx) => {
@@ -228,8 +242,8 @@ function projectHead(section, k) {
         .child(headButton(section.add, "plus", ICON, "New canvas in this project", k, () => press(section.add)))
         .child(
           section.folded
-            ? headButton(`${section.id}.fold`, "chevron-right", FOLD, "Expand project", k)
-            : headButton(`${section.id}.fold`, "chevron-down", FOLD, "Collapse project", k),
+            ? headButton(`${section.id}.fold`, "chevron-right", FOLD, "Expand project", k, undefined, section.id)
+            : headButton(`${section.id}.fold`, "chevron-down", FOLD, "Collapse project", k, undefined, section.id),
         ),
     );
 }
@@ -267,7 +281,7 @@ function canvases(section, model, hidden, k) {
         .font_weight(500)
         .on_click(() => press(section.id))
         .child(label(section.title))
-        .child(Icon.new(`${section.id}.glyph`, { name: section.folded ? "chevron-right" : "chevron-down", size: FOLD, color: k.text })),
+        .child(Icon.new(`${section.id}.glyph`, { control: section.id, name: section.folded ? "chevron-right" : "chevron-down", size: FOLD, color: k.text })),
     )
     .when(!hidden.has(model.add), (el) =>
       el.child(
@@ -281,7 +295,7 @@ function canvases(section, model, hidden, k) {
           .rounded(corner(8))
           .hover((el) => el.bg(k.interactive))
           .on_click(() => press(model.add))
-          .child(Icon.new(`${model.add}.glyph`, { name: "plus", size: ICON, color: k.text }))
+          .child(Icon.new(`${model.add}.glyph`, { control: model.add, name: "plus", size: ICON, color: k.text }))
           .child(tip(model.add, "New canvas")),
       ),
     );

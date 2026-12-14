@@ -110,7 +110,10 @@ pub fn update(app: &mut App, event: Event) -> Vec<Effect> {
         Event::KeymapLoaded(keymap) => app.keymap = keymap,
         Event::ModCatalog(catalog) => crate::mods::on_catalog(app, catalog, &mut effects),
         Event::ModsSetAside(moved) => crate::mods::on_set_aside(app, moved),
+        Event::ModStandIns(stand_ins) => crate::mods::on_stand_ins(app, stand_ins),
         Event::MenuClosed => app.session.panel.menu = None,
+        Event::ControlsDrawn(drawn) => app.session.panel.drawn = drawn,
+        Event::MarkClickDone(ticket) => crate::panel::mark_clicked(app, ticket),
         Event::FieldClosed(id) => edit::field_closed(app, &id, &mut effects),
         Event::ChatPanel(available) => app.session.chat.set_available(available),
         Event::Motion(on) => app.session.motion.enable(on),
@@ -306,6 +309,7 @@ pub(crate) fn run_action(app: &mut App, action: Action, effects: &mut Vec<Effect
         Action::Setting(action) => crate::settings::run(app, action, effects),
         Action::Share(action) => crate::share_button::run(app, action, effects),
         Action::PressControl(id) => activate_control(app, &id, Modifiers::default(), effects),
+        Action::ClickMark(id) => crate::panel::click_mark(app, &id, effects),
         Action::Layout(action) => crate::chrome::run_layout_action(app, action, effects),
         Action::Overlay(action) => crate::overlays::run(app, action),
         Action::OpenMenu(menu) => crate::panel::open_menu_for(app, menu),
@@ -316,7 +320,10 @@ pub(crate) fn run_action(app: &mut App, action: Action, effects: &mut Vec<Effect
 
 /// Takes a notice away. Dismissing the "Install mods" ask declines it.
 fn dismiss_notice(app: &mut App, id: &str) {
-    if !crate::mods::decline(app, id) && !crate::mods::dismiss_set_aside(app, id) {
+    if !crate::mods::decline(app, id)
+        && !crate::mods::dismiss_set_aside(app, id)
+        && !crate::mods::dismiss_stand_in(app, id)
+    {
         crate::notices::dismiss(app, id);
     }
 }

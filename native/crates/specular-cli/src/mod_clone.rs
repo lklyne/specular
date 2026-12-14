@@ -5,16 +5,19 @@
 //! the copy wherever it named the original.
 //!
 //! The copy is plain file work in the app's home folder, so it needs no
-//! running app: the folder is found as the app finds it
-//! (`SPECULAR_NATIVE_CONFIG_DIR`, else Application Support on macOS, else
-//! the XDG config folder).
+//! running app; which folder that is, and when there is none it can be
+//! sure of, is `mod_home`'s.
 
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 
+use self::json_file::{clear_staging, read_object, read_with_bytes, replace_object, write_object};
 use crate::args::Args;
-use crate::{output, refuse, usage};
+use crate::mod_home::Binding;
+use crate::{mod_home, output, refuse, usage};
+
+mod json_file;
 
 const USAGE: &str = "specular mod clone <name> [new-name] [--use]";
 /// The person's own layout, which the app never writes over.
@@ -29,37 +32,14 @@ pub(crate) fn is_clone(args: &Args) -> bool {
     args.verb == "mod" && args.nth(0) == Some("clone")
 }
 
-/// The app's own data folder, which holds `mods/` and `layouts/`, and
-/// whether it was named by `SPECULAR_NATIVE_CONFIG_DIR`.
-fn app_home() -> Option<(PathBuf, bool)> {
-    let set = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty());
-    if let Some(folder) = set("SPECULAR_NATIVE_CONFIG_DIR") {
-        return Some((PathBuf::from(folder), true));
-    }
-    standard_home().map(|home| (home, false))
-}
-
-/// Where the app keeps its data when nothing says otherwise.
-fn standard_home() -> Option<PathBuf> {
-    let set = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty());
-    let home = set("HOME").map(PathBuf::from);
-    if cfg!(target_os = "macos") {
-        return Some(home?.join("Library/Application Support/Specular"));
-    }
-    let config = set("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .or_else(|| home.map(|home| home.join(".config")));
-    Some(config?.join("Specular"))
-}
-
 /// What a clone made.
 #[derive(Debug)]
 struct Cloned {
     /// The new mod's folder.
     dir: PathBuf,
     /// The layout file, when `--use` pointed it at the copy, and the
-    /// regions it now names the copy for.
-    layout: Option<(PathBuf, Vec<String>)>,
+    /// blocks and overlays the app reads it as naming the copy in.
+    layout: Option<(PathBuf, Vec<Binding>)>,
 }
 
 /// Whether `name` can be a mod's folder name.
@@ -94,72 +74,83 @@ fn copy_folder(from: &Path, to: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Reads a JSON object from `path`.
-fn read_object(path: &Path) -> Result<Map<String, Value>, String> {
-    let text = std::fs::read_to_string(path)
-        .map_err(|error| format!("reading {}: {error}", path.display()))?;
-    match serde_json::from_str(&text) {
-        Ok(Value::Object(object)) => Ok(object),
-        Ok(_) => Err(format!("{} is not a JSON object", path.display())),
-        Err(error) => Err(format!("{}: {error}", path.display())),
-    }
-}
-
-/// Writes `object` to `path` whole, as the app writes its files.
-fn write_object(path: &Path, object: Map<String, Value>) -> Result<(), String> {
-    let mut text =
-        serde_json::to_string_pretty(&Value::Object(object)).map_err(|error| error.to_string())?;
-    text.push('\n');
-    let staged = path.with_extension("writing");
-    std::fs::write(&staged, text)
-        .and_then(|()| std::fs::rename(&staged, path))
-        .map_err(|error| format!("writing {}: {error}", path.display()))
-}
-
 /// Points `layout` at `to` wherever it names `from`: a block of its tree
 /// whose content is the mod, or an overlay at its top level. When it names
-/// `from` nowhere, the block or overlay `place` gets `to`. Returns the
-/// blocks and overlays it now names `to` for.
+/// `from` nowhere, the block or overlay `place` gets `to`. `layout` is
+/// where the file lives, for the reason it cannot.
 fn point_layout(
+    file: &mut Map<String, Value>,
     layout: &Path,
     from: &str,
     to: &str,
     place: Option<&str>,
-) -> Result<Vec<String>, String> {
-    let mut file = read_object(layout)?;
+) -> Result<(), String> {
     let mut named = Vec::new();
-    for (key, node) in &mut file {
+    for (key, node) in &mut *file {
         if let Some(overlay) = node.as_object_mut()
             && names_mod(overlay, from)
         {
             overlay.insert("mod".to_owned(), Value::String(to.to_owned()));
-            named.push(key.clone());
+            named.push(Binding::Overlay(key.clone()));
         }
     }
-    rename_in_tree(&mut file, from, to, &mut named);
+    rename_in_tree(file, from, to, &mut Vec::new(), &mut named);
     if named.is_empty() {
         let Some(place) = place else {
             return Err(format!(
-                "the layout does not name `{from}` and its mod.json has no `place`; set a block's \"content\" to {{\"mod\": \"{to}\"}} in {}",
+                "The layout does not name `{from}` and its mod.json has no `place`. Set a block's \"content\" to {{\"mod\": \"{to}\"}} in {}.",
                 layout.display()
             ));
         };
-        if !fill_block(&mut file, place, to) {
+        if fill_block(file, place, to) {
+            named.push(Binding::Block(place.to_owned()));
+        } else {
             match file.get_mut(place).and_then(Value::as_object_mut) {
                 Some(overlay) => {
                     overlay.insert("mod".to_owned(), Value::String(to.to_owned()));
+                    named.push(Binding::Overlay(place.to_owned()));
                 }
                 None => {
                     return Err(format!(
-                        "the layout has no block or overlay `{place}` for `{to}`; set a block's \"content\" to {{\"mod\": \"{to}\"}} in {}",
+                        "The layout has no block or overlay `{place}` for `{to}`. Set a block's \"content\" to {{\"mod\": \"{to}\"}} in {}.",
                         layout.display()
                     ));
                 }
             }
         }
-        named.push(place.to_owned());
     }
-    write_object(layout, file)?;
+    Ok(())
+}
+
+/// The regions a layout in the five-region shape names that the app reads
+/// as the classic tree's block of that id (`specular-interact`'s
+/// `chrome/legacy.rs`); its fifth region, `dock`, stays an overlay.
+const REGION_BLOCKS: [&str; 4] = ["tabs", "toolbar", "sidebar", "chat"];
+
+/// Where the layout `file` shows the mod `to` once the app reads it. A
+/// file with no `type` is in the five-region shape, which the app reads
+/// as the classic tree, so a region there is a block of the tree it
+/// publishes. A file that names `to` nowhere binds nothing.
+fn as_the_app_reads(
+    file: &Map<String, Value>,
+    path: &Path,
+    to: &str,
+) -> Result<Vec<Binding>, String> {
+    let legacy = !file.contains_key("type");
+    let named: Vec<Binding> = (mod_home::bindings_of(&Value::Object(file.clone()), to).into_iter())
+        .map(|binding| match binding {
+            Binding::Overlay(name) if legacy && REGION_BLOCKS.contains(&name.as_str()) => {
+                Binding::Block(name)
+            }
+            other => other,
+        })
+        .collect();
+    if named.is_empty() {
+        return Err(format!(
+            "{} would name `{to}` nowhere. Set a block's \"content\" to {{\"mod\": \"{to}\"}} there.",
+            path.display()
+        ));
+    }
     Ok(named)
 }
 
@@ -168,26 +159,37 @@ fn names_mod(object: &Map<String, Value>, name: &str) -> bool {
     object.get("mod").and_then(Value::as_str) == Some(name)
 }
 
-/// The children of a tree node, if it has any.
-fn children(node: &mut Map<String, Value>) -> impl Iterator<Item = &mut Map<String, Value>> {
+/// The children of a tree node, if it has any, with their places.
+fn children(
+    node: &mut Map<String, Value>,
+) -> impl Iterator<Item = (usize, &mut Map<String, Value>)> {
     (node.get_mut("children").and_then(Value::as_array_mut))
         .into_iter()
         .flatten()
-        .filter_map(Value::as_object_mut)
+        .enumerate()
+        .filter_map(|(at, child)| Some((at, child.as_object_mut()?)))
 }
 
-/// Names `to` in every block under `node` whose content is `from`, and
-/// adds each block's id to `named`.
-fn rename_in_tree(node: &mut Map<String, Value>, from: &str, to: &str, named: &mut Vec<String>) {
+/// Names `to` in every block under `node`, which is at `path`, whose
+/// content is `from`, and adds each block to `named`.
+fn rename_in_tree(
+    node: &mut Map<String, Value>,
+    from: &str,
+    to: &str,
+    path: &mut Vec<usize>,
+    named: &mut Vec<Binding>,
+) {
     let id = node.get("id").and_then(Value::as_str).map(str::to_owned);
     if let Some(content) = node.get_mut("content").and_then(Value::as_object_mut)
         && names_mod(content, from)
     {
         content.insert("mod".to_owned(), Value::String(to.to_owned()));
-        named.push(id.unwrap_or_else(|| from.to_owned()));
+        named.push(id.map_or_else(|| Binding::Unnamed(path.clone()), Binding::Block));
     }
-    for child in children(node) {
-        rename_in_tree(child, from, to, named);
+    for (at, child) in children(node) {
+        path.push(at);
+        rename_in_tree(child, from, to, path, named);
+        path.pop();
     }
 }
 
@@ -208,7 +210,19 @@ fn fill_block(node: &mut Map<String, Value>, id: &str, to: &str) -> bool {
         node.insert("content".to_owned(), Value::Object(content));
         return true;
     }
-    children(node).any(|child| fill_block(child, id, to))
+    children(node).any(|(_, child)| fill_block(child, id, to))
+}
+
+/// Refuses a folder a clone writes into that is a link: what it writes
+/// would land wherever the link leads, out of the home.
+fn not_a_link(folder: &Path) -> Result<(), String> {
+    match std::fs::symlink_metadata(folder) {
+        Ok(meta) if meta.file_type().is_symlink() => Err(format!(
+            "{} is a link. Nothing was written: a clone goes only into the home's own folders.",
+            folder.display()
+        )),
+        Ok(_) | Err(_) => Ok(()),
+    }
 }
 
 /// Copies the mod `from` in `home`'s mods folder to `to`, marks the copy
@@ -216,10 +230,14 @@ fn fill_block(node: &mut Map<String, Value>, id: &str, to: &str) -> bool {
 fn clone_mod(home: &Path, from: &str, to: &str, use_it: bool) -> Result<Cloned, String> {
     if !plain_name(to) {
         return Err(format!(
-            "`{to}` is not a mod name: use letters, digits, - and _"
+            "`{to}` is not a mod name. Use letters, digits, - and _."
         ));
     }
     let mods = home.join("mods");
+    not_a_link(&mods)?;
+    if use_it {
+        not_a_link(&home.join("layouts"))?;
+    }
     let (source, plain) = match from.split_once('/') {
         Some((theme, name)) => (
             home.join("themes").join(theme).join("mods").join(name),
@@ -229,69 +247,71 @@ fn clone_mod(home: &Path, from: &str, to: &str, use_it: bool) -> Result<Cloned, 
     };
     if !plain || !source.join("mod.json").is_file() {
         return Err(format!(
-            "no mod `{from}` in {}; start Specular once to write the shipped mods",
+            "No mod `{from}` in {}. Start Specular once to write the shipped mods.",
             mods.display()
         ));
     }
     let dir = mods.join(to);
     if dir.exists() {
-        return Err(format!("{} is there already", dir.display()));
+        return Err(format!("{} is there already.", dir.display()));
     }
-    copy_folder(&source, &dir)?;
-    let manifest_path = dir.join("mod.json");
-    let mut manifest = read_object(&manifest_path)?;
-    let place = manifest
-        .get("place")
-        .and_then(Value::as_str)
-        .map(str::to_owned);
-    manifest.insert("cloned_from".to_owned(), Value::String(from.to_owned()));
-    write_object(&manifest_path, manifest)?;
+    let mut manifest = read_object(&source.join("mod.json"))?;
+    // The layout is worked out before anything is written, so a layout
+    // that cannot name the copy leaves no copy behind.
     let layout = if use_it {
-        let path = own_layout(home)?;
-        let named = point_layout(&path, from, to, place.as_deref())?;
-        Some((path, named))
+        let (path, mut file, before) = own_layout(home)?;
+        let place = manifest.get("place").and_then(Value::as_str);
+        point_layout(&mut file, &path, from, to, place)?;
+        let named = as_the_app_reads(&file, &path, to)?;
+        clear_staging(&path)?;
+        Some((path, file, before, named))
     } else {
         None
+    };
+    copy_folder(&source, &dir)?;
+    manifest.insert("cloned_from".to_owned(), Value::String(from.to_owned()));
+    write_object(&dir.join("mod.json"), manifest)?;
+    let layout = match layout {
+        Some((path, file, before, named)) => {
+            // Someone may have changed the layout while the mod was copied;
+            // their change is kept and the copy left for them to place.
+            replace_object(&path, file, before.as_deref()).map_err(|reason| {
+                format!(
+                    "{reason} The copy is in {}: set a block's \"content\" to {{\"mod\": \"{to}\"}} in it to show the copy.",
+                    dir.display()
+                )
+            })?;
+            Some((path, named))
+        }
+        None => None,
     };
     Ok(Cloned { dir, layout })
 }
 
 /// The person's own layout, `layouts/custom.json`, started from the shipped
-/// one under the title "Custom" when there is none yet. The app rewrites
-/// `themes/default/` on every start and never touches `custom.json`, so a
-/// layout pointed at a clone has to be this one.
-fn own_layout(home: &std::path::Path) -> Result<PathBuf, String> {
-    let folder = home.join("layouts");
-    let custom = folder.join(format!("{CUSTOM}.json"));
-    if !custom.exists() {
-        let shipped = home.join("themes").join("default").join("layout.json");
-        let started = std::fs::read_to_string(shipped)
-            .map(|layout| layout.replacen("\"title\": \"Specular\"", "\"title\": \"Custom\"", 1))
-            .and_then(|layout| std::fs::write(&custom, layout));
-        started.map_err(|error| {
-            format!(
-                "{} not started from the shipped layout: {error}",
-                custom.display()
-            )
-        })?;
-    }
-    Ok(custom)
-}
+/// one under the title "Custom" when there is none yet, what it holds, and
+/// the bytes it was read from (`None` while there is no file). The app
+/// rewrites `themes/default/` on every start and never touches
+/// `custom.json`, so a layout pointed at a clone has to be this one.
+type OwnLayout = (PathBuf, Map<String, Value>, Option<Vec<u8>>);
 
-/// Asks a running app to show `custom`, and says what came of it. A home
-/// named by `SPECULAR_NATIVE_CONFIG_DIR` may not be the running app's, so
-/// that app is left alone.
-fn show_custom(named_home: bool) -> String {
-    let how = format!("`specular run layout.switch '{{\"name\":\"{CUSTOM}\"}}'` shows it");
-    if named_home {
-        return format!("in the app that uses this folder, {how}");
+fn own_layout(home: &Path) -> Result<OwnLayout, String> {
+    let custom = home.join("layouts").join(format!("{CUSTOM}.json"));
+    if custom.exists() {
+        let (file, bytes) = read_with_bytes(&custom)?;
+        return Ok((custom, file, Some(bytes)));
     }
-    let client = crate::client::Client::new(None);
-    let body = serde_json::json!({ "name": "layout.switch", "args": { "name": CUSTOM } });
-    match client.post("/run", &body) {
-        Ok(_) => format!("the app now shows the `{CUSTOM}` layout"),
-        Err(_) => format!("the app is not running; once it is, {how}"),
+    let shipped = home.join("themes").join("default").join("layout.json");
+    let mut file = read_object(&shipped).map_err(|error| {
+        format!(
+            "{} was not started from the shipped layout: {error}",
+            custom.display()
+        )
+    })?;
+    if file.get("title").and_then(Value::as_str) == Some("Specular") {
+        file.insert("title".to_owned(), Value::String("Custom".to_owned()));
     }
+    Ok((custom, file, None))
 }
 
 /// `mod clone <name> [new-name] [--use]`.
@@ -303,22 +323,38 @@ pub(crate) fn clone(args: &Args) -> anyhow::Result<i32> {
     let to = args
         .nth(2)
         .map_or_else(|| format!("my-{own}"), str::to_owned);
-    let Some((home, named)) = app_home() else {
-        return refuse("no home folder to find the app's mods in; set SPECULAR_NATIVE_CONFIG_DIR");
+    let home = match mod_home::find() {
+        Ok(home) => home,
+        Err(reason) => return refuse(&reason),
     };
-    match clone_mod(&home, from, &to, args.switch("use")) {
-        Ok(cloned) => {
-            output::text_line(&format!("{}", cloned.dir.display()));
-            if let Some((layout, regions)) = cloned.layout {
-                output::text_line(&format!(
-                    "{} now names `{to}` for {}",
-                    layout.display(),
-                    regions.join(", ")
-                ));
-                output::text_line(&show_custom(named));
-            }
+    let cloned = match clone_mod(&home.folder, from, &to, args.switch("use")) {
+        Ok(cloned) => cloned,
+        Err(reason) => return refuse(&reason),
+    };
+    output::text_line(&format!("{}", cloned.dir.display()));
+    let Some((layout, bindings)) = cloned.layout else {
+        return Ok(0);
+    };
+    let regions: Vec<String> = bindings.iter().map(ToString::to_string).collect();
+    output::text_line(&format!(
+        "{} now names `{to}` for {}.",
+        layout.display(),
+        regions.join(", ")
+    ));
+    let how = format!("`specular run layout.switch '{{\"name\":\"{CUSTOM}\"}}'` shows it.");
+    let Some(app) = &home.app else {
+        output::text_line(&format!("The app is not running. Once it is, {how}"));
+        return Ok(0);
+    };
+    match mod_home::switch_layout(app, CUSTOM, &to, &bindings) {
+        Ok(()) => {
+            output::text_line(&format!(
+                "The app now shows the `{CUSTOM}` layout with `{to}` in it."
+            ));
             Ok(0)
         }
-        Err(reason) => refuse(&reason),
+        Err(reason) => refuse(&format!(
+            "The app did not show `{to}` in the `{CUSTOM}` layout. {reason} Once it can, {how}"
+        )),
     }
 }

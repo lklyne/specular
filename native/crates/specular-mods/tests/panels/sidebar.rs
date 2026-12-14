@@ -1,5 +1,5 @@
 //! The sidebar mod against `panels/sidebar`: the projects, their canvases
-//! and their cards, and the title row: the sidebar's own toggle, the
+//! and the cards they ask for, and the title row: the sidebar's own toggle, the
 //! palette and Open project.
 
 use gpui::TestAppContext;
@@ -7,8 +7,8 @@ use serde_json::{Value, json};
 use specular_core::Camera;
 use specular_doc::{Document, Rect};
 use specular_interact::{
-    Action, CanvasId, Event, OpenedCanvas, OpenedSpace, Project, ProjectAction, SidebarAction,
-    run_named, state,
+    Action, Caller, CanvasId, Event, OpenedCanvas, OpenedSpace, Project, ProjectAction, Run,
+    SidebarAction, SidebarSection, run_named_by, state,
 };
 use specular_testkit::{TestApp, document, page, sticky};
 
@@ -30,7 +30,7 @@ fn canvas(id: &str, name: &str, document: Document) -> OpenedCanvas {
 /// Two projects: a repo with two canvases and a site bound to it, and a
 /// plain folder with one. The sidebar is open and holds
 /// the window's top, so its own toggle is on it.
-fn app_with_projects() -> TestApp {
+pub(crate) fn app_with_projects() -> TestApp {
     let repo = Project {
         repo: true,
         branch: Some("main".to_owned()),
@@ -79,14 +79,10 @@ fn app_without_a_project() -> TestApp {
 /// head and its +, and its canvases; the Canvases head and its rows for
 /// canvases in no folder; Open project, and the sidebar's own toggle while it
 /// holds the top. The Notes and Pages sections are their section mods',
-/// and a project's card controls are the `project` mod's ([`card_ids`]).
-///
-/// GAP: `sidebar.add` (the model's `add`, a new canvas beside the Canvases
-/// head) is not drawn by the mod, so canvases in no folder have no new
-/// canvas button. A project's `details` id is not drawn either, as the
-/// native sidebar does not draw it: pressed by name it opens the project's
-/// card, which resting the pointer on the head or a right press opens in
-/// the mod.
+/// and a project's card controls are the `project` mod's (`project.rs`).
+/// A project's `details` id is not drawn, as the native sidebar does not
+/// draw it: pressed by name it opens the project's card, which resting the
+/// pointer on the head or a right press opens in the mod.
 fn listed_ids(sidebar: &Value) -> Vec<String> {
     let text = |value: &Value| value.as_str().map(str::to_owned);
     let mut ids: Vec<String> = Vec::new();
@@ -112,24 +108,43 @@ fn listed_ids(sidebar: &Value) -> Vec<String> {
     ids
 }
 
-/// Every control id the model lists for a project's card: Show in Finder,
-/// Close project, the git choice and each bound site's buttons.
-fn card_ids(section: &Value) -> Vec<String> {
-    let text = |value: &Value| value.as_str().map(str::to_owned);
-    let mut ids: Vec<String> = Vec::new();
-    ids.extend(text(&section["reveal"]));
-    ids.extend(text(&section["close"]));
-    ids.extend(text(&section["git"]["commit"]));
-    ids.extend(text(&section["git"]["ignore"]));
-    for origin in section["origins"].as_array().into_iter().flatten() {
-        ids.extend(text(&origin["auto"]));
-        ids.extend(text(&origin["remove"]));
-    }
-    ids
+pub(crate) fn shows(tree: &str, id: &str) -> bool {
+    tree.contains(&format!("Button \"{id}\""))
 }
 
-fn shows(tree: &str, id: &str) -> bool {
-    tree.contains(&format!("Button \"{id}\""))
+/// The control marks in the tree, by which a scripted window clicks a
+/// control.
+fn marks(tree: &str) -> impl Iterator<Item = &str> {
+    const MARK: &str = r#"("control", Str(""#;
+    tree.match_indices(MARK).filter_map(|(at, _)| {
+        let rest = &tree[at + MARK.len()..];
+        rest.find("\"))").map(|end| &rest[..end])
+    })
+}
+
+/// The control marks inside `id`'s button, leaving out the buttons of the
+/// other `listed` controls inside it: a project's head holds its +.
+fn marks_in<'t>(tree: &'t str, id: &str, listed: &[String]) -> Vec<&'t str> {
+    let depth = |line: &str| line.len() - line.trim_start().len();
+    let opens = |line: &str, id: &str| line.trim_start().starts_with(&format!("Button \"{id}\""));
+    let mut lines = tree.lines().skip_while(|line| !opens(line, id));
+    let Some(head) = lines.next() else {
+        return Vec::new();
+    };
+    let mut inner = None;
+    let mut found = Vec::new();
+    for line in lines.take_while(|line| depth(line) > depth(head)) {
+        if inner.is_some_and(|at| depth(line) > at) {
+            continue;
+        }
+        inner = (listed.iter())
+            .any(|other| other != id && opens(line, other))
+            .then(|| depth(line));
+        if inner.is_none() {
+            found.extend(marks(line));
+        }
+    }
+    found
 }
 
 #[gpui::test]
@@ -171,12 +186,30 @@ fn the_sidebar_shows_every_control_the_model_lists_but_those_hidden(cx: &mut Tes
             &["sidebar.project.2", "sidebar.head.canvases"],
         ] {
             let tree = Loaded::new(&app, "sidebar", json!({ "hidden": hidden }), SIZE, cx).tree();
-            for id in &listed {
-                let hide = hidden.contains(&id.as_str())
-                    || section_of(&app, id).is_some_and(|head| hidden.contains(&head.as_str()));
+            let add = name == "no project" && !hidden.contains(&"sidebar.head.canvases");
+            let mut controls = listed.clone();
+            controls.push("sidebar.add".to_owned());
+            for id in &controls {
+                let hide = if id == "sidebar.add" {
+                    !add
+                } else {
+                    hidden.contains(&id.as_str())
+                        || section_of(&app, id).is_some_and(|head| hidden.contains(&head.as_str()))
+                };
+                // Each control's own button holds its mark and no other's,
+                // and the mark is nowhere else.
+                let (own, everywhere) = if hide {
+                    (Vec::new(), 0)
+                } else {
+                    (vec![id.as_str()], 1)
+                };
                 assert_eq!(
-                    shows(&tree, id),
-                    !hide,
+                    (
+                        shows(&tree, id),
+                        marks_in(&tree, id, &controls),
+                        marks(&tree).filter(|mark| mark == id).count()
+                    ),
+                    (!hide, own, everywhere),
                     "{name}: `{id}` with {hidden:?} hidden:\n{tree}"
                 );
             }
@@ -218,9 +251,38 @@ fn a_click_on_a_row_or_a_button_presses_it_through_the_host(cx: &mut TestAppCont
     assert!(runs.iter().any(|run| palette(run)), "the palette: {runs:?}");
 }
 
+/// In a project layout the Canvases head folds nothing: folded through the
+/// model (`sidebar.head.canvases`), each project's rows are still drawn,
+/// and the press a row's click sends, which comes from the mod, reaches
+/// the models and switches the canvas.
+#[gpui::test]
+fn a_row_still_switches_after_the_canvases_head_folds(cx: &mut TestAppContext) {
+    let mut app = app_with_projects();
+    app.act(Action::Sidebar(SidebarAction::Section(
+        SidebarSection::Canvases,
+    )));
+    let mut loaded = Loaded::new(&app, "sidebar", json!({}), SIZE, cx);
+    let wanted = r#"control.press {"id":"sidebar.canvas.2"}"#;
+    let runs = loaded.click_until(grid((256, 600), 4), wanted);
+    assert!(runs.iter().any(|run| run == wanted), "{runs:?}");
+    let press = json!({ "id": "sidebar.canvas.2" });
+    let run = run_named_by(app.app(), "control.press", &press, Caller::Mod);
+    let Ok(Run::Action(action)) = run else {
+        panic!("the row's press from the mod: {run:?}");
+    };
+    app.act(action);
+    let row = &state(app.app())["panels/sidebar"]["sections"][0]["rows"][1];
+    assert_eq!(
+        (&row["id"], &row["active"]),
+        (&json!("sidebar.canvas.2"), &json!(true))
+    );
+    assert!(!app.app().can_undo(), "a fold and a switch are no edit");
+    app.assert_undo_returns_to_start();
+}
+
 #[gpui::test]
 fn a_right_press_opens_a_canvas_menu_or_a_project_card_through_the_host(cx: &mut TestAppContext) {
-    let mut app = app_with_projects();
+    let app = app_with_projects();
     let sidebar = state(app.app())["panels/sidebar"].clone();
     let project = sidebar["sections"][0]["project"]
         .as_str()
@@ -256,13 +318,6 @@ fn a_right_press_opens_a_canvas_menu_or_a_project_card_through_the_host(cx: &mut
         let runs = loaded.right_press_until_run(grid((256, 600), 4), wanted);
         assert!(runs.iter().any(|run| wanted(run)), "{name}: {runs:?}");
     }
-
-    // While a canvas's name is typed, its row holds the app's name field.
-    app.act(Action::Canvas(
-        specular_interact::CanvasAction::BeginRename(Some(CanvasId::new("c2"))),
-    ));
-    let tree = Loaded::new(&app, "sidebar", json!({}), SIZE, cx).tree();
-    assert!(tree.contains("sidebar.canvas.2.name"), "{tree}");
 }
 
 /// Resting the pointer on a project's head asks for its card as a hover
@@ -292,63 +347,6 @@ fn the_pointer_on_a_project_head_asks_for_its_hover_card(cx: &mut TestAppContext
     );
 }
 
-/// The project card shows every control the model lists for it, opened
-/// by the project's `details` id as by a right press on its head, and a
-/// press on one of its buttons reaches the host.
-#[gpui::test]
-fn the_project_card_shows_every_control_the_model_lists_and_presses_them(cx: &mut TestAppContext) {
-    let mut app = app_with_projects();
-    let sidebar = state(app.app())["panels/sidebar"].clone();
-    let section = &sidebar["sections"][0];
-    let project = section["project"].as_str().unwrap_or_default();
-    let listed = card_ids(section);
-    for id in [
-        "sidebar.project.1.reveal",
-        "sidebar.project.1.close",
-        "sidebar.project.1.git.commit",
-        "sidebar.project.1.git.ignore",
-        "sidebar.project.1.origin.1.auto",
-        "sidebar.project.1.origin.1.remove",
-    ] {
-        assert!(listed.contains(&id.to_owned()), "`{id}` in {listed:?}");
-    }
-
-    let details = json!({ "id": "sidebar.project.1.details" });
-    let opened = run_named(app.app(), "control.press", &details).expect("a named control");
-    app.send(opened.into_event().expect("the app's"));
-    let overlays = state(app.app())["overlays"].clone();
-    assert_eq!(overlays[0]["mod"], "project", "{overlays}");
-    assert_eq!(overlays[0]["kind"], "popup", "{overlays}");
-    assert_eq!(overlays[0]["props"]["project"], project, "{overlays}");
-
-    let props = json!({ "project": project, "overlay": "project" });
-    let card = (300, 260);
-    let size = (card.0 as f32, card.1 as f32);
-    let tree = Loaded::new(&app, "project", props.clone(), size, cx).tree();
-    for id in listed
-        .iter()
-        .map(String::as_str)
-        .chain(["sidebar.project.1.bind"])
-    {
-        assert!(shows(&tree, id), "`{id}`:\n{tree}");
-    }
-    assert!(tree.contains("site"), "the project's name: {tree}");
-    let press = |id: &str| format!(r#"control.press {{"id":"sidebar.project.1.{id}"}}"#);
-    for (id, wanted) in [
-        ("reveal", press("reveal")),
-        ("git.commit", press("git.commit")),
-        ("origin.1.remove", press("origin.1.remove")),
-        ("bind", r#""command":"project.bind""#.to_owned()),
-    ] {
-        let mut loaded = Loaded::new(&app, "project", props.clone(), size, cx);
-        let runs = loaded.click_until_run(grid(card, 4), |run| run.contains(wanted.as_str()));
-        assert!(
-            runs.iter().any(|run| run.contains(wanted.as_str())),
-            "{id}: {runs:?}"
-        );
-    }
-}
-
 #[gpui::test]
 fn the_sidebar_renders_on_change_only_and_inside_a_frame(cx: &mut TestAppContext) {
     let mut app = app_with_projects();
@@ -375,4 +373,32 @@ fn the_sidebar_renders_on_change_only_and_inside_a_frame(cx: &mut TestAppContext
             app.select(&[if i % 2 == 0 { "n1" } else { "p1" }]);
         },
     );
+}
+
+/// The active row's rim is half the divider and a row at rest is `text` at
+/// its own alpha, whichever hex form the look writes them in. A drawn
+/// colour takes no `#rgba`, so `text` (drawn as is on the active row) has
+/// the other three.
+#[gpui::test]
+fn the_row_colours_take_every_hex_form(cx: &mut TestAppContext) {
+    let app = app_with_projects();
+    for (divider, rim, text) in [
+        ("#abc", "#aabbcc80", "#abc"),
+        ("#abc8", "#aabbcc44", "#abc"),
+        ("#aabbcc", "#aabbcc80", "#aabbcc"),
+        ("#aabbcc88", "#aabbcc44", "#aabbcc88"),
+    ] {
+        let mut loaded = Loaded::new(&app, "sidebar", json!({}), SIZE, cx);
+        let mut look = state(app.app())["look"].clone();
+        look["colors"] = json!({ "divider": divider, "text": text });
+        loaded.hosting.revisions.borrow_mut().publish("look", look);
+        let (panel, hosting) = (&loaded.panel, &loaded.hosting);
+        loaded
+            .vcx
+            .update(|_, cx| panel.refresh_if_stale(hosting, cx));
+        let tree = loaded.tree();
+        assert!(tree.contains(rim), "{divider}: no `{rim}` rim in\n{tree}");
+        let rest = "#aabbccc8";
+        assert!(tree.contains(rest), "{text}: no `{rest}` row in\n{tree}");
+    }
 }

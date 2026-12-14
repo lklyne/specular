@@ -23,19 +23,38 @@ drawn by then), lifts a button a script left down before the next press,
 waits for a step's images and Documents, reads a relative `drop` path from
 the canvas's folder, opens its copy of the canvas as `Canvas 1.canvas`,
 leaves keys to the input method while a composition runs, reads a Kit
-field's text for `expect editing`, and starts no real agent.
+field's text for `expect editing` (the app's edit when no Kit field has
+the keys), and starts no real agent. After each
+step it waits until the step's events are handled and a frame begun after
+them is painted; a wait that runs out is a `specular:` line naming the
+step, and the `pass` line counts them (`3 settle timeouts`) without failing
+the run, since the `expect` that follows checks what the step should show.
 
 `run.sh` prints one `pass` or `FAIL` line a scenario and exits non-zero
 when any fails. What a run saves and draws goes to
 `native/runs/scenarios/<mode>/<scenario>/` with its `stderr.log`.
 `cargo test --workspace` runs every headless scenario too
 (`crates/specular-shell/tests/scenarios.rs`), so CI gets them with the
-tests.
+tests. Even on a passing run it prints the names it picked, a
+`scenarios:` line counting the ones discovered, selected, attempted,
+passed, failed, that ran nothing and skipped, and the skipped steps by
+word; the `pass`/`FAIL` line each and a rerun command for each failure
+show when it fails or with `-- --nocapture`. A script that runs no step
+(every step window-only, or none) checks nothing and fails the run. A
+`SCENARIO` that matches no name fails. With no GPU adapter it attempts
+none and prints a `SKIPPED:` line; `SCENARIOS_REQUIRED=1` (set in CI)
+makes that a failure.
+
+`expect editing-in FIELD TEXT` is the strict window-only form: it holds
+only when the Kit's input with the keys is the field named FIELD and holds
+TEXT; nothing after the name is an empty field. A headless run skips it
+with the other window steps.
 
 Headless runs use the synthetic pages and draw no panels: a
 `control NAME` step presses the control from the models. Steps only a
-window can do (`resize`, `keycode`, `swipe`, `menu-choose` ...) are skipped
-headless and listed when the run ends. In the Kit window a `control` step
+window can do (`resize`, `keycode`, `swipe`, `menu-choose`,
+`double-control NAME` ...) are skipped headless and listed when the run
+ends. In the Kit window a `control` step
 clicks the control where it is drawn; one that is not drawn (a sidebar row
 out of view, a choice in a closed list, a settings switch) is pressed from
 the models, and the run says so.
@@ -138,8 +157,8 @@ does `drop` too, a relative path read from the canvas's folder.
 
 The panel facts read a topic's lines, the ones a `state` step writes as
 `TOPIC has LINE`: `chat`, `comments`, `controls`, `editor`, `effects`,
-`inspect`, `layout`, `menubar`, `onboarding`, `pages`, `palette`, `pointer`,
-`repos`, `settings`, `sidebar` and `tabs` (see
+`inspect`, `layout`, `menubar`, `notices`, `onboarding`, `pages`, `palette`,
+`pointer`, `repos`, `settings`, `sidebar` and `tabs` (see
 `crates/specular-shell/src/script/facts_panels.rs`):
 
 ```text
@@ -233,6 +252,7 @@ uses `\n`, `\t` and `\s` (a space at either end).
 | `menus-and-settings` | The menu bar, the palette, the right-click menu, the settings and the first-run view. |
 | `sidebar-rows` | The sidebar's rows: order, nesting, dimming, chevrons, rows that select, extend and focus. |
 | `chrome-controls` | The toolbar's second click, lists and Escape, address and size fields, the menu's paste, canvases. |
+| `quit-at-rest` | A `run` step, then a second at rest, then `quit`: under `--kit` the window exits with status 0 while its display link is paused. |
 
 `cef/` holds the real-page suite (`run.sh --cef`): `pages.txt` (comments
 on page elements, a scrolled page, a reload) and `sync.txt` (a sync set

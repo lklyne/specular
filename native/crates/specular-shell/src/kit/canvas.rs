@@ -46,6 +46,9 @@ pub(crate) struct Canvas {
     stale: bool,
     /// Whether the models changed since GPUI was last told.
     unseen: bool,
+    /// How often GPUI was woken and the models changed, against what it
+    /// last drew.
+    draws: models::Draws,
     /// Paces the reading of the models.
     gate: ModelGate,
     /// Tells GPUI to draw again.
@@ -128,6 +131,7 @@ pub(crate) fn install(
         state: Rc::default(),
         stale: false,
         unseen: false,
+        draws: models::Draws::default(),
         gate: ModelGate::default(),
         wake,
         last_frame: Instant::now(),
@@ -271,6 +275,11 @@ impl Canvas {
         let now = Instant::now();
         self.last_frame = now;
         if self.runtime.is_closing() {
+            // A closing canvas takes no more turns, so the rest it set
+            // before is never moved on. Left in place, a paused link's
+            // timer would wait for a time already past, again and again,
+            // without giving the main thread back to finish the exit.
+            self.rest_until = None;
             if !self.finished && self.runtime.poll_shutdown() {
                 self.finished = true;
                 self.wake_now();

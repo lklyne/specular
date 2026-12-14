@@ -37,16 +37,38 @@ First read `<app home>/mods/README.md`. It is the installed guide to mods:
 the files, every state key and command, the patterns, and what a mod can't
 do. Read `mods/specular.d.ts` beside it for the full API. Don't edit either:
 the app rewrites them on start. `<app home>` is
-`~/Library/Application Support/Specular` on macOS.
+`~/Library/Application Support/Specular` on macOS unless the app was
+started with `SPECULAR_NATIVE_CONFIG_DIR` naming another folder:
+`specular mod stats` gives the running app's mods folder as `folder`.
 
 - Shipped mods belong to Specular: copy one with
   `specular mod clone <name> <new-name>` before editing. A clone is never
-  overwritten; a shipped mod's folder is rewritten on every start.
+  overwritten; a shipped mod's folder is rewritten on every start. One
+  edited in place is first moved to `<name>-edited` only when its folder
+  has the app's `.shipped` list and a file on that list changed. Without
+  that list the folder is rewritten with no copy kept; a file you add
+  stays beside Specular's version, and a deleted one is written back. On every
+  start the app also rewrites `README.md`, `specular.d.ts` and the shared
+  library `lib/` in the mods folder: don't name a mod `lib` or edit those.
+  `.pristine/` (the app's own copy of the shipped sidebar, rewritten
+  whenever it stands in for a broken sidebar mod) and `.data/` are the
+  app's: leave them alone. In every
+  mod folder it loads, it writes `gpui-kit.d.ts`, replaced whenever it is
+  out of date (don't edit it), and `jsconfig.json` once, only when the
+  folder has no `jsconfig.json` or `tsconfig.json` (after that it is
+  yours). Beyond those, a mod you write from scratch is never touched
+  unless its folder has a shipped mod's name.
 - `mod.json` says what the mod adds: `shapes`, `items`, `tools`,
-  `commands`, `palette`. Write `"api": "1.5"`: 1.2 added overlays,
-  `Field`, the look and the window's keys, 1.3 chat threads anywhere,
-  1.4 shapes and 1.5 the `agents` key, over 1.1's items, tools and commands;
-  `"1.6"` for a tool's `stroke`.
+  `commands`, `palette`. Its `"api"` is the version that introduced the
+  newest feature the mod uses, such as `"1.4"` for shapes or `"1.6"` for a
+  tool's `stroke`. The guide's "Versions" lists what each one added; the
+  last there is the version this app speaks. The shipped mods declare
+  theirs this way, so a clone starts with a true `api`; raise it when you
+  use something newer. `specular mod check` fails a mod whose `api` is lower
+  than a function, component, command, argument, state key or `mod.json`
+  key it sees in code (not in comments, strings or scripts `main.js` never
+  imports), and names both versions; a use it is unsure of is a `warning:`. A mod that declares a higher
+  one does not load, and its error says to update Specular.
   Unknown fields are refused, and the error says which.
 - A mod renders from state only. `state(key)` subscribes it to that key; it
   renders again when the key changes and at no other time. Never loop, poll
@@ -134,25 +156,46 @@ the app rewrites them on start. `<app home>` is
 
 ## After every mod change
 
+From `<app home>/mods`:
+
 ```sh
-specular mod check ~/Library/Application\ Support/Specular/mods/<name>
+specular mod check <name>
 specular mod stats
-specular shot /tmp/mod.png   # then look at the picture
+specular shot <name>.png   # then look at the picture; or a path the person picks
 ```
 
 `check` loads the mod with no window, renders it once against the running
 app's state (a fresh app's when none answers; it says which on stderr), or
 `--state fixture.json` from `specular state > fixture.json`, and
-prints its element tree and its `console.log` lines. It exits nonzero with
-the exact error and writes `<name>.error`. Never call a mod done without a
-passing check.
+prints its element tree and its `console.log` lines. It exits 1 with the
+exact error and writes `<name>.error` when the mod does not load or render.
+It also exits 1, leaving `<name>.error` alone, with a `problem:` line for
+each icon the app lacks and for an `api` lower than what the mod uses. A
+`warning:` line does not fail it. Never call a mod done without a passing
+check.
 
 `stats` must show no renders while nothing changes. A mod that renders when
 idle is a bug.
 
 Then run what you built (`specular run tool.set '{"tool":"<mod>/<tool>"}'`,
 `specular run <mod>/<command>`) and confirm it in the running app with
-`shot`; don't claim a visual check you haven't made.
+`shot`; don't claim a visual check you haven't made. `control.press`
+presses the app's own controls (the ids in the panel keys) from the
+models, and a button a mod draws once it carries a `control` mark
+(`Icon.new(id, { control: "<mod>.<name>", ... })`): the window clicks the
+middle of the mark where it is drawn. The window cannot tell which element
+that click reaches, so the button's own handler runs only when the mark is
+on its glyph and nothing over it takes clicks. To check a mod's button,
+`specular run control.press '{"id":"<mod>.<name>"}'`, then read the key its
+handler changes with `specular state <key>`: the reply comes before the
+click, and a click is dropped (the app's log says why) if the marks drawn
+change first or the pointer is held. Only a button painted now, in view
+and not covered (a dialog, an open list) is reached; an unknown id fails
+and lists the panels' ids and, after `mods draw:`, the marked buttons. A
+mod's own `run("control.press")` never clicks a mark. The guide's "What a
+mod does" has the rest. An `Icon` name the app lacks
+draws nothing, and `specular mod check` fails on it with the closest
+names; the guide's `Icon` entry lists them.
 
 `specular shot [file.png]` saves the canvas as the window shows it and
 prints its absolute path (default: `specular-shot.png` in your current

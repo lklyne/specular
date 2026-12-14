@@ -194,9 +194,21 @@ pub enum Event {
     /// The shipped mods a start moved aside because someone edited them in
     /// place, each now a copy of its own.
     ModsSetAside(Vec<crate::mods::SetAside>),
+    /// The blocks the window draws with a shipped mod because their own
+    /// did not load, all of them: replaces the list held. Sent when it
+    /// changes.
+    ModStandIns(Vec<crate::mods::StandIn>),
     /// The shell's context menu closed with nothing picked: a press outside
     /// it, or Escape while it had the keys.
     MenuClosed,
+    /// The controls mods marked that the window drew, with nothing in
+    /// front of them, in its last frame: sent when they change.
+    /// `control.press` clicks one of these for a name no model has. A
+    /// headless run draws none and never sends it.
+    ControlsDrawn(crate::DrawnControls),
+    /// The window clicked the mark of this ticket
+    /// ([`MarkClick`](crate::MarkClick)), or dropped the click.
+    MarkClickDone(u64),
     /// The shell's field with this name stopped being typed in: Return,
     /// Escape or a press elsewhere. Its text, if it asked for anything,
     /// came first as an action of its own.

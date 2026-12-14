@@ -143,20 +143,77 @@ impl Canvas {
             return;
         }
         let moved = publish_state(&mut self.state.borrow_mut(), self.runtime.app());
+        let models = Models::of(&self.runtime);
+        let changed = models != self.models;
+        if changed {
+            self.models = models;
+        }
         // A key can move with no model changing (a mod reads keys no
         // native panel draws), and the mods render on GPUI's next draw.
-        if !moved.is_empty() {
+        if changed || !moved.is_empty() {
             self.unseen = true;
-        }
-        let models = Models::of(&self.runtime);
-        if models != self.models {
-            self.models = models;
-            self.unseen = true;
+            self.draws.read += 1;
         }
     }
 
     pub(super) fn wake_now(&mut self) {
+        self.draws.woken += 1;
         // A full channel already has a wake waiting.
         let _ = self.wake.try_send(());
     }
+
+    /// GPUI is drawing a frame from the models as they are now.
+    pub(crate) fn drawing(&mut self) {
+        self.draws.begun += 1;
+        self.draws.drawing = (self.draws.woken, self.draws.read, self.draws.begun);
+    }
+
+    /// The frame GPUI began last has been painted: what it drew is what
+    /// the window shows.
+    pub(crate) fn painted(&mut self) {
+        let (woken, read, frame) = self.draws.drawing;
+        self.draws.drawn = (woken, read);
+        self.draws.painted = frame;
+    }
+
+    /// How many frames GPUI has begun: a frame numbered above what this
+    /// said at some moment began after it.
+    pub(crate) fn began(&self) -> u64 {
+        self.draws.begun
+    }
+
+    /// The number of the last frame GPUI painted.
+    pub(crate) fn last_painted(&self) -> u64 {
+        self.draws.painted
+    }
+
+    /// Whether the window shows the app as it is now: the models were read
+    /// since the app last changed, a render took up what effects asked of
+    /// the window and no `control.press` click is left in its queue (the
+    /// one a frame takes is delivered straight after that frame), and the
+    /// last frame GPUI painted began after the models last changed and
+    /// after GPUI was last woken.
+    pub(crate) fn drawn(&self) -> bool {
+        !self.stale
+            && !self.asks.changed.get()
+            && self.asks.clicks.borrow().is_empty()
+            && self.draws.drawn == (self.draws.woken, self.draws.read)
+    }
+}
+
+/// How many times GPUI was woken and the models changed, how many of each
+/// the frame being drawn and the frame last painted had seen, and the
+/// frames begun and painted.
+#[derive(Debug, Default)]
+pub(super) struct Draws {
+    woken: u64,
+    read: u64,
+    /// Begun frames, counted from 1.
+    begun: u64,
+    /// What the frame being drawn saw: wakes, reads and its number.
+    drawing: (u64, u64, u64),
+    /// What the frame last painted saw: wakes and reads.
+    drawn: (u64, u64),
+    /// The number of the frame last painted.
+    painted: u64,
 }

@@ -15,6 +15,7 @@ mod command;
 mod edit;
 mod js;
 mod mod_clone;
+mod mod_home;
 mod mods;
 mod output;
 mod patch;
@@ -53,6 +54,7 @@ State: state [key]   e.g. state panels/toolbar
 Shot: shot [file.png] [--whole]   the canvas as the window shows it, as a PNG; --whole adds the panels
 Mods: mod check <dir> [--state fixture.json], mod clone <name> [new-name] [--use],
       mod stats, mod state [key]
+      mod check exits 1 when the mod fails to load or render (it writes <name>.error) or prints a problem: line (an icon with no glyph, an api lower than what it uses); warning: lines never fail it
 Other: breakpoints, apply, upsert, link, unlink, auto-layout, find-placement
 
 Unknown verbs pass through to the bundled agent-browser as raw commands

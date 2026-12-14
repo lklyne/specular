@@ -242,7 +242,7 @@ pub(super) const SHARE: &[CommandSpec] = &[
     },
 ];
 
-/// Pressing a control the models show.
+/// Pressing a control the models show, or one a mod draws.
 pub(super) const CONTROL: &[CommandSpec] = &[CommandSpec {
     name: "control.press",
     label: "",

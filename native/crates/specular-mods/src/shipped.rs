@@ -231,6 +231,95 @@ fn set_aside(mods: &Path, name: &str) -> io::Result<String> {
     Ok(to)
 }
 
+/// The folder under `mods` that holds the shipped mods as this build has
+/// them, for a stand-in to load when the copy in the mods folder is broken.
+/// A dot folder: no catalog lists it and no watcher looks in it.
+const PRISTINE_FOLDER: &str = ".pristine";
+
+/// Writes the shipped mod `name` as this build has it into
+/// `mods/.pristine/<name>` and returns that folder, whatever was done to
+/// `mods/<name>`. `None` when no mod by that name is shipped.
+///
+/// The folder is removed and written from scratch each time, and read back
+/// before it is handed out: a file left in it (a `gpui-shell.json` the
+/// loader would prefer to `main.js`), an edit, or the files of an older
+/// build would make the known-good copy something else. A link at `mods`,
+/// `.pristine` or `<name>` is refused rather than followed, so the writes
+/// stay in the app's own folder.
+pub fn write_pristine(mods: &Path, name: &str) -> Option<io::Result<PathBuf>> {
+    let shipped = named(name)?;
+    Some(pristine(mods, shipped))
+}
+
+fn pristine(mods: &Path, shipped: &Shipped) -> io::Result<PathBuf> {
+    let top = mods.join(PRISTINE_FOLDER);
+    let dir = top.join(shipped.name);
+    if !real_folder(mods)? {
+        return Err(io::Error::other(format!("{} is no folder", mods.display())));
+    }
+    if !real_folder(&top)? {
+        std::fs::create_dir(&top)?;
+    }
+    if real_folder(&dir)? {
+        std::fs::remove_dir_all(&dir)?;
+    }
+    std::fs::create_dir(&dir)?;
+    for file in shipped.files {
+        let mut out =
+            (std::fs::OpenOptions::new().write(true).create_new(true)).open(dir.join(file.name))?;
+        io::Write::write_all(&mut out, file.text.as_bytes())?;
+    }
+    if holds_only(mods, &dir, shipped)? {
+        Ok(dir)
+    } else {
+        Err(io::Error::other(format!(
+            "{} did not hold what was written",
+            dir.display()
+        )))
+    }
+}
+
+/// Whether `path` is a folder, not a link to one. `false` when nothing is
+/// there; a link or a file there is an error.
+fn real_folder(path: &Path) -> io::Result<bool> {
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) if meta.is_dir() => Ok(true),
+        Ok(meta) if meta.file_type().is_symlink() => Err(io::Error::other(format!(
+            "{} is a link; the app's own copy is not written through one",
+            path.display()
+        ))),
+        Ok(_) => Err(io::Error::other(format!("{} is no folder", path.display()))),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
+/// Whether `dir` is `mods/.pristine/<name>` itself, with no link on the
+/// way, and holds `shipped`'s files, each as written, and nothing else.
+fn holds_only(mods: &Path, dir: &Path, shipped: &Shipped) -> io::Result<bool> {
+    let expected = mods
+        .canonicalize()?
+        .join(PRISTINE_FOLDER)
+        .join(shipped.name);
+    if dir.canonicalize()? != expected {
+        return Ok(false);
+    }
+    let mut seen = 0;
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let Some(file) = (shipped.files.iter()).find(|file| name.to_str() == Some(file.name))
+        else {
+            return Ok(false);
+        };
+        if !entry.file_type()?.is_file() || std::fs::read_to_string(entry.path())? != file.text {
+            return Ok(false);
+        }
+        seen += 1;
+    }
+    Ok(seen == shipped.files.len())
+}
+
 /// Where the reason the mod in `dir` did not load is written: beside its
 /// folder, `mods/<name>.error`.
 pub fn error_file(dir: &Path) -> PathBuf {
@@ -241,9 +330,21 @@ pub fn error_file(dir: &Path) -> PathBuf {
     dir.with_file_name(format!("{name}.error"))
 }
 
-/// Writes why the mod in `dir` did not load.
+/// Writes why the mod in `dir` did not load, into a file made new for it:
+/// what was there first (an older reason, a link, a second name of another
+/// file) is taken away, never written through.
 pub fn write_error(dir: &Path, message: &str) -> io::Result<()> {
-    std::fs::write(error_file(dir), format!("{message}\n"))
+    let path = error_file(dir);
+    match std::fs::symlink_metadata(&path) {
+        Ok(meta) if meta.is_dir() => {
+            return Err(io::Error::other(format!("{} is a folder", path.display())));
+        }
+        Ok(_) => std::fs::remove_file(&path)?,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error),
+    }
+    let mut out = (std::fs::OpenOptions::new().write(true).create_new(true)).open(&path)?;
+    io::Write::write_all(&mut out, format!("{message}\n").as_bytes())
 }
 
 /// Takes away a reason written earlier, after a good load.

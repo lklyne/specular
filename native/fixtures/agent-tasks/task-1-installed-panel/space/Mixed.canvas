@@ -1,0 +1,114 @@
+{
+  "nodes": [
+    {
+      "id": "a",
+      "type": "link",
+      "x": 100,
+      "y": 100,
+      "width": 400,
+      "height": 300,
+      "url": "https://shop.example/cart",
+      "label": "Wide"
+    },
+    {
+      "id": "b",
+      "type": "link",
+      "x": 560,
+      "y": 100,
+      "width": 320,
+      "height": 300,
+      "url": "https://shop.example/cart",
+      "label": "Narrow"
+    },
+    {
+      "id": "alias",
+      "type": "link",
+      "x": 940,
+      "y": 100,
+      "width": 400,
+      "height": 300,
+      "url": "https://SHOP.example:443/checkout?q=1#pay",
+      "label": "Checkout"
+    },
+    {
+      "id": "port",
+      "type": "link",
+      "x": 100,
+      "y": 460,
+      "width": 400,
+      "height": 300,
+      "url": "https://shop.example:8443/x",
+      "label": "Alternate port"
+    },
+    {
+      "id": "plain",
+      "type": "link",
+      "x": 560,
+      "y": 460,
+      "width": 400,
+      "height": 300,
+      "url": "http://shop.example:80/x",
+      "label": "Plain HTTP"
+    },
+    {
+      "id": "blank",
+      "type": "link",
+      "x": 1020,
+      "y": 460,
+      "width": 400,
+      "height": 300,
+      "url": "about:blank",
+      "label": "Blank"
+    },
+    {
+      "id": "local",
+      "type": "link",
+      "x": 100,
+      "y": 820,
+      "width": 400,
+      "height": 300,
+      "url": "file:///tmp/specular483-no-such-file.html",
+      "label": "Local file"
+    },
+    {
+      "id": "data",
+      "type": "link",
+      "x": 560,
+      "y": 820,
+      "width": 400,
+      "height": 300,
+      "url": "data:text/plain,hello",
+      "label": "Inline content"
+    },
+    {
+      "id": "bad",
+      "type": "link",
+      "x": 1020,
+      "y": 820,
+      "width": 400,
+      "height": 300,
+      "url": "not a url",
+      "label": "Broken address"
+    },
+    {
+      "id": "note",
+      "type": "text",
+      "x": 1480,
+      "y": 100,
+      "width": 200,
+      "height": 200,
+      "text": "https://shop.example/cart"
+    },
+    {
+      "id": "box",
+      "type": "shape",
+      "x": 1480,
+      "y": 460,
+      "width": 200,
+      "height": 100,
+      "shapeKind": "rectangle",
+      "text": "https://decoy.example/"
+    }
+  ],
+  "edges": []
+}

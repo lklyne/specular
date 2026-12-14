@@ -127,6 +127,25 @@ fn the_watercolor_brush_is_drawn_by_the_app_and_placed_on_release(cx: &mut gpui:
     assert_eq!(placed.len(), 1, "{placed:?}");
     assert!(placed[0].contains("\"mod\":\"watercolor\""), "{placed:?}");
     assert_eq!(loaded.idle_renders(), 0, "no script render while idle");
+
+    // An item's colour in any hex form takes each wash's alpha. Each item
+    // added is drawn anew, in its own colour.
+    for (color, wash) in [("#0f0", "#00ff002e"), ("#ff000080", "#ff00002e")] {
+        let before = runs_of(&loaded.runs(), "item.draw").len();
+        let props = json!({ "color": color, "points": [[0, 0], [40, 20]] });
+        run(
+            &mut app,
+            "item.add",
+            &json!({ "kind": "mod", "mod": "watercolor", "props": props }),
+        );
+        loaded.step(&app);
+        let draws = loaded.runs();
+        let drawn = &runs_of(&draws, "item.draw")[before..];
+        assert!(
+            drawn.iter().any(|draw| draw.contains(wash)),
+            "{color}: a new draw in its wash: {drawn:?}"
+        );
+    }
 }
 
 #[gpui::test]

@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use gpui_kit::{AnyElement, App, IntoElement as _, ParentElement as _, Styled as _, div};
 use serde_json::{Value, json};
-use specular_interact::{ControlId, Run};
+use specular_interact::{Caller, ControlId, Run};
 use specular_mods::{Components, HostValue, ModHost, Revisions, RunError, with_current_app};
 
 use crate::canvas;
@@ -28,9 +28,19 @@ fn perform(run: Run, cx: &mut App) {
 impl ModHost for KitHost {
     fn run(&self, name: &str, args: &Value) -> Result<Value, RunError> {
         let run =
-            canvas::with(|canvas| specular_interact::run_named(canvas.runtime.app(), name, args))
+            // A mod's own press never has the window click a mark: the
+            // handler that click runs could press it again (`Caller::Mod`).
+            canvas::with(|canvas| {
+                specular_interact::run_named_by(canvas.runtime.app(), name, args, Caller::Mod)
+            })
                 .ok_or_else(|| RunError("the app is busy; try again".to_owned()))?
                 .map_err(|error| RunError(error.to_string()))?;
+        if matches!(run, Run::Shell(_)) && super::press::pressing() {
+            return Err(RunError(format!(
+                "`{name}` is the window's own command and is not run from a click \
+                 `control.press` delivered"
+            )));
+        }
         // A host function must not re-enter the script engine, and the
         // update a command makes can draw the mods again, so it runs once
         // the script's call has returned.
@@ -76,12 +86,12 @@ fn control_of(props: &HostValue) -> Option<ControlId> {
 }
 
 /// `glyph` with the mark of `control`, so a scripted run's `control NAME`
-/// clicks it where the mod drew it.
+/// and `control.press` click it where the mod drew it.
 fn marked(control: Option<ControlId>, glyph: AnyElement) -> AnyElement {
     match control {
         Some(id) => (div().relative().flex_shrink_0())
             .child(glyph)
-            .child(crate::view::mark(&id))
+            .child(crate::view::mod_mark(&id))
             .into_any_element(),
         None => glyph,
     }
@@ -163,26 +173,7 @@ pub(super) fn components(revisions: Rc<RefCell<Revisions>>) -> Components {
             crate::view::zoom_readout(compact).unwrap_or_else(|| div().into_any_element())
         })
         .with("Field", move |args, window, cx| {
-            let style = field_style(args.props());
-            let Some(id) = args.props().get("control").and_then(HostValue::as_str) else {
-                return super::text_field::field(args.props(), style, &revisions, window, cx);
-            };
-            let model = canvas::models().and_then(|models| {
-                let controls = [models.dock.as_ref(), models.tool_options.as_ref()];
-                (controls.into_iter().flatten())
-                    .find_map(|controls| controls.field(id).cloned())
-                    .or_else(|| {
-                        // A canvas's name field, while its row is renamed.
-                        (models.sidebar.canvases.iter())
-                            .map(|row| &row.rename)
-                            .find(|field| field.id.as_str() == id)
-                            .cloned()
-                    })
-            });
-            match model {
-                Some(model) => crate::view::model_field(&model, style, window, cx),
-                None => div().into_any_element(),
-            }
+            field(args.props(), &revisions, window, cx)
         })
         .with("Composer", |args, window, cx| {
             super::composer::composer(args.props(), window, cx)
@@ -190,6 +181,42 @@ pub(super) fn components(revisions: Rc<RefCell<Revisions>>) -> Components {
         .with("ToolOptions", |_, window, cx| {
             crate::view::tool_options(window, cx).unwrap_or_else(|| div().into_any_element())
         })
+}
+
+/// `Field({ control })`, a model's field where a mod draws it, or the
+/// mod's own line of text with no `control`.
+fn field(
+    props: &HostValue,
+    revisions: &Rc<RefCell<Revisions>>,
+    window: &mut gpui_kit::Window,
+    cx: &mut App,
+) -> AnyElement {
+    let style = field_style(props);
+    let Some(id) = props.get("control").and_then(HostValue::as_str) else {
+        return super::text_field::field(props, style, revisions, window, cx);
+    };
+    // A copy drawn out of sight (on trial behind a stand-in, or run for
+    // its items) has no owner: a model's field there would take the keys
+    // a rename or Command+L asked for, in a box of no size.
+    if super::owner().is_none() {
+        return div().into_any_element();
+    }
+    let Some(models) = canvas::models() else {
+        return div().into_any_element();
+    };
+    let controls = [models.dock.as_ref(), models.tool_options.as_ref()];
+    if let Some(model) = (controls.into_iter().flatten()).find_map(|controls| controls.field(id)) {
+        return crate::view::model_field(model, style, window, cx);
+    }
+    // A canvas's name field, while its row is renamed: in place of the
+    // row's label, as the app's own sidebar draws it.
+    match (models.sidebar.canvases.iter())
+        .map(|row| &row.rename)
+        .find(|field| field.id.as_str() == id)
+    {
+        Some(model) => crate::view::model_inline_field(model, style, window, cx),
+        None => div().into_any_element(),
+    }
 }
 
 /// `Pattern({ paint, width, height })`: a box filling its parent, painted

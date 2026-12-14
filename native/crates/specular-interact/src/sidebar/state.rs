@@ -8,7 +8,7 @@ use std::collections::HashSet;
 
 use specular_doc::EntityId;
 
-use crate::ProjectId;
+use crate::{CanvasId, ProjectId};
 
 /// The three folds of the sidebar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -57,6 +57,10 @@ pub struct SidebarView {
     folded_projects: HashSet<ProjectId>,
     /// The width it was dragged to, or none for the layout's.
     width: Option<f32>,
+    /// The canvas whose name a rename asked the row's field to take: the
+    /// request is the canvas's, not its row's place, which can change
+    /// before the row is drawn.
+    pub(crate) renaming: Option<CanvasId>,
 }
 
 impl SidebarView {

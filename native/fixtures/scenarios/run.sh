@@ -18,6 +18,9 @@
 #           the window floats above the others. KIT_APP names another build
 #           (a bundle's inner binary), KIT_ARGS adds arguments
 #           (`--source cef`), KIT_WRAP wraps each run (`lockf /tmp/w.lock`).
+#           KIT_CONFIG names a folder copied into each run's settings
+#           folder first: a `layouts/mine.json` there is the layout the
+#           window opens with, a `preferences.json` its settings.
 # --cef     cef/*.txt on real pages, then cef/cli-pages.sh and
 #           cef/presence.sh when the `specular` CLI is installed. It needs a
 #           bundled debug CEF build (see native/README.md); CEF_APP names its
@@ -28,6 +31,13 @@
 # Output goes to native/runs/scenarios/<mode>/<scenario>/: what the run
 # saved and drew, and stderr.log. SCENARIO_OUT moves it.
 set -u
+# None of the caller's SPECULAR_ variables reach a run: the diagnostic ones
+# (SPECULAR_RESIZE_TRACE, SPECULAR_FRAME_LOG, ...) name files outside it,
+# and the rest change what runs. A Kit run sets the ones it needs, into the
+# run's folder.
+for name in $(env | sed -n 's/^\(SPECULAR_[A-Za-z0-9_]*\)=.*/\1/p'); do
+    unset "$name"
+done
 here=$(cd "$(dirname "$0")" && pwd)
 native=$(cd "$here/../.." && pwd)
 target=${CARGO_TARGET_DIR:-$native/target}
@@ -85,17 +95,38 @@ failed=""
 for name in "$@"; do
     script=$folder/$name.txt
     run=$out/$name
+    # The run folder is removed and remade: a name that is empty or climbs
+    # out of $out would name something else.
+    case $name in
+        "" | /* | ../* | */../* | */.. | ..)
+            echo "not a scenario name: '$name'" >&2
+            exit 2 ;;
+    esac
+    case $out in
+        "" | /) echo "no output folder" >&2; exit 2 ;;
+    esac
     rm -rf "$run"
-    mkdir -p "$run"
+    mkdir -p "$run" "$run/tmp" || exit 2
+    run=$(cd "$run" && pwd) || exit 2
     log=$run/stderr.log
     case $mode in
         headless)
-            (cd "$run" && "$app" --script "$script" 2>"$log") ;;
+            (cd "$run" && TMPDIR="$run/tmp" "$app" --script "$script" 2>"$log") ;;
         cef)
             sed "s#{site}#$site#g" "$script" > "$run/$name.txt"
             canvas=$(canvas_of "$script")
-            (cd "$run" && "$app" --source cef --snapshot-size 1400x800 \
-                --script "$run/$name.txt" "$canvas" 2>"$log") ;;
+            # With no profile CEF keeps its root in TMPDIR
+            # (specular-cef/src/source/start.rs), and Chromium makes its
+            # sockets under it: a path in the run folder can pass macOS's
+            # 104-byte socket limit, so the run gets a short folder of its
+            # own under /private/tmp, removed after.
+            cef_tmp=$(mktemp -d /private/tmp/spc.XXXXXX) || exit 2
+            (cd "$run" && TMPDIR="$cef_tmp" SPECULAR_ERROR_LOG="$run/errors.log" \
+                "$app" --source cef --snapshot-size 1400x800 \
+                --script "$run/$name.txt" "$canvas" 2>"$log")
+            status=$?
+            case $cef_tmp in /private/tmp/spc.?*) rm -rf "$cef_tmp" ;; esac
+            (exit $status) ;;
         kit)
             # The window saves into the canvas it opens and keeps its state
             # beside it, so it opens a copy, with the files the canvas names.
@@ -103,14 +134,19 @@ for name in "$@"; do
             canvas=$(canvas_of "$script")
             space=$run/space
             mkdir -p "$space" "$run/config"
+            if [ -n "${KIT_CONFIG:-}" ] && ! cp -R "$KIT_CONFIG"/. "$run/config/"; then
+                echo "KIT_CONFIG: could not copy $KIT_CONFIG into $run/config" >&2
+                exit 2
+            fi
             cp "$canvas" "$space/Canvas 1.canvas"
             for beside in "$(dirname "$canvas")"/*.md "$(dirname "$canvas")"/assets; do
                 [ -e "$beside" ] && cp -R "$beside" "$space/"
             done
             (cd "$run" && SPECULAR_SHELL_SCRIPT_FILE="$script" \
-                SPECULAR_FLOAT_WINDOW=1 \
+                SPECULAR_FLOAT_WINDOW=1 TMPDIR="$run/tmp" \
                 SPECULAR_NATIVE_CONFIG_DIR="$run/config" \
                 SPECULAR_PORT=0 SPECULAR_DISCOVERY_FILE="$run/discovery.json" \
+                SPECULAR_ERROR_LOG="$run/errors.log" \
                 ${KIT_WRAP:-} perl -e 'alarm 300; exec @ARGV' \
                 "$app" ${KIT_ARGS:-} "$space/Canvas 1.canvas" 2>"$log") ;;
     esac
@@ -118,7 +154,10 @@ for name in "$@"; do
     if [ $status -eq 0 ]; then
         passed=$((passed + 1))
         skipped=$(sed -n 's/^skipped \([0-9]*\) window-only steps:$/\1/p' "$log")
-        echo "pass $name${skipped:+ (skipped $skipped window steps)}"
+        # A Kit run says how many steps it went on from before the window
+        # showed them; their lines are in the log.
+        late=$(sed -n 's/^settle timeouts: \([1-9][0-9]*\) of .*/\1/p' "$log")
+        echo "pass $name${skipped:+ (skipped $skipped window steps)}${late:+ ($late settle timeouts)}"
     else
         failed="$failed $name"
         reason=$(grep -E "^Error|^specular:|panicked" -A4 "$log" | grep -v "^$" | head -6)

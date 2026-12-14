@@ -9,6 +9,7 @@ mod common;
 mod fix;
 mod pages;
 mod plan;
+mod routes;
 mod tabs;
 mod tasks;
 mod verbs;

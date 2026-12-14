@@ -7,17 +7,21 @@
 //! puts the old value back. Either way the keys go back to the canvas.
 
 use std::collections::HashMap;
+use std::time::{Duration, Instant};
 
 use gpui_kit::component::input::{Escape, Input, InputEvent, InputState};
 use gpui_kit::component::{Sizable as _, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Entity, FocusHandle, Focusable as _, Global, Hsla,
+    AnyElement, App, AppContext as _, Entity, FocusHandle, Focusable as _, Global,
     InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
     StatefulInteractiveElement as _, Styled, Subscription, Window, div, px,
 };
 use specular_interact::{ControlId, Event, Field, FieldWidth};
 
+mod style;
+
+pub(crate) use self::style::FieldStyle;
 use super::focus_canvas;
 use super::named::mark;
 use crate::{canvas, shell, theme};
@@ -32,13 +36,55 @@ struct Held {
     _events: Subscription,
 }
 
+/// How long a field asked to be given the keys has to be drawn. One not
+/// drawn by then never takes them: a request left over would take the
+/// keys whenever it showed up later. A row's name field is also let go as
+/// soon as the app no longer renames that row's canvas in it (see
+/// [`wanted`]); this is the backstop.
+const WANTED_FOR: Duration = Duration::from_secs(1);
+
 /// The fields on screen, by name, the one opened in place of a label, and
-/// the one `update` asked to be given the keys when it is next drawn.
+/// the one `update` asked to be given the keys when it is next drawn, with
+/// when it asked.
 #[derive(Default)]
 struct Fields {
     held: HashMap<ControlId, Held>,
     inline: Option<ControlId>,
-    wanted: Option<ControlId>,
+    wanted: Option<(ControlId, Instant)>,
+}
+
+impl Fields {
+    /// The field asked to be given the keys, while it still may be.
+    fn wanted(&self) -> Option<&ControlId> {
+        (self.wanted.as_ref())
+            .filter(|(_, at)| at.elapsed() < WANTED_FOR)
+            .map(|(id, _)| id)
+    }
+}
+
+/// The field asked to be given the keys, while it still may be. A row's
+/// name field may only while the app renames that row's canvas in it
+/// ([`specular_interact::renaming_field`]): an edit ended before the field
+/// was drawn (Escape on the canvas) or a row that now holds another
+/// canvas lets the request go, and the app is told the field closed.
+fn wanted(cx: &mut App) -> Option<ControlId> {
+    let id = cx.default_global::<Fields>().wanted()?.clone();
+    if !in_a_row(&id) {
+        return Some(id);
+    }
+    let renaming = canvas::with(|canvas| specular_interact::renaming_field(canvas.runtime.app()));
+    if renaming.flatten().as_ref() == Some(&id) {
+        return Some(id);
+    }
+    cx.default_global::<Fields>().wanted = None;
+    cx.defer(move |_| canvas::dispatch(Event::FieldClosed(id)));
+    None
+}
+
+/// Whether `id` names a canvas's name field in the sidebar, which opens in
+/// place of its row's label in whichever sidebar draws the row.
+fn in_a_row(id: &ControlId) -> bool {
+    id.as_str().starts_with("sidebar.")
 }
 
 impl Global for Fields {}
@@ -91,15 +137,32 @@ fn end(id: &ControlId, how: End, cx: &mut App) {
     });
 }
 
+/// Whether `id` is a row's name field the app no longer renames in: the
+/// edit ended, or the row now holds another canvas.
+fn orphaned(id: &ControlId) -> bool {
+    in_a_row(id)
+        && canvas::with(|canvas| specular_interact::renaming_field(canvas.runtime.app()))
+            .flatten()
+            .as_ref()
+            != Some(id)
+}
+
 /// The Kit input of `model`, made on first use and again whenever the
-/// model's value changed while nobody was typing in it.
+/// model's value changed while nobody was typing in it. A row's name
+/// field being typed in whose row no longer holds the canvas renamed is
+/// ended as Escape ends it, so the old name never shows on another row.
 fn input_of(model: &Field, window: &mut Window, cx: &mut App) -> Entity<InputState> {
     let held = cx.default_global::<Fields>().held.get(&model.id);
     let kept = held.map(|held| (held.input.clone(), held.model == *model));
-    if let Some((input, same)) = kept
-        && (same || input.read(cx).focus_handle(cx).is_focused(window))
-    {
-        return input;
+    if let Some((input, same)) = kept {
+        let focused = input.read(cx).focus_handle(cx).is_focused(window);
+        if same || (focused && !orphaned(&model.id)) {
+            return input;
+        }
+        if focused {
+            let id = model.id.clone();
+            cx.defer(move |cx| end(&id, End::Cancel, cx));
+        }
     }
     let value = SharedString::from(model.value.clone());
     let hint = (model.placeholder.as_ref()).map(|text| SharedString::from(text.to_string()));
@@ -129,55 +192,29 @@ fn input_of(model: &Field, window: &mut Window, cx: &mut App) -> Entity<InputSta
 
 /// Asks for the field `id` to be given the keys, with its text selected,
 /// when this frame draws it: what Command+L and a new tab ask of the
-/// address field.
+/// address field, and a rename of a sidebar row. One not drawn in time is
+/// let go, and the app told the field closed, so the edit it began for it
+/// does not take the keys unseen.
 pub(super) fn want(id: ControlId, cx: &mut App) {
-    cx.default_global::<Fields>().wanted = Some(id);
+    let at = Instant::now();
+    cx.default_global::<Fields>().wanted = Some((id.clone(), at));
+    cx.spawn(async move |cx| {
+        cx.background_executor().timer(WANTED_FOR).await;
+        cx.update(|cx| {
+            let fields = cx.default_global::<Fields>();
+            if fields.wanted.as_ref() == Some(&(id.clone(), at)) {
+                fields.wanted = None;
+                canvas::dispatch(Event::FieldClosed(id));
+            }
+        });
+    })
+    .detach();
 }
 
 /// The input of `model` alone, as wide as what it is put in. `address` is
 /// one set into the dock's bar, which it nearly fills.
 pub(super) fn input(model: &Field, address: bool, window: &mut Window, cx: &mut App) -> AnyElement {
     input_styled(model, address, FieldStyle::default(), window, cx)
-}
-
-/// How a mod draws a field over the app's own look: its corner radius, its
-/// fill, its edge and its edge's colour while it has the keys. Each left out
-/// keeps the app's. A field a mod styles shows its focus on its own edge:
-/// the Kit's ring sits outside it, rounded, and would undo a square look.
-#[derive(Debug, Clone, Copy, Default)]
-pub(crate) struct FieldStyle {
-    /// The corner radius, in points.
-    pub radius: Option<f32>,
-    /// The fill.
-    pub background: Option<Hsla>,
-    /// The edge's colour.
-    pub border: Option<Hsla>,
-    /// The edge's colour while the field has the keys.
-    pub focus: Option<Hsla>,
-}
-
-impl FieldStyle {
-    /// Whether a mod set any of it.
-    pub(crate) fn is_set(self) -> bool {
-        self.radius.is_some()
-            || self.background.is_some()
-            || self.border.is_some()
-            || self.focus.is_some()
-    }
-
-    pub(crate) fn over(self, input: Input, focused: bool) -> Input {
-        let focus = self
-            .focus
-            .unwrap_or_else(|| theme::solid(theme::focus_ring()));
-        input
-            .when_some(self.radius, |this, radius| {
-                this.rounded(crate::theme::corner(radius))
-            })
-            .when_some(self.background, Styled::bg)
-            .when_some(self.border, Styled::border_color)
-            .when(self.is_set(), |this| this.focus_bordered(false))
-            .when(self.is_set() && focused, |this| this.border_color(focus))
-    }
 }
 
 fn input_styled(
@@ -188,9 +225,12 @@ fn input_styled(
     cx: &mut App,
 ) -> AnyElement {
     let input = input_of(model, window, cx);
-    let fields = cx.default_global::<Fields>();
-    if fields.wanted.as_ref() == Some(&model.id) {
+    if wanted(cx).as_ref() == Some(&model.id) {
+        let fields = cx.default_global::<Fields>();
         fields.wanted = None;
+        if in_a_row(&model.id) {
+            fields.inline = Some(model.id.clone());
+        }
         input.update(cx, |state, cx| {
             state.focus(window, cx);
             state.select_all(window, cx);
@@ -266,6 +306,17 @@ pub(crate) fn field(model: &Field, window: &mut Window, cx: &mut App) -> AnyElem
     field_styled(model, FieldStyle::default(), window, cx)
 }
 
+/// The input of `model` alone, as a row's label it stands in for: no
+/// caption and no least width, with a mod's `style` over the app's look.
+pub(crate) fn inline_styled(
+    model: &Field,
+    style: FieldStyle,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    input_styled(model, false, style, window, cx)
+}
+
 /// [`field`], drawn with a mod's `style` over the app's look.
 pub(crate) fn field_styled(
     model: &Field,
@@ -317,21 +368,9 @@ pub(super) fn is_focused(id: &ControlId, window: &Window, cx: &mut App) -> bool 
     input.is_some_and(|input| input.read(cx).focus_handle(cx).is_focused(window))
 }
 
-/// Whether `id` is the field opened in place of its label.
+/// Whether `id` is the field opened in place of its label, or a row's
+/// name asked to be given the keys, which opens there to take them.
 pub(super) fn is_inline(id: &ControlId, cx: &mut App) -> bool {
     cx.default_global::<Fields>().inline.as_ref() == Some(id)
-}
-
-/// Opens `model` in place of its label, with its text selected.
-pub(super) fn begin_inline(model: &Field, window: &mut Window, cx: &mut App) {
-    let open = cx.default_global::<Fields>().inline.clone();
-    if let Some(open) = open.filter(|open| *open != model.id) {
-        end(&open, End::Blur, cx);
-    }
-    let input = input_of(model, window, cx);
-    cx.default_global::<Fields>().inline = Some(model.id.clone());
-    input.update(cx, |state, cx| {
-        state.focus(window, cx);
-        state.select_all(window, cx);
-    });
+        || (in_a_row(id) && wanted(cx).as_ref() == Some(id))
 }

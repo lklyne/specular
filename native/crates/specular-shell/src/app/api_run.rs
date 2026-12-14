@@ -146,7 +146,17 @@ impl<W: ShellWindow> Host for Runtime<W> {
     }
 
     fn mods(&self) -> Value {
-        (self.mod_stats.clone()).unwrap_or_else(|| json!({ "mods": [] }))
+        let mut body = (self.mod_stats.clone()).unwrap_or_else(|| json!({ "mods": [] }));
+        // Absolute, resolved here: a relative SPECULAR_NATIVE_CONFIG_DIR
+        // names a folder under the app's working directory, and a caller
+        // reading this runs in another.
+        let folder =
+            (self.mods_folder.as_deref()).and_then(|folder| std::path::absolute(folder).ok());
+        let folder = folder.as_deref().and_then(std::path::Path::to_str);
+        if let (Some(folder), Some(body)) = (folder, body.as_object_mut()) {
+            body.insert("folder".to_owned(), json!(folder));
+        }
+        body
     }
 
     fn space_entries(&self) -> Vec<String> {

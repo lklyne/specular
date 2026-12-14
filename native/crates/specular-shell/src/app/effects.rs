@@ -66,7 +66,8 @@ impl<W: ShellWindow> Runtime<W> {
             })
     }
 
-    /// Hands the window what only it does: text input and the cursor.
+    /// Hands the window what only it does: text input, the cursor, its own
+    /// commands and a click on a control a mod drew.
     fn to_window(&self, effect: Effect) {
         let Some(gpu) = self.gpu.as_ref() else {
             return;
@@ -77,6 +78,7 @@ impl<W: ShellWindow> Runtime<W> {
             Effect::SetCursor(cursor) => gpu.set_cursor(cursor),
             Effect::EditField(field) => gpu.edit_field(&field),
             Effect::RunShell(command) => gpu.run_shell(command),
+            Effect::ClickControl(click) => gpu.click_control(&click),
             _ => {}
         }
     }
@@ -104,7 +106,8 @@ impl<W: ShellWindow> Runtime<W> {
             | Effect::SetImeCursorArea { .. }
             | Effect::SetCursor(_)
             | Effect::EditField(_)
-            | Effect::RunShell(_)) => self.to_window(effect),
+            | Effect::RunShell(_)
+            | Effect::ClickControl(_)) => self.to_window(effect),
             Effect::Save => self.request_save(),
             Effect::WriteCanvas(canvas) => self.write_canvas(&canvas),
             Effect::RenameCanvasFile { canvas, from, to } => {

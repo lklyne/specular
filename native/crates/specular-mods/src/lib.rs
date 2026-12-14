@@ -20,7 +20,8 @@
 //! - [`shipped`] is the mods the app ships, with the guide and
 //!   `specular.d.ts`, written into the app's mods folder on every start.
 //! - [`check`] loads a mod against a state fixture and renders it once, for
-//!   `specular mod check`.
+//!   `specular mod check`, which also reports an icon name with no glyph
+//!   and an `api` lower than the features the mod uses ([`understated_api`]).
 //!
 //! Mods are trusted code (ADR 0055, "Trust"): each one gets the person's
 //! files, network and processes, as a shell script would.
@@ -30,6 +31,7 @@ mod chrome;
 mod components;
 mod grant;
 mod host;
+mod lint;
 mod manifest;
 mod reads;
 mod retired;
@@ -43,10 +45,13 @@ pub use check::{CheckReport, check, fresh_state};
 pub use chrome::chrome_colors;
 pub use components::{Build, Components, HOST_COMPONENTS};
 pub use host::{Hosting, MODULE, ModHost, RunError, specular_module};
+pub use lint::{least_api, take_unknown_icons, understated_api, unknown_icon};
 pub use manifest::read_manifest;
 pub use reads::Reads;
 pub use runner::{Mod, ModStats};
-pub use set::{ModCopy, ModSet, Placed, SOURCE_POLL, mod_dir, source_stamp};
+pub use set::{
+    Fallback, ModCopy, ModSet, Placed, SOURCE_POLL, SourceStamp, Trials, mod_dir, source_stamp,
+};
 pub use specular_interact::Revisions;
 pub use specular_interact::mods::{
     API, ApiVersion, FILE as MANIFEST_FILE, ItemSpec, ManifestError, ModManifest, PaletteEntry,

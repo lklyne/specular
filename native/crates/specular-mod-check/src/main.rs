@@ -5,8 +5,22 @@
 //! against a state fixture (a JSON object of key to value, as `GET /state`
 //! answers, or a fresh app's state when none is given), and prints the
 //! element tree it described with ids, the commands it ran and its
-//! `console` lines. A mod that fails exits 1 and gets `<name>.error` beside
-//! its folder; one that passes has it taken away.
+//! `console` lines.
+//!
+//! It fails, exiting 1, in one of two ways:
+//!
+//! - The mod does not load or render. It prints why and writes it to
+//!   `<name>.error` beside the folder, as the app does when the mod fails
+//!   to load there.
+//! - The mod renders, but names an icon with no glyph or declares an `api`
+//!   lower than what it is seen to use. It prints a `problem:` line for
+//!   each and leaves `<name>.error` as it was, so an error the app wrote
+//!   when the mod last failed there stays until the mod passes clean.
+//!
+//! A mod that passes has its `<name>.error` taken away. A `warning:` line
+//! (a use the checker is not sure of, an import it could not follow) never
+//! fails the check. Its own scratch folder goes under `TMPDIR`, and is
+//! removed before it exits.
 //!
 //! GPUI's test platform is the window: it lays out and draws nothing, on
 //! any machine, with or without a display.
@@ -89,7 +103,6 @@ fn run(args: &Args) -> anyhow::Result<()> {
             bail!(message);
         }
     };
-    let _ = shipped::clear_error(&args.dir);
     println!("{}", report.tree.trim_end());
     for run in &report.runs {
         println!("ran: {run}");
@@ -97,6 +110,19 @@ fn run(args: &Args) -> anyhow::Result<()> {
     for notice in &report.notices {
         println!("notice: {notice}");
     }
+    for warning in &report.warnings {
+        eprintln!("warning: {warning}");
+    }
+    for problem in &report.problems {
+        eprintln!("problem: {problem}");
+    }
+    if !report.problems.is_empty() {
+        bail!(
+            "{} problem(s): the mod loads, but fix them before it ships",
+            report.problems.len()
+        );
+    }
+    let _ = shipped::clear_error(&args.dir);
     Ok(())
 }
 

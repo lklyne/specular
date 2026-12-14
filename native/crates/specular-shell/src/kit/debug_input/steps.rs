@@ -108,6 +108,8 @@ pub(super) enum Do {
     Save(PathBuf),
     /// A fact about the app or the saved canvas, which must hold.
     Expect(Expect),
+    /// The Kit's input with the keys is this field, holding this text.
+    EditingIn(String, String),
     /// The canvas remembered under a name, for `same-as mark NAME`.
     Mark(String),
     /// The canvas written and read back.
@@ -200,6 +202,8 @@ fn window(step: WindowStep) -> Do {
         WindowStep::MenuDump(path) => Do::MenuDump(path),
         WindowStep::MenuChoose(item) => Do::MenuChoose(item),
         WindowStep::Accessibility(path) => Do::Accessibility(path),
+        WindowStep::DoubleControl(name) => Do::Click(Place::Control(name), 2),
+        WindowStep::EditingIn { field, text } => Do::EditingIn(field, text),
         WindowStep::Quit => Do::Quit,
     }
 }

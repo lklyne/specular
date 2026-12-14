@@ -37,20 +37,20 @@ pub struct ApiVersion {
 /// |---|---|
 /// | 1.0 | chrome mods: keyed state, `run`, `shared`, host components, `palette` |
 /// | 1.1 | mod items and tools: `items` and `tools` in `mod.json`, the `canvas/mod_items` and `tool` keys, `item.add {kind: mod}`, `item.set`, `item.draw`, `tool.preview`, `mods.install`; `commands` in `mod.json` (palette, keys, dock buttons) and the `call` key |
-/// | 1.2 | the whole window (ADR 0059): layout trees and looks, `layout.switch`, `overlay.open`/`overlay.close` with `openOverlay`/`closeOverlay`, `keys.json`, `chat.*`, the `Field` component, a tool's `group`, and the `layouts`, `look`, `overlays`, `panels/sidebar`, `panels/chat`, `selection`, `canvas/items` and `canvas/info` keys |
-/// | 1.3 | threads anywhere: the `chat/threads` and `chat/context` keys and a `chat/thread/<id>` key a thread, `chat.new-thread {id, open}`, `chat.send {thread}`, `chat.stop {thread}`, the `Composer` host component, the shared `mods/lib/chat.js`, and a page bridge `subscribe` to a thread's key |
-/// | 1.4 | mod shapes (ADR 0060): `shapes` in `mod.json`, `shape.set`, and a shape's `custom` in `canvas/items` |
-/// | 1.5 | agents on the canvas: the `agents` key and `view.follow {agent}` |
+/// | 1.2 | the whole window (ADR 0059): layout trees and looks, `layout.switch`, `overlay.open`/`overlay.close` with `openOverlay`/`closeOverlay`, `look()`, `keys.json`, `chat.*`, `window.close` and `window.zoom`, the `Field`, `Pattern` and `Swatch` components, a tool's `group`, and the `layouts`, `look`, `overlays`, `panels/sidebar`, `panels/chat`, `selection`, `canvas/items` and `canvas/info` keys |
+/// | 1.3 | threads anywhere: the `chat/threads` and `chat/context` keys and a `chat/thread/<id>` key a thread, `chat.new-thread {id, open}`, `chat.send {thread}`, `chat.stop {thread}`, `chat.send {images}`, `chat: true` on a command in `mod.json`, the `Composer` and `Popover` host components, the shared `mods/lib/chat.js`, and a page bridge `subscribe` to a thread's key |
+/// | 1.4 | mod shapes (ADR 0060): `shapes` in `mod.json`, `shape.set`, `item.add {shape}`, and a shape's `custom` in `canvas/items` |
+/// | 1.5 | agents on the canvas: the `agents` key and `view.follow {agent}`; the `Material` host component |
 /// | 1.6 | a tool's `stroke` in `mod.json`, drawn by the app over the live stroke; `tool.stroke`; `taper` and `speed` on display-list paths; the `tool` and `call` keys published as they change |
 /// | 1.7 | projects (ADR 0062): the `projects` key, a project section for each project in `panels/sidebar`, the `project.*` commands, `canvas.new {project}`, and `project` in `canvas/info` |
 /// | 1.8 | sidebar sections: `section` and `starts_off` in `mod.json`, the `SidebarSections` host component, `kind` on the notes and pages sections, `title` in `panels/sidebar`, and `sidebar` and `lights` in `panels/strip` |
-/// | 1.9 | sidebar menus: `menu.open {target: canvas}`, `renaming` on a canvas row of `panels/sidebar`, and `Field {control}` for a canvas's `rename` |
+/// | 1.9 | sidebar menus: `menu.open` (`{target: canvas}`), `renaming` on a canvas row of `panels/sidebar`, and `Field {control}` for a canvas's `rename` |
 /// | 1.10 | hover cards: `overlay.hover`, `overlay.unhover` and the `hover` overlay kind |
 /// | 1.11 | tooltips: the `Tip` host component, and `hoverColor` and `group` on `Icon` |
 /// | 1.12 | the `sidebar` material, and a block's `material` in its mod's props |
 /// | 1.13 | rounded boxes: a row, column or stack's `radius` rounds what it holds and cuts the canvas, `"radius": "concentric"`, a material on the root behind the canvas, and a block's `background` in its mod's props |
 /// | 1.14 | themes (ADR 0063): `corner(points)` scales a corner by the look's radius, and a theme folder's own mods |
-/// | 1.15 | comment drafts in any composer: `draft` in `chat/context`, `chat.drop-draft`, and `chat.send {thread}` saving the open draft into that thread; `dismiss: outside` on `overlay.open` |
+/// | 1.15 | comment drafts in any composer: `draft` in `chat/context`, `chat.drop-draft`, and `chat.send {thread}` saving the open draft into that thread; `dismiss: outside` on `overlay.open`; `share.generate` and the `Spinner` host component |
 pub const API: ApiVersion = ApiVersion {
     generation: 1,
     revision: 15,
@@ -326,6 +326,14 @@ impl ModManifest {
             }
         }
         Ok(manifest)
+    }
+
+    /// The icon names its tools, shapes and commands give.
+    pub fn icons(&self) -> impl Iterator<Item = &str> {
+        (self.tools.iter().map(|tool| &tool.icon))
+            .chain(self.shapes.iter().map(|shape| &shape.icon))
+            .chain(self.commands.iter().map(|command| &command.icon))
+            .filter_map(Option::as_deref)
     }
 
     /// Whether the mod runs with no layout placing it: it adds canvas

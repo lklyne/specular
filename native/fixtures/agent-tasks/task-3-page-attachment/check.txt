@@ -1,0 +1,63 @@
+given page back 300 100 600 500 https://back.example/board
+given page front 400 200 400 400 https://front.example/plan#part
+camera 0,0,1
+wait 100
+page-says front scrolled 0 60
+clipboard Review this\nbefore Friday
+move 500 260
+key cmd+v
+wait 100
+expect entity @top kind sticky
+expect entity @top text Review this\nbefore Friday
+expect entity @top rect 500 260 200 200
+expect selection @top
+expect saved /nodes/@top/specular/pageAnchor/pageId = "front"
+expect saved /nodes/@top/specular/pageAnchor/pageUrl = "https://front.example/plan"
+expect saved /nodes/@top/specular/pageAnchor/scrollY = 60
+expect saved /nodes/@top/specular/pageAnchor/element/docX = 160
+expect saved /nodes/@top/specular/pageAnchor/element/docY = 192
+expect seen @top 500 260 200 200
+page-says back scrolled 0 30
+expect seen @top 500 260 200 200
+page-says front scrolled 0 100
+expect seen @top 500 220 200 200
+page-says front element div.cell[data-col="1"][data-row="4"] 180 202
+expect seen @top 520 230 200 200
+expect entity @top rect 500 260 200 200
+expect selection @top
+expect undo some
+key cmd+z
+expect saved same-as start
+expect undo none
+clipboard Margin
+move 240 300
+key cmd+v
+wait 100
+expect entity @top kind sticky
+expect entity @top text Margin
+expect entity @top rect 240 300 200 200
+expect selection @top
+expect saved /nodes/@top/specular/pageAnchor/pageId = "back"
+expect saved /nodes/@top/specular/pageAnchor/scrollY = 30
+expect seen @top 240 300 200 200
+expect undo some
+key cmd+z
+expect saved same-as start
+expect undo none
+clipboard Outside
+move 840 300
+key cmd+v
+wait 100
+expect entity @top kind sticky
+expect entity @top text Outside
+expect entity @top rect 840 300 200 200
+expect selection @top
+expect saved /nodes/@top/specular/pageAnchor absent
+page-says back scrolled 0 70
+expect seen @top 840 300 200 200
+expect selection @top
+expect undo some
+key cmd+z
+expect saved same-as start
+expect undo none
+undo-to-start

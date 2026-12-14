@@ -13,8 +13,8 @@ select p1
 control view.open
 control view.lens.fill
 expect tabs has lens fill
-expect effects has set-page-viewport { page: EntityId("p1"), viewport: CssSize { width: 1588, height: 914 } }
-expect pages has p1 viewport 1588x914
+expect effects has set-page-viewport { page: EntityId("p1"), viewport: CssSize { width: 1584, height: 910 } }
+expect pages has p1 viewport 1584x910
 expect focus page p1
 wait 50
 expect tabs has seen on
@@ -42,12 +42,12 @@ expect tabs has seen on
 expect tabs has seen placed
 expect tabs lacks seen by
 expect tabs has others no
-expect camera 502,289,1
+expect camera 500,287,1
 # Device holds the camera: a wheel over the canvas around it pans nothing
 key escape
 move 1500 900
 wheel 120 80
-expect camera 502,289,1
+expect camera 500,287,1
 # what is made beside the item with the eye shut is not made; on the page
 # it is, and hooked to it
 tool shape

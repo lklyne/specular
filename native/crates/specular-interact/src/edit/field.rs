@@ -85,6 +85,7 @@ pub(super) fn end(app: &mut App, edit: &TextEdit, effects: &mut Vec<Effect>) {
 pub(crate) fn closed(app: &mut App, id: &ControlId, effects: &mut Vec<Effect>) {
     if editing(app).is_some_and(|edit| control_of(edit) == *id) {
         app.session.editing = None;
+        app.session.sidebar.renaming = None;
         effects.push(Effect::SetImeAllowed(false));
     }
 }
@@ -97,6 +98,7 @@ pub(crate) fn cancel(app: &mut App, effects: &mut Vec<Effect>) -> bool {
     }
     gesture::cancel(app, effects);
     app.session.editing = None;
+    app.session.sidebar.renaming = None;
     effects.push(Effect::SetImeAllowed(false));
     true
 }

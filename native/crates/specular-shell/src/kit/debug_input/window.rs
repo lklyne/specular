@@ -30,6 +30,13 @@ unsafe impl objc2::Encode for Range {
         objc2::Encoding::Struct("_NSRange", &[usize::ENCODING, usize::ENCODING]);
 }
 
+// SAFETY: a pointer to the struct above, as GPUI's view declares the range
+// it would fill in.
+unsafe impl objc2::RefEncode for Range {
+    const ENCODING_REF: objc2::Encoding =
+        objc2::Encoding::Pointer(&<Self as objc2::Encode>::ENCODING);
+}
+
 fn window() -> Option<Id> {
     let (number, _) = window_facts()?;
     // SAFETY: the shared application exists while GPUI runs.
@@ -54,6 +61,16 @@ fn text_client() -> Option<Id> {
             msg_send![responder, respondsToSelector: objc2::sel!(insertText:replacementRange:)];
         is_client.as_bool().then_some(responder)
     }
+}
+
+/// Whether this is the active app, the one keys and clicks go to.
+pub(super) fn app_active() -> bool {
+    // SAFETY: the shared application exists while GPUI runs.
+    let active: Bool = unsafe {
+        let app: Id = msg_send![class!(NSApplication), sharedApplication];
+        msg_send![app, isActive]
+    };
+    active.as_bool()
 }
 
 /// Resizes the window so its content is `width` by `height` points, with
@@ -178,9 +195,9 @@ fn candidate_rect() -> Option<NSRect> {
         location: 0,
         length: 0,
     };
-    // GPUI's view declares the range it would fill in as an object and
-    // never writes it, so it is given none.
-    let actual: Id = std::ptr::null_mut();
+    // GPUI's view never writes the range it would fill in, so it is
+    // given none.
+    let actual: *mut Range = std::ptr::null_mut();
     // SAFETY: the responder implements `NSTextInputClient`. The answer is
     // in screen points.
     unsafe {

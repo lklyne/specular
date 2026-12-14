@@ -25,8 +25,10 @@ Event -> update(&mut App, Event) -> Vec<Effect>     pure, no I/O
   `Document` for editing it from several places at once (ADR 0048).
   Local commands go out as yrs updates and peers' updates come in as
   commands. Interact's `shared` module holds one per shared canvas in
-  place of the plain `History`, and the shell carries `Effect::ShareSend`
-  (no transport yet).
+  place of the plain `History`. The shell carries `Effect::ShareSend` to
+  the canvas's live room (ADR 0050): `specular-shell/src/share/` holds the
+  room's websocket on a thread of its own, and `app/share_run.rs` runs the
+  share effects.
 - `specular-scene` owns the `Scene` display list and `view`, one module per
   kind under `src/view/`.
 - `specular-web` is the view-and-comment web viewer (ADR 0049): an `App`
@@ -43,8 +45,11 @@ Event -> update(&mut App, Event) -> Vec<Effect>     pure, no I/O
   own `Document`, `History`, camera and selection. `app.document` is the
   active canvas's. Canvas operations are `Action::Canvas`, and the file
   work comes back as effects.
-- Only the shell and the CEF crate do I/O. Everything else is testable with
-  no window, GPU or CEF.
+- The pure crates (`PURE` in `specular-shell/tests/layers.rs`) do no I/O.
+  The shell and the CEF crates do it, and so do the mod host
+  (`specular-mods`, which reads and writes mod folders, and
+  `specular-mod-check`) and the CLI. Everything pure is testable with no
+  window, GPU or CEF.
 - `specular-cef-helper` is the executable in the bundle's five
   `Helper*.app`s, which Chromium's child processes run. It depends on `cef`
   alone. Keep the app's crates out of it: each one linked in is paid for
@@ -241,7 +246,11 @@ cargo run -p specular-shell -- --script steps.txt FILE.canvas
   on real pages, `--cli` the CLI end to end) into
   `runs/scenarios/<mode>/`. `cargo test --workspace` runs every headless
   scenario too (`specular-shell/tests/scenarios.rs`; `SCENARIO=name` for
-  one). Add to them when a bug only showed up in use.
+  the ones whose name holds it, failing when none does). It prints a
+  `scenarios:` summary on every run, and a script that runs no step fails
+  it. With no GPU adapter it runs none and says so; `SCENARIOS_REQUIRED=1`
+  makes that a failure.
+  Add to them when a bug only showed up in use.
 - `fixtures/kitchen-sink.canvas` has every kind in every style. It and the
   scenario scripts are lasting reference fixtures: keep them loading as the
   format changes, and keep them when pruning tests. Snapshot it after changing `specular-scene` or `specular-compositor` and open the PNG
@@ -353,9 +362,11 @@ A mod (ADR 0055) is a folder of `mod.json` and `main.js`, run by
   key it read moved. The window's side is `src/kit/mods.rs`,
   `src/kit/mods/host.rs` and `src/kit/view/mod_bar.rs` (where each mod is
   drawn); the menu mod is placed in `view/canvas_menu.rs`.
-- **The shipped mods.** `default` draws every panel with a mod:
-  `toolbar`, `tabs`, `share`, `toast`, `sidebar`, `dock`, `palette`,
-  `chat` and `menu`; `welcome` is opt-in; `confirm` and `prompt` are dialogs any mod
+- **The shipped mods.** `default` draws every panel but chat with a mod:
+  `toolbar`, `tabs`, `share`, `toast`, `sidebar`, `dock`, `palette` and
+  `menu`. Its chat block is the app's own panel (`{"panel": "chat"}`), as
+  in `classic` and `retro`, until the `chat` mod draws markdown, tool rows
+  and artifact cards; `welcome` is opt-in; `confirm` and `prompt` are dialogs any mod
   opens, `status` is a status bar (`retro` places it), and `star` is the example
   mod shape. A text field in a mod is the `Field` host component
   (`kit/mods/text_field.rs`), its text on `shared/field/<id>`.
@@ -398,6 +409,10 @@ A mod (ADR 0055) is a folder of `mod.json` and `main.js`, run by
   item.
 - **Checking and measuring.** `specular mod check <dir> [--state
   fixture.json]` (the `specular-mod-check` crate) renders a mod headless.
+  It exits 1 when the mod does not load or render, and on a `problem:`
+  line: an icon with no glyph, or an `api` lower than what
+  `specular-mods/src/lint/` sees the mod use (dated in
+  `specular-interact/src/mods/versions.rs`).
   `specular mod stats` is `GET /mods`. `specular mod clone <name>
   [new-name] [--use]` copies a mod to one the person owns. `specular shot
   [file.png]` is `POST /window/screenshot`, the canvas as a PNG.
@@ -407,7 +422,14 @@ A mod (ADR 0055) is a folder of `mod.json` and `main.js`, run by
   panels` (`-- --nocapture` for the numbers): median under 2 ms, none
   over 8 ms of thread CPU, no render while idle or on a camera move, every id the
   native model lists, a click reaching the host. A new panel's gate goes
-  in `tests/panels/`, on `tests/support/`.
+  in `tests/panels/`, on `tests/support/`. The typed payloads in
+  `specular.d.ts` are checked by `npx -p typescript@5.8.3 tsc -p
+  crates/specular-mods/tests/types/jsconfig.json` (CI's `mod-types` job):
+  `check.js` must pass with every `@ts-expect-error` an error, and
+  `payloads.js`, which `tests/shipped.rs` compares with what the app
+  publishes, must fit the declarations, and `exact.js` pins each typed
+  declaration's exact shape. A newly typed key or command gets a row in
+  all three.
 
 ## Gate
 

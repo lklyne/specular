@@ -13,24 +13,31 @@
 //! canvas items, tools or commands (ADR 0057) run whatever the layout
 //! says, drawn out of sight in a box of no size. An overlay the layout fills with a mod (the
 //! context menu, the Share slot, the notices, the first-run view) is drawn
-//! where the app's own one would be.
+//! where the app's own one would be. A sidebar block whose mod never
+//! loaded shows the shipped sidebar, and the app is told so it can say why
+//! in a notice.
 
 mod composer;
 mod host;
+mod owner;
+mod press;
 mod text_field;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use gpui_kit::{
     AnyElement, AnyView, App, InteractiveElement as _, IntoElement as _, ParentElement as _,
     Styled as _, Window, div, px,
 };
 use serde_json::Value;
-use specular_interact::mods::SectionPlace;
-use specular_interact::{Layout, Overlay};
+use specular_interact::mods::{SectionPlace, StandIn};
+use specular_interact::{Event, Layout, Overlay, Region};
 use specular_mods::{Hosting, ModCopy, ModSet, Placed};
 
+pub(crate) use self::owner::{Owner, owner};
+pub(crate) use self::press::{click as click_control, publish as publish_drawn};
 use crate::{canvas, theme};
 
 /// The mods the window has loaded, once it has a folder for them.
@@ -48,9 +55,15 @@ pub(crate) struct Mods {
     /// Draws the window again when a mod's source changes, so a save loads
     /// it again with nothing else moving.
     watch: Option<gpui_kit::Task<()>>,
+    /// Set by the watcher when it saw the source change: the next sync
+    /// looks at it, even inside the set's own wait between looks, which
+    /// would otherwise swallow the only draw the watcher asked for.
+    woken: Rc<Cell<bool>>,
     /// The overlays open at the last sync, to start each one that opens
     /// afresh.
     open: Vec<String>,
+    /// The blocks the app was last told show a stand-in.
+    stand_ins: Vec<StandIn>,
 }
 
 /// The mods folder, which the runtime wrote the shipped mods into as it
@@ -66,8 +79,14 @@ fn folder() -> Option<PathBuf> {
 }
 
 /// Asks `window` to draw again each time the source of a mod in `folder`
-/// changes. The folder is looked at off the main thread.
-fn watch(folder: PathBuf, window: &mut Window, cx: &mut App) -> gpui_kit::Task<()> {
+/// changes, setting `woken` first. The folder is looked at off the main
+/// thread.
+fn watch(
+    folder: PathBuf,
+    woken: Rc<Cell<bool>>,
+    window: &mut Window,
+    cx: &mut App,
+) -> gpui_kit::Task<()> {
     window.spawn(cx, async move |cx| {
         let mut seen = None;
         loop {
@@ -78,10 +97,11 @@ fn watch(folder: PathBuf, window: &mut Window, cx: &mut App) -> gpui_kit::Task<(
             let now = (cx.background_executor())
                 .spawn(async move { specular_mods::source_stamp(&looked) })
                 .await;
-            if seen.is_some_and(|seen| seen != now)
-                && cx.update(|window, _| window.refresh()).is_err()
-            {
-                break;
+            if seen.is_some_and(|seen| seen != now) {
+                woken.set(true);
+                if cx.update(|window, _| window.refresh()).is_err() {
+                    break;
+                }
             }
             seen = Some(now);
         }
@@ -96,7 +116,7 @@ impl Mods {
             let revisions = canvas::state();
             match (folder(), revisions) {
                 (Some(folder), Some(revisions)) => {
-                    self.watch = Some(watch(folder.clone(), window, cx));
+                    self.watch = Some(watch(folder.clone(), self.woken.clone(), window, cx));
                     let hosting = Hosting {
                         host: std::rc::Rc::new(host::KitHost),
                         components: host::components(revisions.clone()),
@@ -112,6 +132,9 @@ impl Mods {
         let Some(set) = self.set.as_mut() else {
             return;
         };
+        if self.woken.take() {
+            set.source_changed();
+        }
         // An overlay that opens is a new instance of its mod, as if loaded
         // for the first time: its fields are empty and the one it focuses
         // has the keys.
@@ -130,6 +153,7 @@ impl Mods {
             id: spec.id.clone(),
             name: spec.name.clone(),
             props: spec.copy_props(),
+            ..ModCopy::default()
         }));
         let (sections, background): (Vec<String>, Vec<String>) = canvas::with(|canvas| {
             let catalog = canvas.runtime.app().mod_catalog();
@@ -155,6 +179,22 @@ impl Mods {
         copies.extend(self.background.iter().map(|name| ModCopy::background(name)));
         set.sync(&copies, window, cx);
         set.refresh(cx);
+        // A copy on trial renders in this frame, in its block or out of
+        // sight, and the next one settles it. One in a block not drawn
+        // renders only once it is, so the next frame is asked for only
+        // when one has rendered, not every frame until then.
+        if let Some(trials) = set.on_trial(cx) {
+            window.on_next_frame(move |window, cx| {
+                if trials.rendered(cx) {
+                    window.refresh();
+                }
+            });
+        }
+        let stand_ins = set.stand_ins();
+        if self.stand_ins != stand_ins {
+            self.stand_ins.clone_from(&stand_ins);
+            canvas::dispatch(Event::ModStandIns(stand_ins));
+        }
         let stats = set.stats();
         if self.stats.as_ref() != Some(&stats) {
             self.stats = Some(stats.clone());
@@ -163,9 +203,12 @@ impl Mods {
     }
 
     /// The mods that run out of sight, in a box of no size: a mod's script
-    /// runs only as its view is drawn.
+    /// runs only as its view is drawn. A copy on trial behind a stand-in
+    /// renders here first.
     pub(crate) fn background(&self, cx: &App) -> Option<AnyElement> {
-        let views = self.set.as_ref()?.views(&self.background, cx);
+        let set = self.set.as_ref()?;
+        let mut views = set.views(&self.background, cx);
+        views.extend(set.trials(cx));
         (!views.is_empty()).then(|| {
             div()
                 .absolute()
@@ -195,8 +238,15 @@ impl Mods {
 
     fn slot(&self, id: &str, cx: &App) -> Option<Slot> {
         Some(match self.set.as_ref()?.placed(id, cx)? {
-            Placed::View(view) => Slot::View(view),
-            Placed::Failed(error) => Slot::Failed(id.to_owned(), error.to_owned()),
+            Placed::View(view) => Slot::View {
+                copy: id.to_owned(),
+                view,
+            },
+            Placed::Failed { name, error } => Slot::Failed {
+                name: name.to_owned(),
+                error: error.to_owned(),
+                under_lights: id == Region::Sidebar.name(),
+            },
         })
     }
 
@@ -233,17 +283,33 @@ enum Slot {
     Native,
     /// Nothing: the layout or a toggle hides it.
     Hidden,
-    /// A mod's view.
-    View(AnyView),
-    /// The mod's name and why it did not load.
-    Failed(String, String),
+    /// A mod's view, and the copy it is: drawn owned by the copy and by
+    /// the view, the instance loaded for it.
+    View { copy: String, view: AnyView },
+    /// Why a mod did not load.
+    Failed {
+        /// The mod's name.
+        name: String,
+        /// Why.
+        error: String,
+        /// Whether its block is the sidebar's, which lies under the
+        /// window's buttons.
+        under_lights: bool,
+    },
 }
 
 impl Slot {
     fn element(self) -> AnyElement {
         match self {
-            Self::View(view) => view.into_any_element(),
-            Self::Failed(name, error) => error_card(&name, &error),
+            Self::View { copy, view } => {
+                let instance = view.entity_id().as_u64();
+                owner::owned(&copy, instance, view.into_any_element())
+            }
+            Self::Failed {
+                name,
+                error,
+                under_lights,
+            } => error_card(&name, &error, under_lights),
             Self::Native | Self::Hidden => div().into_any_element(),
         }
     }
@@ -285,7 +351,7 @@ pub(crate) fn sidebar_sections() -> Vec<AnyElement> {
     SECTIONS.with_borrow(|sections| {
         (sections.iter().cloned())
             .map(|slot| match slot {
-                Slot::Failed(name, error) => div()
+                Slot::Failed { name, error, .. } => div()
                     .px(px(16.0))
                     .py(px(4.0))
                     .text_size(px(11.0))
@@ -299,13 +365,19 @@ pub(crate) fn sidebar_sections() -> Vec<AnyElement> {
 }
 
 /// What a region shows while its mod does not load: the reason, which is
-/// also in `mods/<name>.error`.
-fn error_card(name: &str, error: &str) -> AnyElement {
+/// also in `mods/<name>.error`. In the sidebar's block it starts below the
+/// row the window's buttons sit in.
+fn error_card(name: &str, error: &str, under_lights: bool) -> AnyElement {
+    let top = if under_lights {
+        theme::TAB_ROW + 8.0
+    } else {
+        8.0
+    };
     div()
         .id(gpui_kit::SharedString::from(format!("mod-error-{name}")))
         .occlude()
         .absolute()
-        .top(px(8.0))
+        .top(px(top))
         .left(px(8.0))
         .w(px(280.0))
         .p(crate::theme::space(2.0))

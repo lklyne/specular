@@ -46,6 +46,9 @@ pub(crate) struct ModState {
     /// The folders of those copies the catalog has not listed yet. Each
     /// that runs unplaced is turned off when it is listed.
     pub(crate) unsettled: Vec<String>,
+    /// The blocks the window draws with a shipped mod because their own
+    /// did not load, until it loads or its notice is dismissed.
+    pub(crate) stand_ins: Vec<super::StandIn>,
     /// The last mod command run, the `call` key.
     pub(crate) call: Option<super::commands::ModCall>,
 }

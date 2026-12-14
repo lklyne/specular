@@ -29,8 +29,8 @@ export default class Star extends View {
     if (lastCall !== null && number > lastCall && call.command === "star/points") {
       const ids = (call.args && call.args.ids) || [];
       const items = state("canvas/items") || [];
-      const first = items.find((item) => ids.includes(item.id) && item.custom);
-      const now = (first && first.custom.params.points) || 5;
+      const first = items.find((item) => ids.includes(item.id) && item.kind === "shape" && item.custom);
+      const now = (first && first.kind === "shape" && first.custom.params.points) || 5;
       const points = Math.max((now % 8) + 1, 4);
       run("shape.set", { ids, params: { points }, path: outline(points) });
     }

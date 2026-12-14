@@ -11,6 +11,9 @@ publish.workspace = true
 anyhow = { workspace = true }
 gpui-pre = { workspace = true }
 gpui-shell = { workspace = true }
+# Opening a source file to hash without following a link or waiting on a
+# pipe; the tests read the thread CPU clock with it.
+libc = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 specular-doc = { workspace = true }
@@ -23,8 +26,6 @@ gpui-pre = { workspace = true, features = ["test-support"] }
 glam = { workspace = true }
 specular-core = { workspace = true }
 specular-testkit = { workspace = true }
-# The thread CPU clock, to tell a slow render from a preempted one.
-libc = { workspace = true }
 
 [lints]
 workspace = true

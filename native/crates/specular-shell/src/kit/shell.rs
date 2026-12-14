@@ -74,7 +74,7 @@ pub(crate) fn begin_exit(cx: &mut App) {
 
 /// Ends the run once the page backend has shut down.
 fn finish(cx: &mut App) {
-    specular_core::ledger::flush();
+    crate::resize_trace::flush();
     let Some(mut canvas) = canvas::uninstall() else {
         return;
     };

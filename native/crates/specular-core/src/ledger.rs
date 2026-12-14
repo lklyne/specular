@@ -1,29 +1,22 @@
 //! The resize ledger: one event log for the clocks a page resize crosses.
 //!
-//! Off unless `SPECULAR_RESIZE_TRACE` names a file when [`init_from_env`]
-//! runs. While off, every call here is one atomic load. While on, an entry
-//! is a fixed-size value put into a ring allocated up front, so the thread
-//! being measured does no I/O and no allocation for it. [`flush`] writes
-//! the ring as JSON lines, one entry a line, oldest first.
+//! Off until [`start`] runs. While off, every call here is one atomic load.
+//! While on, an entry is a fixed-size value put into a ring allocated up
+//! front, so the thread being measured does no I/O and no allocation for
+//! it. [`text`] gives the ring as JSON lines, one entry a line, oldest
+//! first. It lives here so the CEF source, the compositor and the shell can
+//! all record into it; the shell decides whether it runs and writes the
+//! file.
 //!
-//! Times are microseconds since [`init_from_env`], from one monotonic clock.
-//! This is the one place in this crate that writes a file, and only when
-//! asked to by the environment: it lives here so the CEF source, the
-//! compositor and the shell can reach it.
+//! Times are microseconds since [`start`], from one monotonic clock.
 
 mod json;
 
-use self::json::text;
-
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 use web_time::Instant;
 
 use crate::{CssSize, PixelSize};
-
-/// The environment variable naming the file the ledger is written to.
-pub(crate) const TRACE_ENV: &str = "SPECULAR_RESIZE_TRACE";
 
 /// How many entries the ring holds: a run of a few minutes.
 const CAPACITY: usize = 400_000;
@@ -150,7 +143,6 @@ struct Ring {
 
 struct Ledger {
     start: Instant,
-    path: PathBuf,
     ring: Mutex<Ring>,
 }
 
@@ -173,14 +165,10 @@ impl Ledger {
     }
 }
 
-/// Turns the ledger on if [`TRACE_ENV`] names a file. Call once, at start.
-pub fn init_from_env() {
-    let Some(path) = std::env::var_os(TRACE_ENV).filter(|path| !path.is_empty()) else {
-        return;
-    };
+/// Turns the ledger on. Call once, at start; a later call does nothing.
+pub fn start() {
     let made = LEDGER.set(Ledger {
         start: Instant::now(),
-        path: PathBuf::from(path),
         ring: Mutex::new(Ring {
             entries: Vec::with_capacity(CAPACITY),
             next: 0,
@@ -293,17 +281,8 @@ pub fn frame(started_us: u64, surface: PixelSize, reconfigured: bool) {
     );
 }
 
-/// Writes the ledger to its file. Does nothing while the ledger is off, and
-/// may be called again: each call writes everything held.
-pub fn flush() {
-    let Some(ledger) = ledger() else {
-        return;
-    };
-    let text = text(&ledger.ring());
-    if let Err(error) = std::fs::write(&ledger.path, text) {
-        eprintln!(
-            "specular: writing the resize ledger to {}: {error}",
-            ledger.path.display()
-        );
-    }
+/// The ledger so far as JSON lines, oldest entry first, or `None` while it
+/// is off. May be called again: each call gives everything held.
+pub fn text() -> Option<String> {
+    ledger().map(|ledger| json::text(&ledger.ring()))
 }

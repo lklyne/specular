@@ -360,6 +360,27 @@ pub enum ShapeKind {
     Custom,
 }
 
+impl ShapeKind {
+    /// The box a label is set in, as `(x, y, width, height)` percentages of
+    /// the shape's rect: the part the silhouette covers well enough to hold
+    /// text. `None` sets the label in the whole rect, as a custom shape's is.
+    pub fn label_box(self) -> Option<(f32, f32, f32, f32)> {
+        match self {
+            Self::Diamond => Some((25.0, 25.0, 50.0, 50.0)),
+            Self::Triangle => Some((20.0, 48.0, 60.0, 42.0)),
+            Self::Chevron => Some((5.0, 15.0, 60.0, 70.0)),
+            Self::Cylinder => Some((8.0, 28.0, 84.0, 58.0)),
+            Self::Rectangle
+            | Self::Rounded
+            | Self::Ellipse
+            | Self::Hexagon
+            | Self::Pill
+            | Self::Parallelogram
+            | Self::Custom => None,
+        }
+    }
+}
+
 /// Whether a shape's fill is drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

@@ -34,9 +34,12 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # Runs every headless scenario too (crates/specular-shell/tests/scenarios.rs),
-      # which prints one pass or FAIL line each and is skipped with a note
-      # when the runner has no GPU adapter.
+      # which prints a scenarios: summary, and a FAIL line for each failure
+      # when it fails. The runner has a Metal
+      # adapter, so a run without one is a failure here, not a skip.
       - run: cargo test --workspace --locked
+        env:
+          SCENARIOS_REQUIRED: "1"
       # The mod runtime's frame budget (ADR 0055): each shipped mod's
       # median render under 2 ms and none over 8 ms, in a release build.
       # One test at a time: the app renders mods on its one UI thread, and
@@ -51,6 +54,19 @@ jobs:
           name: headless-scenarios
           path: native/target/tmp/scenarios
           if-no-files-found: ignore
+
+  # The mod declarations' typed payloads, checked as a mod's main.js is:
+  # tests/types/check.js must type-check, every `@ts-expect-error` in it
+  # must be an error, and the fixture the Rust test reads must fit.
+  mod-types:
+    name: mod declarations (tsc)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npx --yes -p typescript@5.8.3 tsc -p crates/specular-mods/tests/types/jsconfig.json
 
   macos-cef:
     name: check with CEF (macOS)
