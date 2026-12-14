@@ -70,6 +70,9 @@ pub(crate) struct Reading {
     pub unfollowed: usize,
     /// Its `run` and `state` calls with a literal first argument.
     pub calls: Vec<Call>,
+    /// Its `run` and `state` calls whose first argument is computed, by
+    /// the function's name: what they name is known only at run time.
+    pub computed: Vec<&'static str>,
 }
 
 const MODULE: &str = "specular";
@@ -353,17 +356,18 @@ impl Reader<'_> {
         let Some(open) = self.call_open(next) else {
             return;
         };
-        let (name, prefix, end) = match self.get(open + 1) {
-            Some(Token::Text(name)) => (name.clone(), false, open + 1),
-            Some(Token::Template(head)) => match self.template_end(open + 1) {
-                Some(end) => (head.clone(), true, end),
-                None => return,
-            },
-            _ => return,
+        let literal = match self.get(open + 1) {
+            Some(Token::Text(name)) => Some((name.clone(), false, open + 1)),
+            Some(Token::Template(head)) => {
+                (self.template_end(open + 1)).map(|end| (head.clone(), true, end))
+            }
+            _ => None,
         };
-        if !self.ends_argument(end + 1) {
+        let Some((name, prefix, end)) = literal.filter(|(.., end)| self.ends_argument(end + 1))
+        else {
+            self.out.computed.push(function);
             return;
-        }
+        };
         let doubt = doubt.or(self.doubt(next, open + 1));
         let (args, whole) = self.second(end + 1);
         self.out.calls.push(Call {

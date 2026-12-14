@@ -5,6 +5,7 @@
 
 mod api;
 mod lex;
+mod names;
 mod script;
 
 use std::cell::RefCell;
@@ -14,6 +15,7 @@ use serde_json::Value;
 use specular_interact::Icon;
 
 pub use self::api::{least_api, understated_api};
+pub use self::names::{Names, names_used};
 
 /// Names some other icon set uses for one of ours.
 const ALIASES: [(&str, &str); 5] = [
