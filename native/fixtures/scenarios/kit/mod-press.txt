@@ -32,3 +32,5 @@ expect tool page
 # A model's control is still pressed from the models.
 run control.press {"id":"tool.select"}
 expect tool select
+# A tool is no step of the canvas: undo has nothing to take back.
+undo-to-start

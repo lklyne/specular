@@ -23,3 +23,8 @@ expect editing Canvas 2
 key escape
 expect canvas Canvas 2
 snapshot stand-in.png
+# Back on the canvas the run opened: the new canvas and the names opened
+# and put back left it as it was.
+control sidebar.canvas.1
+expect canvas Canvas 1
+undo-to-start
