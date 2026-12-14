@@ -1930,3 +1930,45 @@ tell that it had loaded. Not investigated.
 
 Boxes: this is one valid-procedure attempt toward 33 and 34, with a
 verdict a reviewer may not accept. 59 and 60 are untouched.
+
+## The final review, both branches (2026-12-14)
+
+One review over `9b64a8c2..eee5e762` and `eee5e762..7ba868a2`. The
+report is kept locally at
+`native/runs/agent-tasks/astra-final-both-prs.md`.
+
+PR 486: the seventh review's blocker is resolved; no new defect; ok to
+merge. PR 487: two blockers, both fixed.
+
+| Blocker | Fix |
+|---|---|
+| `tests/scenarios/cpu.rs` took a folder from `CPU_LANE_OUT` and removed folders under it, so a path in the environment could delete outside the test's temp root | `cf24e553`: the variable is a marker and both folder names are fixed in code. Shown by a run with the old variable set to a folder holding sentinel files, which were left alone |
+| the study evaluator ran a submission's code outside the sandbox (the offline mod check, git on the solver's checkout) and let evaluated code write files the evaluator later sourced | `813589eb`: each role writes only its own area; `run.meta` and `state.env` are parsed, never sourced; git runs in the sandbox from an evaluator-owned repository with hooks and fsmonitor off; the offline check runs confined. The self-test has 74 probes, 20 new |
+
+Gate at `813589eb`, run alone: fmt and clippy clean; `cargo test
+--workspace` 438 passed, 0 failed; `run.sh` 65 passed; the sandbox
+self-test all pass. Not verified: no window was opened after the fix, so
+an app window running under the narrowed profile, the full evaluator and
+its self-test have not been run since.
+
+Left as follow-ups, the reviewer's own ranking:
+
+- The task 5 evaluator changes the space it judges, counts every bubble
+  and carries on after a failed step. The task 1 hand-run steps read
+  baseline files from the wrong folder.
+- `run.sh` reports "no GPU adapter" for any GPU start failure, and does
+  not report the CLI and two auxiliary CEF checks as unavailable. Box 49
+  stays open on this.
+- The lifecycle tests inject a catalog; nothing proves the running app
+  picks up a new mod. It does not: the watcher refreshes mods it already
+  knows, and a new one waits for a rescan. That is what the study agent
+  met. A product defect older than this branch; box 69 stays open on it.
+- The transcript audit drops malformed lines and matches closed paths by
+  substring. The study token is briefly in the launcher's argument list.
+- `tests/inventory.rs` rewrites its snapshot when `UPDATE_INVENTORY=0`.
+- The optimized toolbar test fails its 8 ms budget in CI on both
+  branches (8.6 and 11.8 ms) and on `rust-native` at `db40c76d` (8.1 ms).
+
+Boxes after the review: 48, 67 and 68 accepted with notes; 49, 69 and 78
+rejected; 33 and 34 open, with `t5-b` counted as one attempt with no
+hints and an inconclusive score. 16 of 33.
