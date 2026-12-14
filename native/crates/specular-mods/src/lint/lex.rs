@@ -3,10 +3,9 @@
 //! so a name written inside one is never read as a call; a template is its
 //! text before its first `${}`, then each `${}`'s code, ended by a seam. Any
 //! character past ASCII that is no space is part of a name, as in a script
-//! it can be nothing else. A `/`
-//! the token before leaves open, a division or a regular expression, is
-//! read both ways and what lies between it and where the readings meet is
-//! marked (`fork`).
+//! it can be nothing else. A `/` the token before leaves open, a division
+//! or a regular expression, is read both ways and what lies between it and
+//! where the readings meet is marked (`fork`).
 
 /// One token of a script.
 #[derive(Debug, Clone, PartialEq, Eq)]
