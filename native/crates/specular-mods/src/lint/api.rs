@@ -14,7 +14,7 @@ use specular_interact::mods::{
 };
 
 use super::lex::{Lexed, lex};
-use super::script::{Reading, read};
+use super::script::{Doubt, Reading, read};
 
 /// The script a mod is loaded from.
 const ENTRY: &str = "main.js";
@@ -25,15 +25,41 @@ const ENTRY: &str = "main.js";
 struct Uses {
     /// Seen as code, or as a key of `mod.json`.
     sure: Vec<(ApiVersion, String)>,
-    /// Seen in a script the checker could not read to its end, with that
-    /// script: past an unclosed comment or literal, code may be text.
-    unsure: Vec<(ApiVersion, String, String)>,
+    /// Seen where it may be no use, with the script and why.
+    unsure: Vec<(ApiVersion, String, String, Unsure)>,
     /// What the checker could not follow, said whole.
     unread: Vec<String>,
 }
 
+/// Why a use may be none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Unsure {
+    /// The script has a comment or literal the checker could not find the
+    /// end of, so it lost its place: any code in it may be text.
+    Unclosed,
+    /// What the script reading says ([`Doubt`]).
+    Seen(Doubt),
+}
+
+impl Unsure {
+    fn why(self) -> &'static str {
+        match self {
+            Self::Unclosed => {
+                "after a comment or literal the checker could not find the end of, so it may be text"
+            }
+            Self::Seen(Doubt::Slash) => {
+                "where a `/` may start a regular expression, so it may be text"
+            }
+            Self::Seen(Doubt::Scope) => "where a name of the script's own may hide the import",
+        }
+    }
+}
+
+/// Where a use may be none: the script, and why.
+type UnsureIn<'a> = Option<(&'a str, Unsure)>;
+
 impl Uses {
-    fn note(&mut self, feature: Feature<'_>, unsure_in: Option<&str>) {
+    fn note(&mut self, feature: Feature<'_>, unsure_in: UnsureIn<'_>) {
         let Some(added) = added_in(feature) else {
             return;
         };
@@ -48,15 +74,15 @@ impl Uses {
         };
         match unsure_in {
             None => self.sure.push((added, feature.to_string())),
-            Some(file) => self
-                .unsure
-                .push((added, feature.to_string(), file.to_owned())),
+            Some((file, why)) => {
+                (self.unsure).push((added, feature.to_string(), file.to_owned(), why));
+            }
         }
     }
 
     /// A command run with `args`, which are all its arguments when
     /// `whole`.
-    fn run(&mut self, name: &str, args: &ArgKeys, whole: bool, unsure_in: Option<&str>) {
+    fn run(&mut self, name: &str, args: &ArgKeys, whole: bool, unsure_in: UnsureIn<'_>) {
         self.note(Feature::Command(name), unsure_in);
         for (key, value) in args {
             self.note(Feature::Arg(name, key, value.as_deref()), unsure_in);
@@ -86,16 +112,16 @@ pub fn understated_api(dir: &Path, declared: ApiVersion) -> (Vec<String>, Vec<St
     problems.sort_unstable_by(|a, b| b.cmp(a));
     problems.dedup();
     let sure: BTreeSet<&str> = problems.iter().map(|(_, what)| what.as_str()).collect();
-    let mut unsure: Vec<(ApiVersion, String, String)> = (uses.unsure.into_iter())
-        .filter(|(added, what, _)| *added > declared && !sure.contains(what.as_str()))
+    let mut unsure: Vec<(ApiVersion, String, String, Unsure)> = (uses.unsure.into_iter())
+        .filter(|(added, what, ..)| *added > declared && !sure.contains(what.as_str()))
         .collect();
     unsure.sort_unstable_by(|a, b| b.cmp(a));
-    unsure.dedup();
+    unsure.dedup_by(|a, b| a.1 == b.1);
     let warnings = (unsure.into_iter())
-        .map(|(added, what, file)| {
+        .map(|(added, what, file, why)| {
             format!(
-                "declares api {declared}, may use {what} from {added}: seen in `{file}` after a \
-                 comment or literal the checker could not find the end of, so it may be text"
+                "declares api {declared}, may use {what} from {added}: seen in `{file}` {}",
+                why.why()
             )
         })
         .chain(uses.unread)
@@ -131,17 +157,24 @@ fn uses(dir: &Path) -> Uses {
         uses.run(&run, &args, true, None);
     }
     for (file, lexed, reading) in scripts(dir, &mut uses.unread) {
-        let unsure_in = (!lexed.whole).then_some(file.as_str());
-        script_uses(&mut uses, &reading, unsure_in);
+        script_uses(&mut uses, &reading, &file, lexed.whole);
     }
     uses
 }
 
-fn script_uses(uses: &mut Uses, reading: &Reading, unsure_in: Option<&str>) {
-    for name in &reading.imports {
-        uses.note(Feature::Import(name), unsure_in);
+/// What the script `file` uses, as `reading` says; none of it sure when
+/// the script was not read `whole`.
+fn script_uses(uses: &mut Uses, reading: &Reading, file: &str, whole: bool) {
+    let unsure_in = |doubt: Option<Doubt>| match (whole, doubt) {
+        (false, _) => Some((file, Unsure::Unclosed)),
+        (true, Some(doubt)) => Some((file, Unsure::Seen(doubt))),
+        (true, None) => None,
+    };
+    for (name, doubt) in &reading.imports {
+        uses.note(Feature::Import(name), unsure_in(*doubt));
     }
     for call in &reading.calls {
+        let unsure_in = unsure_in(call.doubt);
         // A template's text before its `${}` is the start of a name: only
         // the part up to its last separator is sure.
         let sep = if call.function == "run" { '.' } else { '/' };
@@ -180,7 +213,7 @@ fn scripts(dir: &Path, unread: &mut Vec<String>) -> Vec<(String, Lexed, Reading)
             continue;
         };
         let lexed = lex(&text);
-        let reading = read(&lexed.tokens);
+        let reading = read(&lexed);
         if reading.unfollowed > 0 {
             unread.push(format!(
                 "`{shown}` imports a module by a computed path: what that module uses is not checked"

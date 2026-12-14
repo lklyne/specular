@@ -1,6 +1,9 @@
 //! Enough of a JavaScript lexer to read a mod's imports and calls as code.
 //! A comment is skipped, and a string, template or regular expression is
-//! one token, so a name written inside one is never read as a call.
+//! one token, so a name written inside one is never read as a call. A `/`
+//! the token before leaves open, a division or a regular expression, is
+//! read both ways and what lies between it and where the readings meet is
+//! marked (`fork`).
 
 /// One token of a script.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -18,18 +21,39 @@ pub(crate) enum Token {
     Other,
 }
 
+/// How sure the lexer is that a token is code as read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Mark {
+    /// Read the one way the script can be read.
+    Sure,
+    /// Read past a `/` that may be a division or start a regular
+    /// expression, as a division, until both readings meet again.
+    Division,
+    /// The same stretch read as a regular expression. These tokens follow
+    /// the division reading's, after a `;` of their own, and are no part
+    /// of the script's structure.
+    Regex,
+}
+
 /// A script as tokens.
 #[derive(Debug, Default)]
 pub(crate) struct Lexed {
     /// Its tokens, in order.
     pub tokens: Vec<Token>,
-    /// Whether every comment, literal and `${}` it opened was closed: when
-    /// not, what follows the unclosed one may have been read wrongly.
+    /// Each token's mark, by index.
+    pub marks: Vec<Mark>,
+    /// Whether every comment, literal and `${}` it opened, read the one
+    /// way it can be, was closed: when not, the lexer lost its place, and
+    /// any of it may have been read wrongly.
     pub whole: bool,
 }
 
+mod fork;
+
+use self::fork::Slash;
+
 /// Keywords after which a `/` starts a regular expression, not a division.
-const BEFORE_REGEX: [&str; 13] = [
+const BEFORE_REGEX: [&str; 14] = [
     "return",
     "typeof",
     "instanceof",
@@ -43,32 +67,41 @@ const BEFORE_REGEX: [&str; 13] = [
     "do",
     "else",
     "yield",
+    "await",
 ];
 
-struct Lexer {
-    chars: Vec<char>,
+struct Lexer<'s> {
+    chars: &'s [char],
     at: usize,
     out: Vec<Token>,
+    marks: Vec<Mark>,
     /// The `{` depth each open `${` was opened at.
     holes: Vec<usize>,
     depth: usize,
     whole: bool,
+    /// Whether an ambiguous `/` is read both ways; a reading of one is not
+    /// read both ways again.
+    forks: bool,
 }
 
 /// The tokens of `source`.
 pub(crate) fn lex(source: &str) -> Lexed {
+    let chars: Vec<char> = source.chars().collect();
     let mut lexer = Lexer {
-        chars: source.chars().collect(),
+        chars: &chars,
         at: 0,
         out: Vec::new(),
+        marks: Vec::new(),
         holes: Vec::new(),
         depth: 0,
         whole: true,
+        forks: true,
     };
     lexer.run();
     let whole = lexer.whole && lexer.holes.is_empty();
     Lexed {
         tokens: lexer.out,
+        marks: lexer.marks,
         whole,
     }
 }
@@ -81,68 +114,98 @@ fn in_name(c: char) -> bool {
     c.is_alphanumeric() || c == '_' || c == '$'
 }
 
-impl Lexer {
+impl Lexer<'_> {
     fn peek(&self, ahead: usize) -> Option<char> {
         self.chars.get(self.at + ahead).copied()
+    }
+
+    fn emit(&mut self, token: Token) {
+        self.out.push(token);
+        self.marks.push(Mark::Sure);
     }
 
     fn run(&mut self) {
         if self.peek(0) == Some('#') && self.peek(1) == Some('!') {
             self.skip_line();
         }
-        while let Some(c) = self.peek(0) {
-            match c {
-                _ if c.is_whitespace() => self.at += 1,
-                '/' if self.peek(1) == Some('/') => self.skip_line(),
-                '/' if self.peek(1) == Some('*') => self.skip_block(),
-                '/' if self.regex_may_start() => self.regex(),
-                '"' | '\'' => {
-                    self.at += 1;
-                    let text = self.string(c);
-                    self.out.push(Token::Text(text));
-                }
-                '`' => {
-                    self.at += 1;
-                    self.template(true);
-                }
-                '{' => {
-                    self.depth += 1;
-                    self.punct(c);
-                }
-                '}' if self.holes.last() == Some(&self.depth) => {
-                    self.holes.pop();
-                    self.at += 1;
-                    self.template(false);
-                }
-                '}' => {
-                    self.depth = self.depth.saturating_sub(1);
-                    self.punct(c);
-                }
-                _ if c.is_ascii_digit()
-                    || (c == '.' && self.peek(1).is_some_and(|d| d.is_ascii_digit())) =>
-                {
-                    while self.peek(0).is_some_and(|d| in_name(d) || d == '.') {
-                        self.at += 1;
-                    }
-                    self.out.push(Token::Other);
-                }
-                _ if starts_name(c) => {
-                    let start = self.at;
-                    self.at += 1;
-                    while self.peek(0).is_some_and(in_name) {
-                        self.at += 1;
-                    }
-                    let name = self.chars[start..self.at].iter().collect();
-                    self.out.push(Token::Name(name));
-                }
-                _ => self.punct(c),
+        loop {
+            self.skip_space();
+            if self.peek(0).is_none() {
+                return;
             }
+            self.step();
+        }
+    }
+
+    /// Past whitespace and comments.
+    fn skip_space(&mut self) {
+        loop {
+            match (self.peek(0), self.peek(1)) {
+                (Some(c), _) if c.is_whitespace() => self.at += 1,
+                (Some('/'), Some('/')) => self.skip_line(),
+                (Some('/'), Some('*')) => self.skip_block(),
+                _ => return,
+            }
+        }
+    }
+
+    /// Reads one token, from a character that starts one.
+    fn step(&mut self) {
+        let Some(c) = self.peek(0) else {
+            return;
+        };
+        match c {
+            '/' => match self.slash() {
+                Slash::Regex => self.regex(),
+                Slash::Either if self.forks => self.fork(),
+                Slash::Division | Slash::Either => self.punct('/'),
+            },
+            '"' | '\'' => {
+                self.at += 1;
+                let text = self.string(c);
+                self.emit(Token::Text(text));
+            }
+            '`' => {
+                self.at += 1;
+                self.template(true);
+            }
+            '{' => {
+                self.depth += 1;
+                self.punct(c);
+            }
+            '}' if self.holes.last() == Some(&self.depth) => {
+                self.holes.pop();
+                self.at += 1;
+                self.template(false);
+            }
+            '}' => {
+                self.depth = self.depth.saturating_sub(1);
+                self.punct(c);
+            }
+            _ if c.is_ascii_digit()
+                || (c == '.' && self.peek(1).is_some_and(|d| d.is_ascii_digit())) =>
+            {
+                while self.peek(0).is_some_and(|d| in_name(d) || d == '.') {
+                    self.at += 1;
+                }
+                self.emit(Token::Other);
+            }
+            _ if starts_name(c) => {
+                let start = self.at;
+                self.at += 1;
+                while self.peek(0).is_some_and(in_name) {
+                    self.at += 1;
+                }
+                let name = self.chars[start..self.at].iter().collect();
+                self.emit(Token::Name(name));
+            }
+            _ => self.punct(c),
         }
     }
 
     fn punct(&mut self, c: char) {
         self.at += 1;
-        self.out.push(Token::Punct(c));
+        self.emit(Token::Punct(c));
     }
 
     fn skip_line(&mut self) {
@@ -165,16 +228,6 @@ impl Lexer {
                 }
                 Some(_) => self.at += 1,
             }
-        }
-    }
-
-    /// Whether a `/` here starts a regular expression, by the token before.
-    fn regex_may_start(&self) -> bool {
-        match self.out.last() {
-            None => true,
-            Some(Token::Punct(c)) => !matches!(c, ')' | ']' | '}'),
-            Some(Token::Name(name)) => BEFORE_REGEX.contains(&name.as_str()),
-            Some(Token::Text(_) | Token::Template(_) | Token::Other) => false,
         }
     }
 
@@ -210,7 +263,7 @@ impl Lexer {
         while self.peek(0).is_some_and(in_name) {
             self.at += 1;
         }
-        self.out.push(Token::Other);
+        self.emit(Token::Other);
     }
 
     /// A string's value, from just past its opening `quote`.
@@ -259,14 +312,14 @@ impl Lexer {
                 Some('`') => {
                     self.at += 1;
                     if head {
-                        self.out.push(Token::Text(text));
+                        self.emit(Token::Text(text));
                     }
                     return;
                 }
                 Some('$') if self.peek(1) == Some('{') => {
                     self.at += 2;
                     if head {
-                        self.out.push(Token::Template(text));
+                        self.emit(Token::Template(text));
                     }
                     self.holes.push(self.depth);
                     return;

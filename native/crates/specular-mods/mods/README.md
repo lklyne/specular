@@ -580,22 +580,31 @@ or `"1.15"` (comment drafts: `draft` in `chat/context`, `chat.drop-draft`,
 Declare the highest version whose features the mod uses. The shipped mods
 do, so a clone starts with a true `api`.
 
-`specular mod check` fails a mod whose `api` is lower than what it sees the
-mod use. It reads `mod.json` for the keys present, however empty or false
-(`"starts_off": false` is a 1.8 key: an older app refuses the file for
-having it), and the commands its `palette` runs. It reads `main.js` and
-every script `main.js` reaches by a relative `import` (`.js` or `.mjs`) as
-code, so a comment, a string or a script nothing imports counts for
-nothing. In them it sees the names imported from `specular` (`import { run
-as go }` and `import * as s` included), and each `run` or `state` call
-whose first argument is a literal, with the keys of an object literal
-passed as the second (`chat.new-thread {id}` is 1.3 though
-`chat.new-thread` is 1.2). A use it saw where it could not tell code from
-text, and an import it could not follow (a computed path, a file outside
-the mod's folder), is a `warning:` line that does not fail the check. It
-cannot see a name built at run time (`run(name)`, `state(key)`), what a
-version added to a value or a key's fields (`hoverColor`, `draft`), or a
-`run` passed around under another name.
+`specular mod check` fails a mod whose `api` is lower than what it is sure
+it sees the mod use. It reads `mod.json` for the keys present, however
+empty or false (`"starts_off": false` is a 1.8 key: an older app refuses
+the file for having it), and the commands its `palette` runs. It reads
+`main.js` and every script `main.js` reaches by a relative `import` (`.js`
+or `.mjs`) as tokens, so a comment, a string or a script nothing imports
+counts for nothing. In them it sees the names imported from `specular`
+(`import { run as go }` and `import * as s` included), and each `run` or
+`state` call, plain or `?.(`, whose first argument is a literal, with the
+keys of an object literal passed as the second (`chat.new-thread {id}` is
+1.3 though `chat.new-thread` is 1.2). A call where a parameter or a
+`let`, `const`, `function` or `class` of the same name hides the import is
+not counted. Some uses are a `warning:` line that does not fail the check:
+one where a name of the mod's own may hide the import (a `var`, a second
+declarator), one in the stretch after a `/` that may start a regular
+expression (after `)` or `}`), everything in a script with a comment or
+literal it cannot find the end of, and an import it cannot follow (a
+computed path, a file outside the mod's folder). It reads tokens, not the
+language, so it cannot see a name built at run time (`run(name)`,
+`state(key)`), what a version added to a value or a key's fields
+(`hoverColor`, `draft`), or a `run` passed around under another name, and
+a shadowing it reads too widely (a `with`, an `eval`, a name a `for` head
+binds, which it reads as hiding the import over the whole enclosing block)
+can make it miss a use. A clean check says the `api` covers what it saw,
+not all the mod uses.
 A mod loads on an app of the same generation whose
 revision is at least its own.
 

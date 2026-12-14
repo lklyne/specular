@@ -301,9 +301,11 @@ fn a_check_prints_the_tree_or_fails_with_the_reason(cx: &mut TestAppContext) {
 
 /// Every shipped mod, the themes' own too, names only icons the app has
 /// and declares exactly the api of the newest feature `mod check` sees it
-/// use, so an author copying one copies a true manifest.
+/// use, with no warning. Exact with respect to this detector only: it
+/// cannot see what the manual says it cannot (a name built at run time, a
+/// version's new fields), so a mod could use more than it finds.
 #[gpui::test]
-fn every_shipped_mod_names_real_icons_and_its_exact_api(cx: &mut TestAppContext) {
+fn every_shipped_mod_names_real_icons_and_the_api_mod_check_sees(cx: &mut TestAppContext) {
     let mods = scratch("honest");
     shipped::install(&mods).expect("installed");
     let mut dirs: Vec<PathBuf> = (shipped::MODS.iter())

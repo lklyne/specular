@@ -1,12 +1,25 @@
 //! What one mod script can be seen to use, read from its tokens: the
 //! names it imports from `specular`, the modules it imports by a relative
 //! path, and each `run` or `state` call whose first argument is a literal.
+//! A use where the script's own name hides the import is none; one the
+//! reading is not sure of carries why.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use specular_interact::mods::ArgKeys;
 
-use super::lex::Token;
+use super::lex::{Lexed, Mark, Token};
+use super::scope::{Hidden, Shadows};
+
+/// Why a use the checker saw may be none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Doubt {
+    /// It lies where a `/` may start a regular expression, so it may be
+    /// text.
+    Slash,
+    /// A name of the script's own may hide the import there.
+    Scope,
+}
 
 /// A `run` or `state` call whose first argument is written out.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -23,14 +36,17 @@ pub(crate) struct Call {
     /// Whether `args` is every argument: there is no second argument, or
     /// it is an object literal with no `...` and no computed key.
     pub whole: bool,
+    /// Why it may be no call, if it may.
+    pub doubt: Option<Doubt>,
 }
 
 /// What a script uses.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Reading {
     /// The names it imports (or re-exports, or reads off a namespace) from
-    /// `specular`, as `specular` exports them.
-    pub imports: BTreeSet<String>,
+    /// `specular`, as `specular` exports them, each with why it may not,
+    /// if it may not.
+    pub imports: BTreeMap<String, Option<Doubt>>,
     /// The paths of `import`, `export … from` and `import("…")` that
     /// start with `./` or `../`.
     pub relative: Vec<String>,
@@ -49,19 +65,33 @@ fn is_relative(spec: &str) -> bool {
 
 struct Reader<'t> {
     tokens: &'t [Token],
-    /// Local name to the name `specular` exports.
-    bound: BTreeMap<String, String>,
+    marks: &'t [Mark],
+    /// Local name to the name `specular` exports, and why the import may
+    /// be none.
+    bound: BTreeMap<String, (String, Option<Doubt>)>,
     /// Local names of `import * as … from "specular"`.
-    namespaces: BTreeSet<String>,
+    namespaces: BTreeMap<String, Option<Doubt>>,
+    shadows: Shadows,
     out: Reading,
 }
 
-/// What `tokens` use.
-pub(crate) fn read(tokens: &[Token]) -> Reading {
+/// Adds `name` to `imports`, keeping the surer of two sightings.
+fn import_into(imports: &mut BTreeMap<String, Option<Doubt>>, name: String, doubt: Option<Doubt>) {
+    let seen = imports.entry(name).or_insert(doubt);
+    if doubt.is_none() {
+        *seen = None;
+    }
+}
+
+/// What `lexed` uses.
+pub(crate) fn read(lexed: &Lexed) -> Reading {
+    let tokens = &lexed.tokens;
     let mut reader = Reader {
         tokens,
+        marks: &lexed.marks,
         bound: BTreeMap::new(),
-        namespaces: BTreeSet::new(),
+        namespaces: BTreeMap::new(),
+        shadows: Shadows::default(),
         out: Reading::default(),
     };
     for (at, token) in tokens.iter().enumerate() {
@@ -74,6 +104,11 @@ pub(crate) fn read(tokens: &[Token]) -> Reading {
             _ => {}
         }
     }
+    let locals: BTreeSet<&str> = (reader.bound.keys())
+        .chain(reader.namespaces.keys())
+        .map(String::as_str)
+        .collect();
+    reader.shadows = Shadows::of(tokens, &lexed.marks, &locals);
     for at in 0..tokens.len() {
         reader.use_at(at);
     }
@@ -100,13 +135,21 @@ impl Reader<'_> {
         at > 0 && self.punct(at - 1, '.')
     }
 
+    /// Why the tokens `from..=to` may not be code as read, if they may not.
+    fn doubt(&self, from: usize, to: usize) -> Option<Doubt> {
+        (self.marks.get(from..=to).unwrap_or_default().iter())
+            .any(|mark| *mark != Mark::Sure)
+            .then_some(Doubt::Slash)
+    }
+
     /// `import …` from just past the keyword.
     fn import(&mut self, at: usize) {
+        let doubt = self.doubt(at.saturating_sub(1), at);
         match self.get(at) {
-            Some(Token::Text(spec)) => self.module(spec.clone(), &[]),
+            Some(Token::Text(spec)) => self.module(spec.clone(), &[], doubt),
             Some(Token::Punct('(')) => match (self.get(at + 1), self.get(at + 2)) {
                 (Some(Token::Text(spec)), Some(Token::Punct(')' | ','))) => {
-                    self.module(spec.clone(), &[]);
+                    self.module(spec.clone(), &[], doubt);
                 }
                 _ => self.out.unfollowed += 1,
             },
@@ -116,12 +159,14 @@ impl Reader<'_> {
                 };
                 if spec == MODULE {
                     for (imported, local) in clause.named {
-                        self.out.imports.insert(imported.clone());
-                        self.bound.insert(local, imported);
+                        import_into(&mut self.out.imports, imported.clone(), doubt);
+                        self.bound.insert(local, (imported, doubt));
                     }
-                    self.namespaces.extend(clause.namespace);
+                    if let Some(namespace) = clause.namespace {
+                        self.namespaces.insert(namespace, doubt);
+                    }
                 } else {
-                    self.module(spec, &[]);
+                    self.module(spec, &[], doubt);
                 }
             }
         }
@@ -133,16 +178,19 @@ impl Reader<'_> {
         if !(self.punct(at, '{') || self.punct(at, '*')) {
             return;
         }
+        let doubt = self.doubt(at.saturating_sub(1), at);
         if let Some((clause, spec)) = self.clause(at) {
             let names: Vec<String> = clause.named.into_iter().map(|(name, _)| name).collect();
-            self.module(spec, &names);
+            self.module(spec, &names, doubt);
         }
     }
 
     /// A module named by `spec`, with the names taken from it.
-    fn module(&mut self, spec: String, names: &[String]) {
+    fn module(&mut self, spec: String, names: &[String], doubt: Option<Doubt>) {
         if spec == MODULE {
-            self.out.imports.extend(names.iter().cloned());
+            for name in names {
+                import_into(&mut self.out.imports, name.clone(), doubt);
+            }
         } else if is_relative(&spec) {
             self.out.relative.push(spec);
         }
@@ -188,50 +236,76 @@ impl Reader<'_> {
         }
     }
 
+    /// Past `.` or `?.` at `at`: the token after it.
+    fn past_dot(&self, at: usize) -> Option<usize> {
+        if self.punct(at, '.') {
+            return Some(at + 1);
+        }
+        (self.punct(at, '?') && self.punct(at + 1, '.')).then_some(at + 2)
+    }
+
+    /// The `(` of a call at `at`, `(` or `?.(`.
+    fn call_open(&self, at: usize) -> Option<usize> {
+        if self.punct(at, '(') {
+            return Some(at);
+        }
+        let open = self.past_dot(at).filter(|_| self.punct(at, '?'))?;
+        self.punct(open, '(').then_some(open)
+    }
+
     /// The `specular` export the token at `at` names, as a bound import
-    /// or a namespace's member, and the token after the name.
-    fn export_at(&self, at: usize) -> Option<(&str, usize)> {
+    /// or a namespace's member, the token after the name, whether through
+    /// a namespace, and why the import may be none.
+    fn export_at(&self, at: usize) -> Option<(&str, usize, bool, Option<Doubt>)> {
         let name = self.name(at)?;
         if self.after_dot(at) {
             return None;
         }
-        if self.namespaces.contains(name) && self.punct(at + 1, '.') {
-            return Some((self.name(at + 2)?, at + 3));
+        if let Some(doubt) = self.namespaces.get(name)
+            && let Some(member) = self.past_dot(at + 1)
+        {
+            return Some((self.name(member)?, member + 1, true, *doubt));
         }
-        let export = self.bound.get(name)?;
-        Some((export.as_str(), at + 1))
+        let (export, doubt) = self.bound.get(name)?;
+        Some((export.as_str(), at + 1, false, *doubt))
     }
 
     /// A use of `specular` at `at`: a namespace's member, or a call of
-    /// `run` or `state` with a literal first argument.
+    /// `run` or `state` with a literal first argument. A name of the
+    /// script's own there is no use.
     fn use_at(&mut self, at: usize) {
-        let Some((export, next)) = self.export_at(at) else {
+        let Some((export, next, through_namespace, imported)) = self.export_at(at) else {
             return;
         };
         let export = export.to_owned();
-        if self
-            .name(at)
-            .is_some_and(|name| self.namespaces.contains(name))
-        {
-            self.out.imports.insert(export.clone());
+        let local = self.name(at).unwrap_or_default();
+        let scope = match self.shadows.at(local, at) {
+            Hidden::Yes => return,
+            Hidden::Maybe => Some(Doubt::Scope),
+            Hidden::No => None,
+        };
+        let doubt = imported.or(self.doubt(at, next)).or(scope);
+        if through_namespace {
+            import_into(&mut self.out.imports, export.clone(), doubt);
         }
         let function = match export.as_str() {
             "run" => "run",
             "state" => "state",
             _ => return,
         };
-        if !self.punct(next, '(') {
+        let Some(open) = self.call_open(next) else {
             return;
-        }
-        let (name, prefix) = match self.get(next + 1) {
+        };
+        let (name, prefix) = match self.get(open + 1) {
             Some(Token::Text(name)) => (name.clone(), false),
             Some(Token::Template(head)) => (head.clone(), true),
             _ => return,
         };
-        let (args, whole) = if self.punct(next + 2, ',') && self.punct(next + 3, '{') {
-            self.object(next + 4)
+        let doubt = doubt.or(self.doubt(next, open + 1));
+        let (args, whole) = if self.punct(open + 2, ',') && self.punct(open + 3, '{') {
+            self.object(open + 4)
         } else {
-            (Vec::new(), self.punct(next + 2, ')'))
+            (Vec::new(), self.punct(open + 2, ')'))
         };
         self.out.calls.push(Call {
             function,
@@ -239,6 +313,7 @@ impl Reader<'_> {
             prefix,
             args,
             whole,
+            doubt,
         });
     }
 
@@ -304,66 +379,4 @@ struct Clause {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::super::lex::lex;
-    use super::{Call, read};
-
-    fn calls(source: &str) -> Vec<Call> {
-        read(&lex(source).tokens).calls
-    }
-
-    #[test]
-    fn aliases_namespaces_and_spacing_are_followed() {
-        let source = "import { run as go, state } from 'specular';\n\
-                      import * as s from \"specular\";\n\
-                      go (\"chat.send\", { thread, text: \"hi\", ...rest });\n\
-                      s.state(`chat/thread/${id}`); s.corner(4);\n\
-                      run(\"not.ours\"); x.state(\"not.ours\");";
-        let reading = read(&lex(source).tokens);
-        assert_eq!(
-            reading.imports.iter().collect::<Vec<_>>(),
-            ["corner", "run", "state"]
-        );
-        let seen: Vec<(&str, &str, bool)> = (reading.calls.iter())
-            .map(|call| (call.function, call.name.as_str(), call.prefix))
-            .collect();
-        assert_eq!(
-            seen,
-            [("run", "chat.send", false), ("state", "chat/thread/", true)]
-        );
-        assert_eq!(
-            reading.calls[0].args,
-            [
-                ("thread".to_owned(), None),
-                ("text".to_owned(), Some("hi".to_owned()))
-            ]
-        );
-        assert!(!reading.calls[0].whole, "a spread may hold any key");
-    }
-
-    #[test]
-    fn a_name_in_a_comment_or_string_is_no_call() {
-        let source = "import { run } from \"specular\";\n// run(\"project.open\")\n\
-                      const help = 'run(\"project.open\")';";
-        assert_eq!(calls(source), []);
-        let bare = calls("import { run } from \"specular\"; run(\"item.add\");");
-        assert!(
-            bare[0].whole,
-            "no second argument is every argument left out"
-        );
-    }
-
-    #[test]
-    fn relative_modules_are_listed() {
-        let source = "import { a } from \"./list.js\"; import \"../lib/x.mjs\";\n\
-                      export * from \"./more.js\"; export { corner } from \"specular\";\n\
-                      import(\"./late.js\"); import(name); import { View } from \"gpui-kit\";";
-        let reading = read(&lex(source).tokens);
-        assert_eq!(
-            reading.relative,
-            ["./list.js", "../lib/x.mjs", "./more.js", "./late.js"]
-        );
-        assert_eq!(reading.unfollowed, 1);
-        assert!(reading.imports.contains("corner"));
-    }
-}
+mod tests;
