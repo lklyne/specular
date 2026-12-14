@@ -5,16 +5,31 @@
 //! change reaches the screen when GPUI draws the frame after it is woken.
 //! On a busy machine, or in a debug build, either can come later than a
 //! fixed wait, and the next step would then read a field not yet focused
-//! or right-press a menu already closed. So the wait ends when a sentinel
-//! posted behind the step's events has been taken from the queue, the
-//! files it loads are in, and GPUI has drawn since the app last changed.
+//! or right-press a menu already closed.
+//!
+//! When [`settle`] returns `Ok`, three things hold, in order:
+//!
+//! 1. Every event the step posted has been taken from the queue and
+//!    handled: a sentinel posted behind them has been taken.
+//! 2. The canvas's images and Documents the step asked for have loaded.
+//! 3. A frame that GPUI began after (1) has been painted, and it was drawn
+//!    from the models as the app last left them, with nothing asked of the
+//!    window still waiting. The window is asked for that frame, so an
+//!    input that changed only the Kit's own state (a field's focus, its
+//!    text) or nothing at all still gets one.
+//!
+//! It does not establish that work the step set off elsewhere has ended:
+//! a page answering, a file written, an agent or the CLI, or an animation
+//! still running in a later frame. A wait that runs out is returned as
+//! `Err` naming it; the run reports it and goes on (see
+//! [`super::run_from_env`]).
 
 use std::cell::Cell;
 use std::ptr::NonNull;
 use std::time::{Duration, Instant};
 
 use block2::RcBlock;
-use gpui_kit::AsyncApp;
+use gpui_kit::{AnyWindowHandle, AsyncApp};
 use objc2::runtime::AnyObject;
 use objc2::{class, msg_send};
 use objc2_foundation::NSPoint;
@@ -94,23 +109,51 @@ pub(super) fn post_sentinel() {
     events::post(event);
 }
 
-/// Waits until the window shows what the step did, or the waits run out.
-pub(super) async fn settle(cx: &AsyncApp) {
+/// Waits until the window shows what the step did, as the module says.
+/// `Err` names each wait that ran out first.
+pub(super) async fn settle(window: AnyWindowHandle, cx: &mut AsyncApp) -> Result<(), String> {
     cx.background_executor().timer(SETTLE).await;
-    until(DRAW_WAIT, cx, || TAKEN.get() >= POSTED.get()).await;
-    until(LOAD_WAIT, cx, || {
-        canvas::with(|canvas| canvas.runtime.files_loaded()) != Some(false)
+    let mut missed = Vec::new();
+    if !until(DRAW_WAIT, cx, || TAKEN.get() >= POSTED.get()).await {
+        missed.push("the step's events were not all taken from the queue");
+    }
+    // A frame numbered above this began after the step's input was taken.
+    let taken = canvas::with(|canvas| canvas.began());
+    if window.update(cx, |_, window, _| window.refresh()).is_err() {
+        missed.push("the window was gone");
+    }
+    if !until(LOAD_WAIT, cx, || {
+        canvas::with(|canvas| canvas.runtime.files_loaded()) == Some(true)
     })
-    .await;
-    until(DRAW_WAIT, cx, || {
-        canvas::with(|canvas| canvas.drawn()) != Some(false)
-    })
-    .await;
+    .await
+    {
+        missed.push("the canvas's files did not load");
+    }
+    let shown = || {
+        canvas::with(|canvas| {
+            canvas.drawn() && taken.is_some_and(|taken| canvas.last_painted() > taken)
+        }) == Some(true)
+    };
+    if !until(DRAW_WAIT, cx, shown).await {
+        missed.push("no frame begun after the input was painted");
+    }
+    if missed.is_empty() {
+        Ok(())
+    } else {
+        Err(missed.join("; "))
+    }
 }
 
-async fn until(limit: Duration, cx: &AsyncApp, done: impl Fn() -> bool) {
+/// Polls `done` until it holds or `limit` runs out; whether it held.
+async fn until(limit: Duration, cx: &AsyncApp, done: impl Fn() -> bool) -> bool {
     let deadline = Instant::now() + limit;
-    while !done() && Instant::now() < deadline {
+    loop {
+        if done() {
+            return true;
+        }
+        if Instant::now() >= deadline {
+            return false;
+        }
         cx.background_executor().timer(POLL).await;
     }
 }

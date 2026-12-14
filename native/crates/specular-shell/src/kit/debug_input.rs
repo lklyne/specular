@@ -157,6 +157,37 @@ fn dropped(paths: Vec<PathBuf>, canvas_folder: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
+/// The steps waited on until the window showed them, and how many of those
+/// waits ran out.
+#[derive(Default)]
+struct Settles {
+    waited: usize,
+    missed: usize,
+}
+
+impl Settles {
+    /// Notes a step's wait, and says so when it ran out. A wait that ran
+    /// out does not fail the step: a window the system stops drawing (one
+    /// covered, a display asleep) or a machine too busy to draw in time
+    /// would fail a step whose work was done. What the step should have
+    /// shown is checked by the `expect` after it, which fails with the
+    /// fact itself.
+    fn waited(&mut self, step: &str, settled: Result<(), String>) {
+        self.waited += 1;
+        if let Err(missed) = settled {
+            self.missed += 1;
+            eprintln!(
+                "specular: script step `{step}`: the wait for the window timed out: {missed}"
+            );
+        }
+    }
+
+    /// The end of the run's summary line for the waits.
+    fn report(&self) {
+        eprintln!("settle timeouts: {} of {} steps", self.missed, self.waited);
+    }
+}
+
 /// Reports a failed run and makes its exit status say so.
 fn fail(what: &str) {
     eprintln!("specular: {what}");
@@ -206,6 +237,7 @@ pub(crate) fn run_from_env(window: AnyWindowHandle, cx: &mut App) {
         };
         // Steps that ran while another app was active.
         let mut away = 0;
+        let mut settles = Settles::default();
         for (at, (text, step)) in script.steps.into_iter().enumerate() {
             let step = match step {
                 Do::Drop(paths, at) => Do::Drop(dropped(paths, &script.canvas_folder), at),
@@ -227,6 +259,7 @@ pub(crate) fn run_from_env(window: AnyWindowHandle, cx: &mut App) {
             }
             if let Err(error) = run::step(step, &mut checks, window, cx).await {
                 fail(&format!("script step `{text}`: {error}"));
+                settles.report();
                 if away > 0 {
                     eprintln!(
                         "specular: {away} steps ran while another app was active, where \
@@ -242,9 +275,10 @@ pub(crate) fn run_from_env(window: AnyWindowHandle, cx: &mut App) {
             }
             if !quiet {
                 settle::post_sentinel();
-                settle::settle(cx).await;
+                settles.waited(&text, settle::settle(window, cx).await);
             }
         }
+        settles.report();
         crate::resize_trace::flush();
         if script.ends {
             cx.update(shell::begin_exit);

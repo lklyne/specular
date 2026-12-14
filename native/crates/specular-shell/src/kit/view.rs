@@ -282,11 +282,20 @@ impl ShellView {
     }
 }
 
+/// Once the frame being drawn is painted: the app is told which mod marks
+/// it shows, and the frame is counted as painted.
+fn after_paint(window: &mut Window, cx: &mut App) {
+    window.defer(cx, |window, _| {
+        crate::mods::publish_drawn(window);
+        canvas::with(canvas::Canvas::painted);
+    });
+}
+
 impl Render for ShellView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         self.apply_asks(window, cx);
         named::begin_frame();
-        window.defer(cx, |window, _| crate::mods::publish_drawn(window));
+        after_paint(window, cx);
         let models = self.models_now(window);
         let size = window.viewport_size();
         let size = (f32::from(size.width), f32::from(size.height));

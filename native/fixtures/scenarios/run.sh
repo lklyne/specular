@@ -144,7 +144,10 @@ for name in "$@"; do
     if [ $status -eq 0 ]; then
         passed=$((passed + 1))
         skipped=$(sed -n 's/^skipped \([0-9]*\) window-only steps:$/\1/p' "$log")
-        echo "pass $name${skipped:+ (skipped $skipped window steps)}"
+        # A Kit run says how many steps it went on from before the window
+        # showed them; their lines are in the log.
+        late=$(sed -n 's/^settle timeouts: \([1-9][0-9]*\) of .*/\1/p' "$log")
+        echo "pass $name${skipped:+ (skipped $skipped window steps)}${late:+ ($late settle timeouts)}"
     else
         failed="$failed $name"
         reason=$(grep -E "^Error|^specular:|panicked" -A4 "$log" | grep -v "^$" | head -6)
