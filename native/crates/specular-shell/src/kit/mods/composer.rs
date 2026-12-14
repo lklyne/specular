@@ -10,7 +10,10 @@
 //! draft.
 //!
 //! The window keeps each composer by its `id`, as a view of its own, so it
-//! redraws as a person types or pastes without the mod rendering again.
+//! redraws as a person types or pastes without the mod rendering again. A
+//! composer drawn out of sight (its copy on trial behind a stand-in, or run
+//! for its items) has no owner and never takes the keys: its `autofocus`
+//! waits for it to be drawn where it can be seen.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -166,6 +169,8 @@ impl Render for ComposerView {
 struct Held {
     view: Entity<ComposerView>,
     made: u64,
+    /// Its `autofocus`, until it is drawn in sight and takes the keys.
+    focus: bool,
 }
 
 thread_local! {
@@ -179,7 +184,6 @@ pub(crate) fn composer(props: &HostValue, window: &mut Window, cx: &mut App) -> 
         .unwrap_or("composer")
         .to_owned();
     let kept = HELD.with(|held| held.borrow().get(&id).map(|held| held.view.clone()));
-    let fresh = kept.is_none();
     let view = kept.unwrap_or_else(|| {
         let view = cx.new(|cx| ComposerView::new(window, cx));
         let made = MADE.with(|made| {
@@ -193,6 +197,7 @@ pub(crate) fn composer(props: &HostValue, window: &mut Window, cx: &mut App) -> 
                 Held {
                     view: view.clone(),
                     made,
+                    focus: props.get("autofocus").and_then(HostValue::as_bool) == Some(true),
                 },
             );
             while held.len() > KEPT {
@@ -205,9 +210,13 @@ pub(crate) fn composer(props: &HostValue, window: &mut Window, cx: &mut App) -> 
         });
         view
     });
+    let focus = super::owner().is_some()
+        && HELD.with(|held| {
+            (held.borrow_mut().get_mut(&id)).is_some_and(|held| std::mem::take(&mut held.focus))
+        });
     view.update(cx, |this, cx| {
         this.take(props, window, cx);
-        if fresh && props.get("autofocus").and_then(HostValue::as_bool) == Some(true) {
+        if focus {
             this.input.update(cx, |state, cx| state.focus(window, cx));
         }
     });
@@ -217,3 +226,6 @@ pub(crate) fn composer(props: &HostValue, window: &mut Window, cx: &mut App) -> 
         .child(view)
         .into_any_element()
 }
+
+#[cfg(test)]
+mod tests;

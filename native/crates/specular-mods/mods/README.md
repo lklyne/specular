@@ -478,8 +478,9 @@ can open (see their `main.js`).
 text the window holds: the keys stay in it while a person types, what is
 typed is `shared("field/<id>")`, and each Return moves
 `shared("field/<id>/submit")` on. A field is made once for its id and
-`autofocus` takes the keys when it is made, so a field that should start
-empty and focused each time (a palette's) takes a new id in `init()`. With `{ control }` it is a model field of
+`autofocus` takes the keys the first time it is drawn in sight (never in
+a copy on trial behind a stand-in), so a field that should start empty
+and focused each time (a palette's) takes a new id in `init()`. With `{ control }` it is a model field of
 the dock (an address, a size) or a sidebar canvas's name (its `rename`). `radius`, `background`, `border` and
 `focusRing` restyle its box to match the layout; a styled field shows its
 focus by turning its own edge `focusRing`, with no rounded ring outside it.
@@ -876,7 +877,9 @@ Elements a mod places but cannot draw itself, imported from `specular`:
   context pill, the folder, the send mode, the model and Send. Return or
   Send sends to `thread` (started under that id if it is not made yet), or
   to the thread the panel has open when there is none. The window keeps it
-  by `id`, so it redraws as a person types without the mod rendering.
+  by `id`, so it redraws as a person types without the mod rendering;
+  `autofocus` takes the keys the first time it is drawn in sight, as a
+  `Field`'s does.
 - `Material`, `Material.new(id, { kind, radius, id })`: glass (`kind:
   "glass"`, the default), a blur (`"blur"`) or the sidebar vibrancy that
   shows what is behind the window (`"sidebar"`, 1.12) filling its parent, as a
