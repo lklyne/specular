@@ -1685,3 +1685,47 @@ drag, and the changed sidebar scenarios. Tests named in the agents'
 reports that were not run against the old code:
 `the_stand_in_stays_until_the_mod_draws`, the queue and binding tests
 (new API), the CLI case.
+
+## Round four after the fifth review (2026-12-13)
+
+The fifth review (`native/runs/agent-tasks/astra-fourth-review.md`)
+asked for changes again. It found four of its five high findings
+resolved, one high and five medium defects left, no forbidden scope and
+no change to the 13 ticked boxes. It also corrected two claims in the
+section above, restated here.
+
+| Finding | Commits | What changed |
+|---|---|---|
+| a queued click could reach a reloaded mod | `404145a7` | a mark's owner is its copy and the view's entity id; reachability and delivery use one point |
+| the settle wait accepted failure | `e91f8580` | needs a frame begun after the input to finish painting; every timeout is printed and counted; a timeout does not fail the step |
+| rename routes | `e6e20e3f` | every route in both sidebars runs `BeginRename`; it shows the sidebar and unfolds the head and the project, or refuses; the request names the canvas |
+| Kit focus could not be asserted | `8a8bd4e7` | window-only `expect editing-in FIELD [TEXT]`, used in `kit/sidebar-rename` |
+| queue, held-button and trial-focus tests | `02180f3a` | two presses through the real queue; the button state is passed in; a copy drawn out of sight takes no focus |
+| legacy `--use` | `6ebc1e14`, `acdfe732` | the CLI reads a region-shaped layout as the app does, pinned by a test against the app's parser (dev dependency only) |
+| props fix did not recover a failed sidebar | `8f6f43b1`, `4f548b5a` | a failed copy retries when its props change; the window redraws for any trial; the source stamp hashes contents up to a budget |
+| api check on valid older mods | `9b66287a` | shadowed names are not counted; a doubtful stretch warns and does not spread; `?.(` is seen |
+| claims and tests | `20bc2902` | `shipped.sh` compares file, code and count with a baseline; the CLI case claims only the refusal; `AGENTS.md` agrees with the I/O rule; linked `mods/` and `layouts/` refused; test files split |
+
+Corrections to the section above. The rename routes were not unified by
+`062eabf5`: the app's own sidebar still handled double click and the
+menu apart, until `e6e20e3f`. The cause given for the intermittent Kit
+scenarios is a plausible mechanism, not an established one: whether the
+fixed 160 ms wait was the cause, and whether `d4f33d02` or `e91f8580`
+removes the failures, is unverified, since no window run has followed
+either.
+
+History. `02180f3a` carries the other agent's staged test-file moves, so
+between it and `20bc2902` the tree had no `set` tests. `6ebc1e14` made
+the CLI depend on `specular-interact` and failed the layer test until
+`acdfe732`. `e6e20e3f` alone fails two test lints, fixed in `02180f3a`.
+
+Verification at `acdfe732`, one agent alone: fmt and clippy clean;
+`cargo test --workspace` passes; `run.sh` 65; `run.sh --cli` 20, the real
+error log not newer than the marker; tsc exit 0; `shipped.sh` 99 as the
+baseline. No `run.sh --kit` scenario: the screen was still locked. The
+`run.sh --cef` temp change was made by reading and never run.
+
+Owed in a window, the machine left alone: all 65 under `--kit`; `tabs`
+and `page-properties` ten times each; `kit/mod-press`,
+`kit/sidebar-missing`, `kit/sidebar-broken` with their seeds;
+`kit/sidebar-rename` and `sidebar` under both sidebars.
