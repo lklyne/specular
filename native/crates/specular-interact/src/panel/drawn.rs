@@ -47,8 +47,9 @@ pub struct MarkClick {
 /// Who asks `control.press`, which decides what it may reach.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Caller {
-    /// The API, a script, the palette or a key: a model's control, or a
-    /// mark a mod draws.
+    /// The API, a script or the app's own palette: a model's control, or a
+    /// mark a mod draws. (A key bound to `control.press` builds the press
+    /// itself and reaches the models' controls only.)
     Outside,
     /// A mod's own script: a model's control only, never a mark, so no
     /// click a mod's handler asks for can lead to another click.

@@ -215,18 +215,49 @@ command is accepted: it takes effect just after the call returns, so read
 the state on the next render to see it (after `edit.select`, `selection`). A
 command that changes the canvas is one undo step. A control in a panel model
 is pressed with `run("control.press", { id })`, by the `id` beside it in the
-state. A button a mod draws is pressed the same way once it carries a
-`control` mark (see `Icon`): for an id no model has, the window clicks the
-mark where it is drawn and the button's own `on_click` runs. Only a mark
-drawn now, in view and under nothing that takes the click (a dialog's
-scrim, an open list), is reached, and with no window there are none. Any
-other id fails with `no control … is shown`, the ids there are and, after
-`mods draw:`, the marked buttons. The handler that click runs may not run
-the window's own commands (`app.quit`, `window.close`, …), as `specular
-run` may not. To check a button, give it `control: "<mod>.<name>"`, run
+state, from the models: nothing is clicked, even where a mod marks the same
+id. A mod's own `control.press` reaches only those: an id that only a mod's
+mark has is refused with `reaches the panels' controls only`, so a click
+handler that presses its own id cannot set off another click.
+
+From outside the mods (`specular run`, `POST /run`, a script's `run`) a
+button a mod draws is pressed the same way once it carries a
+`control` mark (see `Icon`). For an id no model has, the window clicks the
+mark and the button's own `on_click` runs:
+
+- A mark counts while it is drawn now: painted (not inside an `.invisible()`
+  box), its middle inside every clip, and under nothing that blocks the
+  mouse (a dialog's scrim, an open list, a drag held). With no window there
+  are none.
+- An id marked twice is its frontmost mark that counts, in what
+  `control.press` accepts and where the click lands.
+- The reply (`{ok: true}`) comes when the press is taken, before the
+  click. The window clicks after its next frame, one click a frame, in the
+  order taken, and only while it still draws exactly the marks the press
+  was taken against (by id, place, occurrence and the mod copy that drew
+  each) and nobody holds the pointer (a button down, a drag, a panel's edge
+  dragged). Otherwise the click is dropped and the app's log says why; the
+  caller is not told. Read the key the handler changes to know it ran.
+- At most 8 clicks wait; another press is refused until one is done.
+- The click is a move onto the mark's middle, a press, a release and a
+  move back, with nothing held: what shows only under a resting pointer is
+  not drawn before it, and nothing is held down.
+- The window cannot tell which element a click reaches, only that nothing
+  blocking the mouse covers the mark. Put the mark on the glyph inside the
+  button whose `on_click` you mean: a later sibling over it that takes
+  clicks, or a glyph whose button has no `on_click`, is still listed and
+  its click goes elsewhere or nowhere.
+- While the click and the hover it sets off are handled, the handler may
+  not run the window's own commands (`app.quit`, `window.close`, …), as
+  `specular run` may not. Work it defers (a timer, a promise) runs after,
+  outside that check.
+
+Any other id fails with `no control … is shown`, the ids there are and,
+after `mods draw:`, the marked buttons. To check a button, give it
+`control: "<mod>.<name>"`, run
 `specular run control.press '{"id":"<mod>.<name>"}'` and read the key its
 handler changes with `specular state <key>`. `commands()` lists
-them all; `notify(text, level)` writes a line to the app's log. The
+every command; `notify(text, level)` writes a line to the app's log. The
 commands:
 
 - **app**: `app.quit`, `app.open-space`, `app.open`, `app.save`, `app.settings`, `app.hide`, `app.hide-others`, `app.minimize`, `app.command-palette`
@@ -780,9 +811,12 @@ Elements a mod places but cannot draw itself, imported from `specular`:
   `inspect-tool`, or `{ shape: "ellipse" }` for a shape. Any other name
   draws an empty box: `specular mod check` reports it with the closest
   names, and the app's log warns once. `control` names the control it sits
-  on, so a scripted window run (`control NAME`, the app's own test
-  scripts) clicks the button where the mod drew it, whatever the name,
-  and `control.press` clicks it there when no panel model has the name. With
+  on. `control.press` from outside the mods clicks it where it is drawn
+  when no panel model has the name ("What a mod does" says when). The app's
+  own test scripts (`control NAME` in a window run) click the frontmost
+  mark of the name wherever it was laid out, covered or not; a name
+  starting `settings.`, and one with no mark, are pressed from the models,
+  and one the models lack either fails. With
   `hoverColor` (1.11) the glyph is drawn in that colour while the pointer
   is on the element given `.group(group)`, its button (on the glyph itself
   with no `group`). A host glyph does not take a `.hover()` colour from its
