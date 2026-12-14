@@ -42,6 +42,9 @@ pub(crate) struct Lexed {
     pub tokens: Vec<Token>,
     /// Each token's mark, by index.
     pub marks: Vec<Mark>,
+    /// Whether a line ends between each token and the one before, by
+    /// index: where a statement may end with no `;`.
+    pub breaks: Vec<bool>,
     /// Whether every comment, literal and `${}` it opened, read the one
     /// way it can be, was closed: when not, the lexer lost its place, and
     /// any of it may have been read wrongly.
@@ -52,8 +55,9 @@ mod fork;
 
 use self::fork::Slash;
 
-/// Keywords after which a `/` starts a regular expression, not a division.
-const BEFORE_REGEX: [&str; 14] = [
+/// Keywords after which a `/` starts a regular expression, not a division:
+/// the ones that take an operand after them.
+pub(super) const BEFORE_REGEX: [&str; 14] = [
     "return",
     "typeof",
     "instanceof",
@@ -75,6 +79,9 @@ struct Lexer<'s> {
     at: usize,
     out: Vec<Token>,
     marks: Vec<Mark>,
+    breaks: Vec<bool>,
+    /// Whether a line ended since the last token.
+    newline: bool,
     /// The `{` depth each open `${` was opened at.
     holes: Vec<usize>,
     depth: usize,
@@ -92,6 +99,8 @@ pub(crate) fn lex(source: &str) -> Lexed {
         at: 0,
         out: Vec::new(),
         marks: Vec::new(),
+        breaks: Vec::new(),
+        newline: false,
         holes: Vec::new(),
         depth: 0,
         whole: true,
@@ -102,12 +111,17 @@ pub(crate) fn lex(source: &str) -> Lexed {
     Lexed {
         tokens: lexer.out,
         marks: lexer.marks,
+        breaks: lexer.breaks,
         whole,
     }
 }
 
 fn starts_name(c: char) -> bool {
     c.is_alphabetic() || c == '_' || c == '$' || c == '#'
+}
+
+fn ends_line(c: char) -> bool {
+    matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}')
 }
 
 fn in_name(c: char) -> bool {
@@ -122,6 +136,7 @@ impl Lexer<'_> {
     fn emit(&mut self, token: Token) {
         self.out.push(token);
         self.marks.push(Mark::Sure);
+        self.breaks.push(std::mem::take(&mut self.newline));
     }
 
     fn run(&mut self) {
@@ -141,7 +156,10 @@ impl Lexer<'_> {
     fn skip_space(&mut self) {
         loop {
             match (self.peek(0), self.peek(1)) {
-                (Some(c), _) if c.is_whitespace() => self.at += 1,
+                (Some(c), _) if c.is_whitespace() => {
+                    self.newline |= ends_line(c);
+                    self.at += 1;
+                }
                 (Some('/'), Some('/')) => self.skip_line(),
                 (Some('/'), Some('*')) => self.skip_block(),
                 _ => return,
@@ -226,7 +244,10 @@ impl Lexer<'_> {
                     self.at += 2;
                     return;
                 }
-                Some(_) => self.at += 1,
+                Some(c) => {
+                    self.newline |= ends_line(c);
+                    self.at += 1;
+                }
             }
         }
     }

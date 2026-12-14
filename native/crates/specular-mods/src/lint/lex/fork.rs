@@ -43,6 +43,8 @@ impl Lexer<'_> {
             at: self.at,
             out: self.out.last().cloned().into_iter().collect(),
             marks: Vec::new(),
+            breaks: self.out.last().map(|_| false).into_iter().collect(),
+            newline: self.newline,
             holes: self.holes.clone(),
             depth: self.depth,
             whole: true,
@@ -83,16 +85,22 @@ impl Lexer<'_> {
             }
             behind.step();
         };
-        for token in division.out.into_iter().skip(1) {
+        let division_breaks = division.breaks.into_iter().skip(1);
+        for (token, line) in division.out.into_iter().skip(1).zip(division_breaks) {
             self.out.push(token);
             self.marks.push(Mark::Division);
+            self.breaks.push(line);
         }
         self.out.push(Token::Punct(';'));
         self.marks.push(Mark::Regex);
-        for token in regex.out.into_iter().skip(1) {
+        self.breaks.push(false);
+        let regex_breaks = regex.breaks.into_iter().skip(1);
+        for (token, line) in regex.out.into_iter().skip(1).zip(regex_breaks) {
             self.out.push(token);
             self.marks.push(Mark::Regex);
+            self.breaks.push(line);
         }
+        self.newline = division.newline;
         self.at = division.at;
         self.depth = division.depth;
         // Readings that never meet leave nothing open: what they read is

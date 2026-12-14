@@ -596,13 +596,16 @@ counts for nothing. In them it sees the names imported from `specular`
 keys of an object literal passed as the second (`chat.new-thread {id}` is
 1.3 though `chat.new-thread` is 1.2). A call where a parameter or a
 `let`, `const`, `function` or `class` of the same name hides the import is
-not counted. Some uses are a `warning:` line that does not fail the check:
-one where a name of the mod's own may hide the import (a `var`, a second
-declarator), one in the stretch after a `/` that may start a regular
-expression (after `)` or `}`), everything in a script with a comment or
-literal it cannot find the end of, and an import it cannot follow (a
-computed path, a file outside the mod's folder). It reads tokens, not the
-language, so it cannot see a name built at run time (`run(name)`,
+not counted, a later declarator or pattern in `const n = 1, { state } = o`
+included; an arrow's parameter hides it to the end of an expression body,
+which a line end can close. Some uses are a `warning:` line that does not
+fail the check: one where a name of the mod's own may hide the import (a
+`var`, a declarator after a comma when a block that is no function's body
+comes between it and its `const`), one in the stretch after a `/` that
+may start a regular expression (after `)` or `}`), everything in a
+script with a comment or literal it cannot find the end of, and an import
+it cannot follow (a computed path, a file outside the mod's folder). It
+reads tokens, not the language, so it cannot see a name built at run time (`run(name)`,
 `state(key)`), what a version added to a value or a key's fields
 (`hoverColor`, `draft`), or a `run` passed around under another name, and
 a shadowing it reads too widely (a `with`, an `eval`, a name a `for` head

@@ -108,7 +108,7 @@ pub(crate) fn read(lexed: &Lexed) -> Reading {
         .chain(reader.namespaces.keys())
         .map(String::as_str)
         .collect();
-    reader.shadows = Shadows::of(tokens, &lexed.marks, &locals);
+    reader.shadows = Shadows::of(lexed, &locals);
     for at in 0..tokens.len() {
         reader.use_at(at);
     }

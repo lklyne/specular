@@ -1,13 +1,16 @@
 //! Where a script's own names hide an import: a function's parameters, and
 //! what a block declares with `let`, `const`, `function`, `class` or a
-//! destructuring pattern, each over the block or function it belongs to.
-//! A use of the import's name there is no use of the import. What the
-//! reading cannot place for sure (a `var`, a second declarator, brackets
-//! that do not pair) only makes a use doubtful.
+//! destructuring pattern, each over the block or function it belongs to,
+//! and an expression-bodied arrow's parameter up to where its body ends
+//! (at a line end where a statement surely ends, too). A use of the
+//! import's name there is no use of the import. What the reading cannot
+//! place for sure (a `var`, a declarator after a comma whose statement
+//! may start after a block, brackets that do not pair) only makes a use
+//! doubtful.
 
 use std::collections::BTreeSet;
 
-use super::lex::{Mark, Token};
+use super::lex::{BEFORE_REGEX, Lexed, Mark, Token};
 
 /// Whether a name at a place is the script's own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,6 +47,12 @@ const CONDITIONS: [&str; 5] = ["if", "while", "for", "switch", "with"];
 /// Keywords a block follows directly.
 const BEFORE_BLOCK: [&str; 4] = ["else", "try", "finally", "do"];
 
+/// Keywords that start or go on with a statement that is no declaration.
+const STATEMENTS: [&str; 15] = [
+    "if", "else", "while", "do", "for", "switch", "case", "default", "try", "catch", "finally",
+    "with", "return", "throw", "break",
+];
+
 /// The tokens of a script that are its code, as the structure reads them.
 struct Code<'t> {
     tokens: &'t [Token],
@@ -53,17 +62,24 @@ struct Code<'t> {
     close: Vec<Option<usize>>,
     /// For each code token, the brackets open around it, outermost first.
     open: Vec<Vec<usize>>,
+    /// For each code token, whether a line ends just before it.
+    breaks: Vec<bool>,
     /// Whether every bracket closed the one it should.
     paired: bool,
 }
 
 impl<'t> Code<'t> {
-    fn new(tokens: &'t [Token], marks: &[Mark]) -> Self {
+    fn new(lexed: &'t Lexed) -> Self {
+        let tokens = &lexed.tokens;
         let at: Vec<usize> = (0..tokens.len())
-            .filter(|&index| marks.get(index) != Some(&Mark::Regex))
+            .filter(|&index| lexed.marks.get(index) != Some(&Mark::Regex))
+            .collect();
+        let breaks = (at.iter())
+            .map(|&index| lexed.breaks.get(index).copied().unwrap_or(false))
             .collect();
         let mut code = Self {
             tokens,
+            breaks,
             close: vec![None; at.len()],
             open: Vec::with_capacity(at.len()),
             at,
@@ -137,6 +153,36 @@ impl<'t> Code<'t> {
                 .is_some_and(|name| BEFORE_BLOCK.contains(&name))
     }
 
+    /// Whether the token at `k` can end an expression.
+    fn ends_expression(&self, k: usize) -> bool {
+        match self.token(k) {
+            Some(Token::Name(name)) => {
+                !(BEFORE_REGEX.contains(&name.as_str())
+                    || matches!(name.as_str(), "function" | "class" | "extends"))
+            }
+            Some(Token::Text(_) | Token::Other) => true,
+            Some(Token::Punct(c)) => matches!(c, ')' | ']' | '}'),
+            Some(Token::Template(_)) | None => false,
+        }
+    }
+
+    /// Whether a statement surely ends just before `k` with no `;`: a line
+    /// ends there, after a token that can end an expression, and the token
+    /// at `k` cannot go on with it.
+    fn line_ends_statement(&self, k: usize) -> bool {
+        let goes_on = match self.token(k) {
+            Some(Token::Name(name)) => matches!(name.as_str(), "in" | "instanceof"),
+
+            Some(Token::Punct(c @ ('+' | '-'))) => self.punct(k + 1) != Some(*c),
+            Some(Token::Punct('!')) => self.punct(k + 1) == Some('='),
+            Some(Token::Text(_) | Token::Other | Token::Punct('{' | '~')) => false,
+            Some(Token::Punct(_) | Token::Template(_)) | None => true,
+        };
+        self.breaks.get(k) == Some(&true)
+            && before(k).is_some_and(|b| self.ends_expression(b))
+            && !goes_on
+    }
+
     /// The last token of an arrow function's body starting at `k`.
     fn arrow_end(&self, k: usize) -> usize {
         if self.punct(k) == Some('{') {
@@ -144,6 +190,9 @@ impl<'t> Code<'t> {
         }
         let mut depth = 0usize;
         for at in k..self.at.len() {
+            if at > k && depth == 0 && self.line_ends_statement(at) {
+                return at - 1;
+            }
             match self.punct(at) {
                 Some('(' | '[' | '{') => depth += 1,
                 Some(',' | ';' | ')' | ']' | '}') if depth == 0 => return at.saturating_sub(1),
@@ -188,17 +237,100 @@ impl<'t> Code<'t> {
         None
     }
 
-    /// The `let`, `const` or `var` whose pattern `k` is in.
-    fn pattern_of(&self, k: usize) -> Option<&str> {
+    /// Whether the `{` at `k` is a function's body: after `=>`, or after
+    /// the parameters of a `function` or `function*`.
+    fn function_body(&self, k: usize) -> bool {
+        let Some(close) = before(k) else {
+            return false;
+        };
+        if self.punct(close) == Some('>') {
+            return before(close).is_some_and(|b| self.arrow(b));
+        }
+        if self.punct(close) != Some(')') {
+            return false;
+        }
+        let mut at = self.open[close].last().and_then(|&o| before(o));
+        if at
+            .and_then(|k| self.name(k))
+            .is_some_and(|n| n != "function")
+        {
+            at = at.and_then(before);
+        }
+        if at.and_then(|k| self.punct(k)) == Some('*') {
+            at = at.and_then(before);
+        }
+        at.and_then(|k| self.name(k)) == Some("function")
+    }
+
+    /// The `let`, `const` or `var` whose declarator list the `,` at
+    /// `comma` separates, and whether that is sure: unsure when the
+    /// statement may start after a block that is no function's body.
+    fn declarator(&self, comma: usize) -> Option<(&str, bool)> {
+        let depth = self.open[comma].len();
+        let mut sure = true;
+        let mut k = comma;
+        while let Some(b) = before(k) {
+            if self.open[b].len() < depth {
+                return None;
+            }
+            if self.open[b].len() == depth && self.line_ends_statement(k) {
+                return None;
+            }
+            k = b;
+            if self.open[k].len() > depth {
+                continue;
+            }
+            match (self.token(k), self.punct(k)) {
+                (Some(Token::Name(name)), _)
+                    if matches!(name.as_str(), "let" | "const" | "var") =>
+                {
+                    return Some((name, sure));
+                }
+                (Some(Token::Name(name)), _) if STATEMENTS.contains(&name.as_str()) => return None,
+                (_, Some(';')) => return None,
+                (_, Some('{')) if self.block(k) && !self.function_body(k) => sure = false,
+                _ => {}
+            }
+        }
+        None
+    }
+
+    /// Whether the name at `k` follows a `,` as a declarator's would: an
+    /// `=`, a `,`, a `;`, a `}` or a line end comes after it.
+    fn listed(&self, k: usize) -> bool {
+        before(k).and_then(|b| self.punct(b)) == Some(',')
+            && (self.assign(k + 1)
+                || matches!(self.punct(k + 1), Some(',' | ';' | '}'))
+                || self.breaks.get(k + 1).is_none_or(|line| *line))
+    }
+
+    /// The `let`, `const` or `var` that declares what starts at `k`, a
+    /// name or a pattern's bracket, when it starts a declarator.
+    fn declares(&self, k: usize) -> Option<(&str, bool)> {
+        let b = before(k)?;
+        match (self.name(b), self.punct(b)) {
+            (Some(keyword @ ("let" | "const" | "var")), _) => Some((keyword, true)),
+            (_, Some(',')) => self.declarator(b),
+            _ => None,
+        }
+    }
+
+    /// The `let`, `const` or `var` whose declarator `k` is or whose
+    /// pattern it is in, and whether that is sure.
+    fn pattern_of(&self, k: usize) -> Option<(&str, bool)> {
+        if self.listed(k)
+            && let Some(found) = self.declares(k)
+        {
+            return Some(found);
+        }
         for &o in self.open[k].iter().rev() {
             match self.punct(o) {
                 Some('[') => {}
                 Some('{') if !self.block(o) => {}
                 _ => return None,
             }
-            let keyword = before(o).and_then(|b| self.name(b));
-            if let Some(keyword @ ("let" | "const" | "var")) = keyword {
-                return Some(keyword);
+            if let Some(found) = self.declares(o) {
+                return Some(found);
             }
         }
         None
@@ -207,8 +339,8 @@ impl<'t> Code<'t> {
 
 impl Shadows {
     /// The script's own declarations of `names` in `tokens`.
-    pub(crate) fn of(tokens: &[Token], marks: &[Mark], names: &BTreeSet<&str>) -> Self {
-        let code = Code::new(tokens, marks);
+    pub(crate) fn of(lexed: &Lexed, names: &BTreeSet<&str>) -> Self {
+        let code = Code::new(lexed);
         let last = code.at.len().saturating_sub(1);
         let mut declared = Vec::new();
         for k in 0..code.at.len() {
@@ -222,17 +354,14 @@ impl Shadows {
                 _ if code.arrow(k + 1) && code.punct(k.wrapping_sub(1)) != Some('.') => {
                     Some(((k, code.arrow_end(k + 3)), true))
                 }
-                _ if code.binds(k) => match (code.parameters(k), code.pattern_of(k)) {
-                    (Some(function), _) => Some((function, true)),
-                    (None, Some("var")) => Some(((0, last), false)),
-                    (None, Some(_)) => Some((code.around(k), true)),
-                    (None, None)
-                        if code.punct(k.wrapping_sub(1)) == Some(',') && code.assign(k + 1) =>
-                    {
-                        Some((code.around(k), false))
+                _ if code.binds(k) || code.listed(k) => {
+                    match (code.parameters(k), code.pattern_of(k)) {
+                        (Some(function), _) => Some((function, true)),
+                        (None, Some(("var", _))) => Some(((0, last), false)),
+                        (None, Some((_, sure))) => Some((code.around(k), sure)),
+                        (None, None) => None,
                     }
-                    (None, None) => None,
-                },
+                }
                 _ => None,
             };
             if let Some(((from, to), sure)) = scope {

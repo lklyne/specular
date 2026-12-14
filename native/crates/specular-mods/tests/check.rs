@@ -156,6 +156,129 @@ const SCOPE: &str = "declares api 1.2, may use the `projects` key from 1.7: seen
 /// problems and the warnings the check gives.
 type Case<'a> = (&'a str, &'a str, &'a str, &'a [&'a str], &'a [&'a str]);
 
+/// The places a use can sit, as cases for the test below.
+const SURE: [Case<'static>; 16] = [
+    (
+        "a parameter",
+        "function label(state) { return state(\"projects\"); }",
+        "",
+        &[],
+        &[],
+    ),
+    (
+        "an arrow's parameter, and a destructured one",
+        "const a = state => state(\"projects\");\n\
+         const b = ({ state }) => state(\"projects\");",
+        "",
+        &[],
+        &[],
+    ),
+    (
+        "a block's own const, and a use outside it",
+        "function f() { const state = (key) => key; return state(\"projects\"); }",
+        "state(`chat/thread/${1}`);",
+        &[THREAD],
+        &[],
+    ),
+    (
+        "a var, which the reading does not place",
+        "function f() { var state = (key) => key; return state(\"projects\"); }",
+        "",
+        &[],
+        &[SCOPE],
+    ),
+    (
+        "a regular expression after a block",
+        "",
+        "if (true) {} /state(\"projects\")/.test(\"q\");",
+        &[],
+        &[SLASH],
+    ),
+    (
+        "an optional call",
+        "",
+        "state?.(\"projects\");",
+        &[PROJECTS],
+        &[],
+    ),
+    (
+        "a sure use before a doubtful stretch",
+        "",
+        "state(\"projects\"); if (true) {} /'/.test(\"q\");",
+        &[PROJECTS],
+        &[],
+    ),
+    (
+        "a sure use on the line after a doubtful stretch",
+        "",
+        "if (true) {} /'/.test(\"q\");\nstate(\"projects\");",
+        &[PROJECTS],
+        &[],
+    ),
+    (
+        "a later declarator's pattern, called optionally and plainly",
+        "function a(o) { const n = 1, { state } = o; return state?.(\"projects\"); }\n\
+         function b(o) { let n = 1, { state } = o; return state(\"projects\"); }",
+        "",
+        &[],
+        &[],
+    ),
+    (
+        "a later declarator renamed, in an array, with a default, on its own line",
+        "function a(o) { const n = 1, { x: state } = o; return state(\"projects\"); }\n\
+         function b(o) { let n = 1, [state] = o; return state(\"projects\"); }\n\
+         function c(o) { const n = () => {}, [{ state = n }] = o; return state(\"projects\"); }\n\
+         function d(o) { const n = 1,\n  { y: { state } } = o\n  return state(\"projects\"); }",
+        "",
+        &[],
+        &[],
+    ),
+    (
+        "a later plain declarator, with and without a value",
+        "function a(o) { let n = 1, state = o; return state(\"projects\"); }\n\
+         function b(o) { let n, state; return state(\"projects\"); }",
+        "",
+        &[],
+        &[],
+    ),
+    (
+        "a later declarator of a var",
+        "function a(o) { var n = 1, { state } = o; return state(\"projects\"); }",
+        "",
+        &[],
+        &[SCOPE],
+    ),
+    (
+        "a comma in a statement after one a line ended",
+        "function f() { let x = 1\n  x = 2, { state } = {}\n  return state(\"projects\"); }",
+        "",
+        &[PROJECTS],
+        &[],
+    ),
+    (
+        "a use on the line after an arrow's body",
+        "const format = state => state.label\nstate(\"projects\")",
+        "",
+        &[PROJECTS],
+        &[],
+    ),
+    (
+        "an arrow's body going on to the next line",
+        "const call = state => state\n  (\"projects\");\n\
+         const sum = (state) => 1 +\n  state(\"projects\");",
+        "",
+        &[],
+        &[],
+    ),
+    (
+        "a use one reading of a doubtful stretch hides in a string",
+        "",
+        "if (true) {} /'/.test(state(\"projects\"));",
+        &[],
+        &[SLASH],
+    ),
+];
+
 /// Each place a use can sit, and what the check makes of it: a problem
 /// only where the reading is sure it is code that calls the import, a
 /// warning where a `/` may start a regular expression or a name of the
@@ -165,73 +288,7 @@ fn a_use_is_a_problem_only_where_the_reading_is_sure(cx: &mut TestAppContext) {
     let mods = scratch("sure");
     let window = cx.add_window(|_, _| gpui::Empty);
     let mut vcx = VisualTestContext::from_window(*window, cx);
-    let cases: [Case<'_>; 9] = [
-        (
-            "a parameter",
-            "function label(state) { return state(\"projects\"); }",
-            "",
-            &[],
-            &[],
-        ),
-        (
-            "an arrow's parameter, and a destructured one",
-            "const a = state => state(\"projects\");\n\
-             const b = ({ state }) => state(\"projects\");",
-            "",
-            &[],
-            &[],
-        ),
-        (
-            "a block's own const, and a use outside it",
-            "function f() { const state = (key) => key; return state(\"projects\"); }",
-            "state(`chat/thread/${1}`);",
-            &[THREAD],
-            &[],
-        ),
-        (
-            "a var, which the reading does not place",
-            "function f() { var state = (key) => key; return state(\"projects\"); }",
-            "",
-            &[],
-            &[SCOPE],
-        ),
-        (
-            "a regular expression after a block",
-            "",
-            "if (true) {} /state(\"projects\")/.test(\"q\");",
-            &[],
-            &[SLASH],
-        ),
-        (
-            "an optional call",
-            "",
-            "state?.(\"projects\");",
-            &[PROJECTS],
-            &[],
-        ),
-        (
-            "a sure use before a doubtful stretch",
-            "",
-            "state(\"projects\"); if (true) {} /'/.test(\"q\");",
-            &[PROJECTS],
-            &[],
-        ),
-        (
-            "a sure use on the line after a doubtful stretch",
-            "",
-            "if (true) {} /'/.test(\"q\");\nstate(\"projects\");",
-            &[PROJECTS],
-            &[],
-        ),
-        (
-            "a use one reading of a doubtful stretch hides in a string",
-            "",
-            "if (true) {} /'/.test(state(\"projects\"));",
-            &[],
-            &[SLASH],
-        ),
-    ];
-    for (at, (case, top, body, problems, warnings)) in cases.into_iter().enumerate() {
+    for (at, (case, top, body, problems, warnings)) in SURE.into_iter().enumerate() {
         let main = format!(
             "{VIEW}import {{ state }} from \"specular\";\n{top}\n\
              export default class S extends View {{ render() {{ {body}\nreturn div(); }} }}\n"
