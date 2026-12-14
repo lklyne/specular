@@ -271,6 +271,8 @@ pub(crate) fn run_from_env(window: AnyWindowHandle, cx: &mut App) {
                 return;
             }
             if quits {
+                settles.report();
+                crate::resize_trace::flush();
                 return;
             }
             if !quiet {
