@@ -73,6 +73,8 @@ use gpui_kit::{
 };
 use specular_interact::ToolsPlace;
 
+#[cfg(test)]
+pub(crate) use self::asks::deliver_next;
 pub(crate) use self::chat::{composer_box, paste};
 pub(crate) use self::control_run::{CanvasFocus, focus_canvas, give_back_keys, in_text_field, run};
 pub(crate) use self::field::{

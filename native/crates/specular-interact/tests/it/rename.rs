@@ -3,6 +3,12 @@
 //! sidebar can show it, and the field a shell is asked to give the keys
 //! is the canvas's, for as long as the edit is that canvas's.
 
+#![expect(
+    clippy::panic,
+    clippy::expect_used,
+    reason = "a test fails by panicking"
+)]
+
 use serde_json::{Value, json};
 use specular_core::Camera;
 use specular_doc::Document;
@@ -114,7 +120,7 @@ fn every_route_reveals_the_row_under_a_folded_head_and_project() {
         assert!(!model.canvases_head.folded, "{route}: the head unfolds");
         let unfolded = (model.projects.iter()).all(|project| project.id != site || !project.folded);
         assert!(unfolded, "{route}: the project unfolds");
-        assert_eq!(asked(&mut app), [field.clone()], "{route}");
+        assert_eq!(asked(&mut app), std::slice::from_ref(&field), "{route}");
         assert_eq!(renaming_field(app.app()), Some(field.clone()), "{route}");
         assert_eq!(app.editing_text(), "Two", "{route}");
         app.assert_undo_returns_to_start();

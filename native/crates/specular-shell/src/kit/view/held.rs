@@ -7,11 +7,12 @@
 use gpui_kit::App;
 use objc2::{class, msg_send};
 
-/// Why the pointer is taken now, if it is: `chat_edge` and `canvas` are
-/// the root view's own captures, the right panel's edge and a press on
-/// the canvas.
-pub(crate) fn held(chat_edge: bool, canvas: bool, cx: &App) -> Option<&'static str> {
-    if buttons_down() {
+/// Why the pointer is taken now, if it is: `buttons` is whether a mouse
+/// button is down ([`buttons_down`] reads the system's), and `chat_edge`
+/// and `canvas` are the root view's own captures, the right panel's edge
+/// and a press on the canvas.
+pub(crate) fn held(buttons: bool, chat_edge: bool, canvas: bool, cx: &App) -> Option<&'static str> {
+    if buttons {
         Some("a mouse button is held down")
     } else if cx.has_active_drag() {
         Some("a drag is held")
@@ -25,7 +26,7 @@ pub(crate) fn held(chat_edge: bool, canvas: bool, cx: &App) -> Option<&'static s
 }
 
 /// Whether any mouse button is down now, wherever the press began.
-fn buttons_down() -> bool {
+pub(crate) fn buttons_down() -> bool {
     // SAFETY: `pressedMouseButtons` is a class method of `NSEvent` that
     // takes nothing and returns an `NSUInteger`.
     let pressed: usize = unsafe { msg_send![class!(NSEvent), pressedMouseButtons] };

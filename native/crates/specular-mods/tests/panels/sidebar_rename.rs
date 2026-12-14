@@ -45,6 +45,17 @@ fn double_click_until(loaded: &mut Loaded, wanted: &str) -> Vec<String> {
     loaded.runs()
 }
 
+/// The two projects of [`app_with_projects`], with the canvas the space
+/// opened as the start the ending undo check compares with: a rename is
+/// no edit of it.
+fn projects() -> TestApp {
+    let mut app = app_with_projects();
+    let opened = app.document().clone();
+    app.open(opened);
+    app.take_effects();
+    app
+}
+
 fn begin(app: &mut TestApp) {
     let canvas = Some(CanvasId::new("c2"));
     app.act(Action::Canvas(CanvasAction::BeginRename(canvas)));
@@ -70,7 +81,7 @@ fn a_double_click_on_a_canvas_begins_its_rename_in_the_row(cx: &mut TestAppConte
 /// after Return and the old one after Escape.
 #[gpui::test]
 fn the_row_holds_the_name_field_until_it_closes(cx: &mut TestAppContext) {
-    let mut app = app_with_projects();
+    let mut app = projects();
     let mut loaded = Loaded::new(&app, "sidebar", json!({}), SIZE, cx);
     let at_rest = loaded.tree();
     assert!(!at_rest.contains(FIELD), "{at_rest}");
@@ -103,6 +114,7 @@ fn the_row_holds_the_name_field_until_it_closes(cx: &mut TestAppContext) {
     let kept = loaded.tree();
     assert!(!kept.contains(FIELD), "{kept}");
     assert!(kept.contains("\"Plans\""), "the new name: {kept}");
+    app.assert_undo_returns_to_start();
 }
 
 /// A way to begin a rename.
@@ -122,7 +134,7 @@ fn the_name_field_pressed_by_name_is_the_same_rename(cx: &mut TestAppContext) {
         }),
     ];
     for (route, rename) in routes {
-        let mut app = app_with_projects();
+        let mut app = projects();
         let project = Project::folder("/work/site").id;
         app.act(Action::Sidebar(SidebarAction::Project(project)));
         app.take_effects();
@@ -145,5 +157,6 @@ fn the_name_field_pressed_by_name_is_the_same_rename(cx: &mut TestAppContext) {
             drawn.contains(FIELD),
             "{route}: the row, unfolded, holds the field: {drawn}"
         );
+        app.assert_undo_returns_to_start();
     }
 }

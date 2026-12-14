@@ -217,3 +217,31 @@ fn clicks_on_marks_wait_in_order_and_a_press_past_the_queue_is_refused() {
     assert!(matches!(press(&app), Ok(Run::Action(Action::ClickMark(_)))));
     app.assert_undo_returns_to_start();
 }
+
+/// Presses on two different marks are asked of the window in the order
+/// they were taken, each with its own name, the marks drawn then and a
+/// later ticket. (The window delivers them in that order:
+/// `kit/mods/press/tests/queue.rs`.)
+#[test]
+fn presses_on_different_marks_are_asked_in_the_order_taken() {
+    let mut app = TestApp::empty();
+    app.send(drawn(3, &["probe.go", "probe.stop"]));
+    let mut asked = Vec::new();
+    for id in ["probe.stop", "probe.go"] {
+        let pressed = run_named(app.app(), "control.press", &json!({ "id": id }));
+        let Ok(Run::Action(action)) = pressed else {
+            panic!("{id}: {pressed:?}");
+        };
+        app.act(action);
+        for effect in app.take_effects() {
+            if let Effect::ClickControl(click) = effect {
+                asked.push((click.id.as_str().to_owned(), click.generation, click.ticket));
+            }
+        }
+    }
+    let names: Vec<&str> = asked.iter().map(|(id, ..)| id.as_str()).collect();
+    assert_eq!(names, ["probe.stop", "probe.go"]);
+    assert!(asked.iter().all(|(_, generation, _)| *generation == 3));
+    assert!(asked[0].2 < asked[1].2, "{asked:?}");
+    app.assert_undo_returns_to_start();
+}

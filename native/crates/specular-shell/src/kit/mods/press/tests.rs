@@ -1,21 +1,23 @@
 //! A click `control.press` delivers lands on the mark its press was taken
 //! against, or on nothing.
 
+mod queue;
+
 use std::cell::RefCell;
+use std::collections::VecDeque;
 use std::rc::Rc;
 
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
-    AnyElement, AppContext as _, Context, InteractiveElement as _, IntoElement, Modifiers,
-    MouseButton, MouseDownEvent, MouseMoveEvent, ParentElement as _, PlatformInput, Render,
-    StatefulInteractiveElement as _, Styled as _, TestAppContext, Window, WindowHandle, base::Root,
-    div, point, px,
+    AnyElement, AppContext as _, Context, InteractiveElement as _, IntoElement, ParentElement as _,
+    Render, StatefulInteractiveElement as _, Styled as _, TestAppContext, Window, WindowHandle,
+    base::Root, div, px,
 };
 use specular_interact::{ControlId, MarkClick};
 
 use super::{TOLD, click, pressing, publish};
 use crate::mods::owner::owned;
-use crate::view::{begin_marks, mod_mark, pointer_held};
+use crate::view::{begin_marks, deliver_next, mod_mark, pointer_held};
 
 thread_local! {
     /// The buttons clicked, by label, in order.
@@ -30,14 +32,21 @@ pub(super) const NOTHING: [&str; 0] = [];
 
 type Draw = Rc<dyn Fn() -> AnyElement>;
 
-/// A window drawing whatever `draw` holds now.
+/// The clicks waiting for the window, as `control.press` leaves them.
+type Queue = Rc<RefCell<VecDeque<MarkClick>>>;
+
+/// A window drawing whatever `draw` holds now, delivering a click from
+/// `queue` after each frame as the root view does.
 struct Host {
     draw: Rc<RefCell<Draw>>,
+    queue: Queue,
 }
 
 impl Render for Host {
-    fn render(&mut self, _: &mut Window, _: &mut Context<'_, Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         begin_marks();
+        let held = |cx: &gpui_kit::App| pointer_held(false, false, false, cx);
+        deliver_next(&self.queue, held, window, cx);
         let draw = self.draw.borrow().clone();
         div().size_full().relative().child(draw())
     }
@@ -58,20 +67,30 @@ pub(super) fn button(label: &'static str, mark: &str, x: f32) -> gpui_kit::State
 pub(super) struct Opened {
     pub(super) window: WindowHandle<Root>,
     draw: Rc<RefCell<Draw>>,
+    /// The window's clicks waiting to be delivered.
+    pub(super) queue: Queue,
 }
 
 pub(super) fn open(cx: &mut TestAppContext, draw: impl Fn() -> AnyElement + 'static) -> Opened {
     cx.update(gpui_kit::init);
     let draw: Rc<RefCell<Draw>> = Rc::new(RefCell::new(Rc::new(draw)));
-    let held = Rc::clone(&draw);
+    let queue = Queue::default();
+    let (held, waiting) = (Rc::clone(&draw), Rc::clone(&queue));
     let window = cx.update(|cx| {
         let (window, _) = gpui_kit::open_window(gpui_kit::WindowOptions::default(), cx, |_, cx| {
-            cx.new(|_| Host { draw: held })
+            cx.new(|_| Host {
+                draw: held,
+                queue: waiting,
+            })
         })
         .expect("a test window");
         window.downcast::<Root>().expect("the Kit's root")
     });
-    let opened = Opened { window, draw };
+    let opened = Opened {
+        window,
+        draw,
+        queue,
+    };
     opened.frame(cx);
     opened
 }
@@ -110,6 +129,18 @@ impl Opened {
         id: &str,
         generation: u64,
     ) -> Vec<&'static str> {
+        self.click_held(cx, id, generation, false)
+    }
+
+    /// [`click`](Self::click) with a mouse button down or not, as the
+    /// system would say.
+    pub(super) fn click_held(
+        &self,
+        cx: &mut TestAppContext,
+        id: &str,
+        generation: u64,
+        buttons: bool,
+    ) -> Vec<&'static str> {
         CLICKED.with_borrow_mut(Vec::clear);
         let asked = MarkClick {
             id: ControlId::from(id.to_owned()),
@@ -117,11 +148,16 @@ impl Opened {
             ticket: 1,
         };
         cx.update_window(self.window.into(), |_, window, cx| {
-            let held = pointer_held(false, false, cx);
+            let held = pointer_held(buttons, false, false, cx);
             click(&asked, held, window, cx);
         })
         .expect("the window");
         cx.run_until_parked();
+        CLICKED.with_borrow(Clone::clone)
+    }
+
+    /// The labels clicked since [`click`](Self::click) last cleared them.
+    pub(super) fn clicked() -> Vec<&'static str> {
         CLICKED.with_borrow(Clone::clone)
     }
 }
@@ -338,60 +374,4 @@ fn a_mark_is_drawn_only_painted_in_view_and_uncovered(cx: &mut TestAppContext) {
     let (generation, names) = opened.publish(cx);
     assert_eq!(names, ["a.shown"]);
     assert_eq!(opened.click(cx, "a.hidden", generation), NOTHING);
-}
-
-/// What a drag shows under the pointer.
-struct Ghost;
-
-impl Render for Ghost {
-    fn render(&mut self, _: &mut Window, _: &mut Context<'_, Self>) -> impl IntoElement {
-        div()
-    }
-}
-
-/// A drag held in the window, begun after the press was taken, keeps the
-/// click from being delivered: its move would carry the drag along and its
-/// release would end it.
-#[gpui_kit::test]
-fn no_click_is_delivered_while_a_drag_is_held(cx: &mut TestAppContext) {
-    let opened = open(cx, || {
-        div()
-            .size_full()
-            .child(button("go", "a.go", 0.0))
-            .child(
-                div()
-                    .id("handle")
-                    .absolute()
-                    .left(px(100.0))
-                    .top(px(100.0))
-                    .size(px(40.0))
-                    .on_drag(1_u32, |_, _, _, cx| cx.new(|_| Ghost)),
-            )
-            .into_any_element()
-    });
-    let (generation, _) = opened.publish(cx);
-    let (from, to) = (point(px(110.0), px(110.0)), point(px(130.0), px(130.0)));
-    cx.update_window(opened.window.into(), |_, window, cx| {
-        window.dispatch_event(
-            PlatformInput::MouseDown(MouseDownEvent {
-                button: MouseButton::Left,
-                position: from,
-                modifiers: Modifiers::default(),
-                click_count: 1,
-                first_mouse: false,
-            }),
-            cx,
-        );
-        window.dispatch_event(
-            PlatformInput::MouseMove(MouseMoveEvent {
-                position: to,
-                pressed_button: Some(MouseButton::Left),
-                modifiers: Modifiers::default(),
-            }),
-            cx,
-        );
-    })
-    .expect("the window");
-    assert!(cx.update(|cx| cx.has_active_drag()), "the drag began");
-    assert_eq!(opened.click(cx, "a.go", generation), NOTHING);
 }
