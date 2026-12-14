@@ -188,12 +188,15 @@ impl Canvas {
     }
 
     /// Whether the window shows the app as it is now: the models were read
-    /// since the app last changed, nothing asked of the window is waiting,
-    /// and the last frame GPUI painted began after the models last changed
-    /// and after GPUI was last woken.
+    /// since the app last changed, a render took up what effects asked of
+    /// the window and no `control.press` click is left in its queue (the
+    /// one a frame takes is delivered straight after that frame), and the
+    /// last frame GPUI painted began after the models last changed and
+    /// after GPUI was last woken.
     pub(crate) fn drawn(&self) -> bool {
         !self.stale
             && !self.asks.changed.get()
+            && self.asks.clicks.borrow().is_empty()
             && self.draws.drawn == (self.draws.woken, self.draws.read)
     }
 }
