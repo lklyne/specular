@@ -10,16 +10,16 @@ pub enum DeviceArt {
     GooglePixel9,
     /// `google-pixel-9-pro-xl`.
     GooglePixel9ProXl,
-    /// `ipad-air-4`.
-    IpadAir4,
+    /// `ipad-air-11-m2`.
+    IpadAir11M2,
+    /// `ipad-air-13-m2`.
+    IpadAir13M2,
     /// `ipad-mini`.
     IpadMini,
     /// `ipad-pro-11-inches-m4`.
     IpadPro11InchesM4,
     /// `ipad-pro-11inches`.
     IpadPro11inches,
-    /// `ipad-pro-12inches-gen4`.
-    IpadPro12inchesGen4,
     /// `ipad-pro-13-inches-m4`.
     IpadPro13InchesM4,
     /// `iphone-13`.
@@ -34,6 +34,10 @@ pub enum DeviceArt {
     Iphone16ProMax,
     /// `iphone-air`.
     IphoneAir,
+    /// `iphone-duo-cover`.
+    IphoneDuoCover,
+    /// `iphone-duo-open`.
+    IphoneDuoOpen,
     /// `iphone-se`.
     IphoneSe,
     /// `macbook-pro`.
@@ -44,14 +48,14 @@ pub enum DeviceArt {
 
 impl DeviceArt {
     /// Every drawing.
-    pub(crate) const ALL: [Self; 17] = [
+    pub(crate) const ALL: [Self; 19] = [
         Self::GooglePixel9,
         Self::GooglePixel9ProXl,
-        Self::IpadAir4,
+        Self::IpadAir11M2,
+        Self::IpadAir13M2,
         Self::IpadMini,
         Self::IpadPro11InchesM4,
         Self::IpadPro11inches,
-        Self::IpadPro12inchesGen4,
         Self::IpadPro13InchesM4,
         Self::Iphone13,
         Self::Iphone16,
@@ -59,6 +63,8 @@ impl DeviceArt {
         Self::Iphone16Pro,
         Self::Iphone16ProMax,
         Self::IphoneAir,
+        Self::IphoneDuoCover,
+        Self::IphoneDuoOpen,
         Self::IphoneSe,
         Self::MacbookPro,
         Self::SamsungGalaxyS25,
@@ -79,8 +85,10 @@ impl DeviceArt {
             "galaxy-s25" => Some(Self::SamsungGalaxyS25),
             "ipad-pro-13" => Some(Self::IpadPro13InchesM4),
             "ipad-pro-11-m4" => Some(Self::IpadPro11InchesM4),
-            "ipad-pro-129" => Some(Self::IpadPro12inchesGen4),
-            "ipad-air-11" => Some(Self::IpadAir4),
+            "ipad-pro-129" => Some(Self::IpadAir13M2),
+            "ipad-air-11" => Some(Self::IpadAir11M2),
+            "iphone-duo-cover" => Some(Self::IphoneDuoCover),
+            "iphone-duo-open" => Some(Self::IphoneDuoOpen),
             "ipad-mini" => Some(Self::IpadMini),
             "ipad-pro-11" => Some(Self::IpadPro11inches),
             "laptop" => Some(Self::MacbookPro),
@@ -92,11 +100,11 @@ impl DeviceArt {
     pub(crate) const fn is_tablet(self) -> bool {
         matches!(
             self,
-            Self::IpadAir4
+            Self::IpadAir11M2
+                | Self::IpadAir13M2
                 | Self::IpadMini
                 | Self::IpadPro11InchesM4
                 | Self::IpadPro11inches
-                | Self::IpadPro12inchesGen4
                 | Self::IpadPro13InchesM4
         )
     }
@@ -110,6 +118,10 @@ impl DeviceArt {
     /// The name the drawing in `color` is asked for by, where a file
     /// entity's image is asked for by its path. It is no path: the shell
     /// holds the drawings. A device with no light drawing is dark in both.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "a generated table, two rows a drawing"
+    )]
     pub const fn asset(self, color: DeviceFrameColor) -> &'static str {
         match (self, color) {
             (Self::GooglePixel9, DeviceFrameColor::Dark) => {
@@ -124,9 +136,17 @@ impl DeviceArt {
             (Self::GooglePixel9ProXl, DeviceFrameColor::Light) => {
                 "specular-device-frame:google-pixel-9-pro-xl-light.svg"
             }
-            (Self::IpadAir4, DeviceFrameColor::Dark) => "specular-device-frame:ipad-air-4.svg",
-            (Self::IpadAir4, DeviceFrameColor::Light) => {
-                "specular-device-frame:ipad-air-4-light.svg"
+            (Self::IpadAir11M2, DeviceFrameColor::Dark) => {
+                "specular-device-frame:ipad-air-11-m2.svg"
+            }
+            (Self::IpadAir11M2, DeviceFrameColor::Light) => {
+                "specular-device-frame:ipad-air-11-m2-light.svg"
+            }
+            (Self::IpadAir13M2, DeviceFrameColor::Dark) => {
+                "specular-device-frame:ipad-air-13-m2.svg"
+            }
+            (Self::IpadAir13M2, DeviceFrameColor::Light) => {
+                "specular-device-frame:ipad-air-13-m2-light.svg"
             }
             (Self::IpadMini, DeviceFrameColor::Dark) => "specular-device-frame:ipad-mini.svg",
             (Self::IpadMini, DeviceFrameColor::Light) => {
@@ -143,12 +163,6 @@ impl DeviceArt {
             }
             (Self::IpadPro11inches, DeviceFrameColor::Light) => {
                 "specular-device-frame:ipad-pro-11inches-light.svg"
-            }
-            (Self::IpadPro12inchesGen4, DeviceFrameColor::Dark) => {
-                "specular-device-frame:ipad-pro-12inches-gen4.svg"
-            }
-            (Self::IpadPro12inchesGen4, DeviceFrameColor::Light) => {
-                "specular-device-frame:ipad-pro-12inches-gen4-light.svg"
             }
             (Self::IpadPro13InchesM4, DeviceFrameColor::Dark) => {
                 "specular-device-frame:ipad-pro-13-inches-m4.svg"
@@ -185,6 +199,18 @@ impl DeviceArt {
             (Self::IphoneAir, DeviceFrameColor::Dark) => "specular-device-frame:iphone-air.svg",
             (Self::IphoneAir, DeviceFrameColor::Light) => {
                 "specular-device-frame:iphone-air-light.svg"
+            }
+            (Self::IphoneDuoCover, DeviceFrameColor::Dark) => {
+                "specular-device-frame:iphone-duo-cover.svg"
+            }
+            (Self::IphoneDuoCover, DeviceFrameColor::Light) => {
+                "specular-device-frame:iphone-duo-cover-light.svg"
+            }
+            (Self::IphoneDuoOpen, DeviceFrameColor::Dark) => {
+                "specular-device-frame:iphone-duo-open.svg"
+            }
+            (Self::IphoneDuoOpen, DeviceFrameColor::Light) => {
+                "specular-device-frame:iphone-duo-open-light.svg"
             }
             (Self::IphoneSe, DeviceFrameColor::Dark) => "specular-device-frame:iphone-se.svg",
             (Self::IphoneSe, DeviceFrameColor::Light) => {
@@ -227,13 +253,22 @@ impl DeviceArt {
                 body_size: (782.0, 1663.0),
                 body_corner_radius: 125.0,
             },
-            Self::IpadAir4 => ArtGeometry {
-                frame: (1811.0, 2509.0),
+            Self::IpadAir11M2 => ArtGeometry {
+                frame: (1811.0, 2510.5528),
                 screen_origin: (105.711, 111.275),
-                screen_size: (1594.009, 2292.265),
+                screen_size: (1594.009, 2293.818),
                 screen_corner_radius: 36.16,
                 body_origin: (0.0, 5.564),
-                body_size: (1805.44, 2503.436),
+                body_size: (1805.44, 2504.989),
+                body_corner_radius: 127.97,
+            },
+            Self::IpadAir13M2 => ArtGeometry {
+                frame: (2207.5583, 2872.1207),
+                screen_origin: (105.711, 111.275),
+                screen_size: (1990.567, 2655.386),
+                screen_corner_radius: 36.16,
+                body_origin: (0.0, 5.564),
+                body_size: (2201.998, 2866.557),
                 body_corner_radius: 127.97,
             },
             Self::IpadMini => ArtGeometry {
@@ -262,15 +297,6 @@ impl DeviceArt {
                 body_origin: (0.0, 5.349),
                 body_size: (1735.65, 2406.651),
                 body_corner_radius: 123.02,
-            },
-            Self::IpadPro12inchesGen4 => ArtGeometry {
-                frame: (1849.0, 2424.0),
-                screen_origin: (77.746, 93.794),
-                screen_size: (1689.094, 2253.226),
-                screen_corner_radius: 33.66,
-                body_origin: (0.603, 17.26),
-                body_size: (1842.384, 2406.3),
-                body_corner_radius: 108.94,
             },
             Self::IpadPro13InchesM4 => ArtGeometry {
                 frame: (1122.0, 1466.0),
@@ -333,6 +359,24 @@ impl DeviceArt {
                 screen_corner_radius: 123.95,
                 body_origin: (5.331, 0.0),
                 body_size: (898.323, 1881.946),
+                body_corner_radius: 153.28,
+            },
+            Self::IphoneDuoCover => ArtGeometry {
+                frame: (1000.9511, 1414.1242),
+                screen_origin: (34.653, 29.322),
+                screen_size: (931.644, 1355.482),
+                screen_corner_radius: 123.95,
+                body_origin: (5.331, 0.0),
+                body_size: (990.288, 1414.124),
+                body_corner_radius: 153.28,
+            },
+            Self::IphoneDuoOpen => ArtGeometry {
+                frame: (1414.4007, 1970.9956),
+                screen_origin: (34.653, 29.322),
+                screen_size: (1345.094, 1912.354),
+                screen_corner_radius: 123.95,
+                body_origin: (5.331, 0.0),
+                body_size: (1403.738, 1970.996),
                 body_corner_radius: 153.28,
             },
             Self::IphoneSe => ArtGeometry {

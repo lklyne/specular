@@ -25,10 +25,11 @@ with the reason on stderr, and the exit code is 1.
 
 ## Whose drawings these are
 
-Every drawing but two is upstream's, converted as it is, and upstream's MIT
-licence (`LICENSE-device_frame`) covers them. `ipad-mini` and `iphone-air`
-are ours: the package has neither device, so the script builds them from
-upstream drawings. Their manifest rows carry `"source": "specular"`. They
+Every drawing but six is upstream's, converted as it is, and upstream's MIT
+licence (`LICENSE-device_frame`) covers them. `ipad-mini`, `iphone-air`,
+`ipad-air-11-m2`, `ipad-air-13-m2`, `iphone-duo-cover` and
+`iphone-duo-open` are ours: the package has none of those devices, so the
+script builds them from upstream drawings. Their manifest rows carry `"source": "specular"`. They
 reuse upstream's outlines, so the same licence notice stays with them. See
 "Our own drawings" below.
 
@@ -42,7 +43,8 @@ reuse upstream's outlines, so the same licence notice stays with them. See
   panel and calls the window the screen. Here the screen is the whole
   panel, and the wallpaper and the window bar are left out. Its
   `logicalScreen` is the panel over the pixel ratio, not upstream's window.
-- `ipad-mini.svg` and `iphone-air.svg`, from `OWN_DEVICES`.
+- The drawings in `OWN_DEVICES`: `ipad-mini`, `iphone-air`, the M2-on
+  iPad Airs and the iPhone Duo, closed and open.
 - `<name>-light.svg` for the devices in `LIGHT_DEVICES`: the same draws in a
   light colourway. See "The light colourway" below.
 - `manifest.json`, one row per device, sorted by name. `lightFile` names the
@@ -143,6 +145,16 @@ such as the island and the lens inside it, stays in the middle.
   put in the middle of the top bezel, the short edge.
 - `iphone-air` is `iphone-16-pro` with a 420 x 912 screen. Both are 460
   pixels to the inch at 3, so nothing but the screen changes size.
+- `ipad-air-11-m2` and `ipad-air-13-m2` are `ipad-air-4` at 820 x 1180 and
+  1024 x 1366, all three 132 points to the inch. From the M2 on the camera
+  is on the long edge, so the lens is the M4 iPad Pro's of the same size,
+  halfway down the right edge (`"edge": "long"`).
+- `iphone-duo-cover` is `iphone-16-pro` with a 466 x 678 screen at 460
+  pixels to the inch, island and all. `iphone-duo-open` is the same body
+  round a 626 x 890 screen at about 428 pixels to the inch, with what sits
+  inside the screen left out (`"island": False`): the inner screen's camera
+  is under the glass. Neither is drawn from Apple's own art, which there is
+  none of yet; the screen sizes are the presets'.
 
 The frames are not whole numbers, because the screen keeps the logical
 aspect exactly.

@@ -23,11 +23,17 @@ pub(super) const fn svg(art: DeviceArt, color: DeviceFrameColor) -> &'static [u8
         (DeviceArt::GooglePixel9ProXl, DeviceFrameColor::Light) => {
             include_bytes!("../../../assets/device-frames/google-pixel-9-pro-xl-light.svg")
         }
-        (DeviceArt::IpadAir4, DeviceFrameColor::Dark) => {
-            include_bytes!("../../../assets/device-frames/ipad-air-4.svg")
+        (DeviceArt::IpadAir11M2, DeviceFrameColor::Dark) => {
+            include_bytes!("../../../assets/device-frames/ipad-air-11-m2.svg")
         }
-        (DeviceArt::IpadAir4, DeviceFrameColor::Light) => {
-            include_bytes!("../../../assets/device-frames/ipad-air-4-light.svg")
+        (DeviceArt::IpadAir11M2, DeviceFrameColor::Light) => {
+            include_bytes!("../../../assets/device-frames/ipad-air-11-m2-light.svg")
+        }
+        (DeviceArt::IpadAir13M2, DeviceFrameColor::Dark) => {
+            include_bytes!("../../../assets/device-frames/ipad-air-13-m2.svg")
+        }
+        (DeviceArt::IpadAir13M2, DeviceFrameColor::Light) => {
+            include_bytes!("../../../assets/device-frames/ipad-air-13-m2-light.svg")
         }
         (DeviceArt::IpadMini, DeviceFrameColor::Dark) => {
             include_bytes!("../../../assets/device-frames/ipad-mini.svg")
@@ -46,12 +52,6 @@ pub(super) const fn svg(art: DeviceArt, color: DeviceFrameColor) -> &'static [u8
         }
         (DeviceArt::IpadPro11inches, DeviceFrameColor::Light) => {
             include_bytes!("../../../assets/device-frames/ipad-pro-11inches-light.svg")
-        }
-        (DeviceArt::IpadPro12inchesGen4, DeviceFrameColor::Dark) => {
-            include_bytes!("../../../assets/device-frames/ipad-pro-12inches-gen4.svg")
-        }
-        (DeviceArt::IpadPro12inchesGen4, DeviceFrameColor::Light) => {
-            include_bytes!("../../../assets/device-frames/ipad-pro-12inches-gen4-light.svg")
         }
         (DeviceArt::IpadPro13InchesM4, DeviceFrameColor::Dark) => {
             include_bytes!("../../../assets/device-frames/ipad-pro-13-inches-m4.svg")
@@ -94,6 +94,18 @@ pub(super) const fn svg(art: DeviceArt, color: DeviceFrameColor) -> &'static [u8
         }
         (DeviceArt::IphoneAir, DeviceFrameColor::Light) => {
             include_bytes!("../../../assets/device-frames/iphone-air-light.svg")
+        }
+        (DeviceArt::IphoneDuoCover, DeviceFrameColor::Dark) => {
+            include_bytes!("../../../assets/device-frames/iphone-duo-cover.svg")
+        }
+        (DeviceArt::IphoneDuoCover, DeviceFrameColor::Light) => {
+            include_bytes!("../../../assets/device-frames/iphone-duo-cover-light.svg")
+        }
+        (DeviceArt::IphoneDuoOpen, DeviceFrameColor::Dark) => {
+            include_bytes!("../../../assets/device-frames/iphone-duo-open.svg")
+        }
+        (DeviceArt::IphoneDuoOpen, DeviceFrameColor::Light) => {
+            include_bytes!("../../../assets/device-frames/iphone-duo-open-light.svg")
         }
         (DeviceArt::IphoneSe, DeviceFrameColor::Dark) => {
             include_bytes!("../../../assets/device-frames/iphone-se.svg")
