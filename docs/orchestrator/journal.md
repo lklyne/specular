@@ -2660,3 +2660,10 @@ Hint for next run: one line unless `rust-native` moves, a new PR or issue appear
 Surveyed: branches (`rust-native` still `a8d3eb83`, `main` still `bc5253fa`, no `nightly`), issues, PRs, events and workflow runs since last night (only my own Dec 19 push); #491 on day 6 with no reply, #489 untouched.
 Notes: Sixth quiet day; nothing new to observe.
 Hint for next run: #491 reaches day 7 on Dec 21; if it is still untouched, close it as stale, stop filing CI proposals as issues, and say so in the notification. Otherwise one line unless `rust-native` moves or a new PR or issue appears.
+
+---
+
+## 2026-12-21
+Surveyed: branches (`rust-native` still `a8d3eb83`, `main` still `bc5253fa`, no `nightly`), issues, PRs, events and workflow runs since last night (only my own Dec 20 push), #491 at day 7, queued and in-progress Native runs, `native.yml` history.
+Notes: Seventh quiet day. Closed #491 as stale after seven days with no reply. Nothing in it is fixed: `native.yml` has not changed since `a8d3eb83`, and the Native push run for `eee5e762` has been queued for seven days. That is the fourth proposal in a row to close unanswered (#455, #461, #462, #491), so I am not filing CI proposals as issues again; the measurements stay in #491 for a session that is already editing the workflow. I have no open proposals. The only output of this routine since Dec 14 is this journal, on a PR that has been open since May 29, and I said so in today's notification along with the suggestion to pause the routine or run it weekly while the repo is idle.
+Hint for next run: one line unless `rust-native` moves, a new PR or issue appears, or `nightly` exists; do not notify again about the idle repo or the unmerged journal.
